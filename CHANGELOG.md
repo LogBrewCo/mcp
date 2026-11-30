@@ -24,9 +24,10 @@ at `https://logbrew.co/mcp`. Versions follow
 
 ### Security
 
-- The server uses release 3.9.0 of rmcp, the MCP Rust SDK. This release fixes
-  3 published advisories: RUSTSEC-2026-0457, RUSTSEC-2026-0461, and
-  RUSTSEC-2026-0462.
+- The server uses release 3.12.0 of rmcp, the MCP Rust SDK. Release 3.9.0
+  fixed 3 published advisories: RUSTSEC-2026-0457, RUSTSEC-2026-0461, and
+  RUSTSEC-2026-0462. Release 3.12.0 no longer needs chrono, so the server
+  drops that unmaintained crate (RUSTSEC-2026-0543).
 
 ## 0.5.0 (2026-11-07)
 

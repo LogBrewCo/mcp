@@ -174,3 +174,58 @@ async fn read_and_write_grant_runs_both_operations_and_write_alone_is_refused() 
     );
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 4);
 }
+
+#[tokio::test]
+/// # Panics
+///
+/// Panics if a write operation's own tool runs, or reaches the API, without
+/// the `write` scope, or is refused differently from `execute` with that
+/// operation, or does not run with `read` and `write`.
+async fn write_operation_tool_is_refused_like_execute_without_the_write_scope() {
+    let fixture = Fixture::with_catalog(catalog().expect("catalog"))
+        .await
+        .expect("fixture");
+    grant(&fixture, "read").expect("grant");
+    let mut refusals = Vec::new();
+    for call in [
+        execute("issues.update.v1"),
+        json!({"name":"issues_update","arguments":{}}),
+    ] {
+        let response = fixture
+            .router()
+            .clone()
+            .oneshot(request_message(1, "tools/call", call, TOKEN).expect("request"))
+            .await
+            .expect("scope challenge");
+        let status = response.status();
+        let challenges: Vec<_> = response
+            .headers()
+            .get_all("WWW-Authenticate")
+            .iter()
+            .cloned()
+            .collect();
+        let body = to_bytes(response.into_body(), 1024).await.expect("body");
+        refusals.push((status, challenges, body));
+    }
+    assert_eq!(refusals.first(), refusals.get(1));
+    let refusal = refusals.first().expect("refusal");
+    assert_eq!(refusal.0, StatusCode::FORBIDDEN);
+    assert_eq!(refusal.1.as_slice(), [WRITE_CHALLENGE]);
+    assert_eq!(refusal.2.as_ref(), b"insufficient scope");
+    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
+    grant(&fixture, "read write").expect("grant");
+    let (write_status, result) = fixture
+        .request(
+            "tools/call",
+            json!({"name":"issues_update","arguments":{}}),
+            TOKEN,
+        )
+        .await
+        .expect("write tool");
+    assert_eq!(write_status, StatusCode::OK);
+    assert_eq!(
+        result.pointer("/result/structuredContent/data/count"),
+        Some(&json!(3_i32))
+    );
+    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 1);
+}

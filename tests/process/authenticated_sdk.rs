@@ -146,7 +146,7 @@ async fn contracts(http2: bool) -> TestResult<()> {
         .iter()
         .map(|tool| tool.name.as_ref())
         .collect();
-    assert_eq!(names, ["search", "execute"]);
+    assert_eq!(names, ["logs_read"]);
     for tool in &inventory.tools {
         assert_eq!(
             tool.annotations
@@ -167,6 +167,14 @@ async fn contracts(http2: bool) -> TestResult<()> {
     let reply = connected.sdk.call_tool(execution.clone()).await?;
     assert_eq!(
         result(&reply, None)?.pointer("/data/count"),
+        Some(&json!(3_i32))
+    );
+    let own_tool = connected
+        .sdk
+        .call_tool(tool("logs_read", json!({}))?)
+        .await?;
+    assert_eq!(
+        result(&own_tool, None)?.pointer("/data/count"),
         Some(&json!(3_i32))
     );
     let rejected = connected
@@ -194,7 +202,7 @@ async fn contracts(http2: bool) -> TestResult<()> {
             .observations()
             .executes()
             .load(Ordering::SeqCst),
-        1
+        2
     );
     connected
         .upstream
@@ -212,7 +220,7 @@ async fn contracts(http2: bool) -> TestResult<()> {
             .observations()
             .verifies()
             .load(Ordering::SeqCst),
-        7
+        8
     );
     assert_eq!(
         connected
@@ -220,7 +228,7 @@ async fn contracts(http2: bool) -> TestResult<()> {
             .observations()
             .executes()
             .load(Ordering::SeqCst),
-        2
+        3
     );
     connected.finish().await
 }

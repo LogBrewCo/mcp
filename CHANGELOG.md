@@ -8,6 +8,13 @@ at `https://logbrew.co/mcp`. Versions follow
 
 ### Changed
 
+- The tool list has 1 tool for each operation, such as `issues_list` for
+  `issues.list.v8`, with the operation's input schema and explicit
+  `readOnlyHint`, `destructiveHint`, and `openWorldHint` annotations. A call
+  runs the newest version of the operation with the same authorization, limits,
+  and result as `execute`. The `search` and `execute` tools are not in the list,
+  but calls to them work as before. Directory reviews that do not accept a
+  generic executor, such as the OpenAI plugin review, require this list.
 - Each tool error has a `message` that tells the agent how to fix its next
   call. A refused project points to the operation that lists the projects the
   connection can read.

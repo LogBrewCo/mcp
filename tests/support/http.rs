@@ -124,6 +124,7 @@ impl axum::response::IntoResponse for Reply {
 
 pub struct Fixture {
     state: Arc<StateData>,
+    catalog: Arc<Catalog>,
     router: Router,
     telemetry: Telemetry,
     handle: axum_server::Handle<core::net::SocketAddr>,
@@ -144,6 +145,18 @@ impl Fixture {
 
     pub const fn router(&self) -> &Router {
         &self.router
+    }
+
+    /// The unlisted `search` or `execute` definition as its wire JSON.
+    ///
+    /// # Errors
+    /// Returns an error for another name or a serialization failure.
+    pub fn compatibility_tool(&self, name: &str) -> TestResult<Value> {
+        let tool = protocol::compatibility_tools(&self.catalog)
+            .into_iter()
+            .find(|tool| tool.name == name)
+            .ok_or("compatibility tool")?;
+        Ok(serde_json::to_value(tool)?)
     }
 
     pub const fn telemetry(&self) -> &Telemetry {
@@ -282,13 +295,15 @@ impl Fixture {
         };
         let catalog = Catalog::load(&artifact, &Sha256::digest(&artifact).into())?;
         let telemetry = upstream.telemetry();
-        let router = protocol::router(catalog, upstream, resources, issuer, admission)?;
+        let router =
+            protocol::router(Arc::clone(&catalog), upstream, resources, issuer, admission)?;
         let future = axum_server::from_tcp_rustls(listener, tls)?
             .handle(handle.clone())
             .serve(backend.into_make_service());
         let task = tokio::spawn(future);
         let fixture = Self {
             state,
+            catalog,
             router,
             telemetry,
             handle,

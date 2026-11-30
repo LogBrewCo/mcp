@@ -1,13 +1,13 @@
-//! The two tool definitions, their shared result schema and result envelope.
+//! The tool definitions, their shared result schema and result envelope.
 
 use alloc::sync::Arc;
 
-use rmcp::model::{CallToolResult, Tool, ToolAnnotations};
+use rmcp::model::{CallToolResult, JsonObject, Tool, ToolAnnotations};
 use serde_json::{Value, json};
 
 use crate::{
     ENVELOPE_BYTES, Failure,
-    catalog::{Catalog, FieldProblem},
+    catalog::{Catalog, FieldProblem, Operation},
     error::Kind,
 };
 
@@ -148,10 +148,47 @@ pub(super) fn definition(name: &str, catalog: &Catalog) -> Tool {
     };
     Tool::new(name.to_owned(), description, Arc::new(object))
         .with_title(title)
-        .with_raw_output_schema(Arc::new(
-            output_schema().as_object().cloned().unwrap_or_default(),
-        ))
+        .with_raw_output_schema(result_schema())
         .with_annotations(annotations)
+}
+
+/// The tool for one operation: its summary, input schema, title and hints,
+/// with the result envelope that `execute` returns as its output schema.
+pub(super) fn operation_definition(
+    name: &str,
+    operation: &Operation,
+    result: &Arc<JsonObject>,
+) -> Tool {
+    let info = &operation.info;
+    let annotations = info
+        .title
+        .as_ref()
+        .map_or_else(ToolAnnotations::new, ToolAnnotations::with_title)
+        .open_world(false);
+    let annotations = match info.hints {
+        Some(hints) => annotations
+            .read_only(hints.read_only_hint)
+            .destructive(hints.destructive_hint)
+            .idempotent(hints.idempotent_hint),
+        None => annotations.read_only(true).destructive(false),
+    };
+    let input = operation
+        .input_schema
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    let tool = Tool::new(name.to_owned(), info.summary.clone(), Arc::new(input))
+        .with_raw_output_schema(Arc::clone(result))
+        .with_annotations(annotations);
+    match info.title.as_deref() {
+        Some(title) => tool.with_title(title),
+        None => tool,
+    }
+}
+
+/// The result envelope schema every tool shares.
+pub(super) fn result_schema() -> Arc<JsonObject> {
+    Arc::new(output_schema().as_object().cloned().unwrap_or_default())
 }
 
 fn output_schema() -> Value {

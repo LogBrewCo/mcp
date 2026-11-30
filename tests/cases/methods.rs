@@ -240,21 +240,15 @@ async fn write_operations_make_execute_a_destructive_tool() -> TestResult<()> {
     ] {
         let artifact = serde_json::to_vec(&json!({"format_version":1_u8,"operations":operations}))?;
         let fixture = Fixture::with_catalog(artifact).await?;
-        let response = fixture
-            .router()
-            .clone()
-            .oneshot(packet("tools/list", json!({}), &json!(1_i32)).await?)
-            .await?;
-        let result: Value = serde_json::from_slice(&to_bytes(response.into_body(), 0x8000).await?)?;
         ensure_eq!(
-            result.pointer("/result/tools/0/annotations"),
+            fixture.compatibility_tool("search")?.get("annotations"),
             Some(
                 &json!({"title":"Search LogBrew Operations","readOnlyHint":true,
                 "destructiveHint":false,"openWorldHint":false})
             )
         );
         ensure_eq!(
-            result.pointer("/result/tools/1/annotations"),
+            fixture.compatibility_tool("execute")?.get("annotations"),
             Some(
                 &json!({"title":"Run a LogBrew Operation","readOnlyHint":false,
                 "destructiveHint":destructive,"idempotentHint":false,"openWorldHint":false})
@@ -303,7 +297,10 @@ async fn tool_descriptions_cover_every_argument_and_shipped_write() -> TestResul
     ))?;
     let catalog: Value = serde_json::from_slice(&bytes)?;
     let fixture = Fixture::with_catalog(bytes).await?;
-    let (_, result) = fixture.request("tools/list", json!({}), TOKEN).await?;
+    let result = json!({"result":{"tools":[
+        fixture.compatibility_tool("search")?,
+        fixture.compatibility_tool("execute")?,
+    ]}});
     let text = |pointer: &str| {
         result
             .pointer(pointer)
@@ -395,35 +392,22 @@ async fn tool_descriptions_cover_every_argument_and_shipped_write() -> TestResul
 ///
 /// Returns an error if the tools/list inventory is absent or is not an array.
 ///
-/// Fails if the inventory differs from the ordered search and execute tools.
+/// Fails if the inventory differs from the one read tool of the fixture operation.
 fn assert_inventory(method: &str, result: &Value) -> TestResult<()> {
     if method == "tools/list" {
         let tools = result
             .pointer("/result/tools")
             .and_then(Value::as_array)
             .ok_or_else(|| io::Error::other("missing tool inventory"))?;
-        ensure_eq!(tools.len(), 2);
+        ensure_eq!(tools.len(), 1);
+        let tool = tools
+            .first()
+            .ok_or_else(|| io::Error::other("missing tool"))?;
+        ensure_eq!(tool.get("name"), Some(&json!("logs_read")));
         ensure_eq!(
-            tools.first().and_then(|tool| tool.get("name")),
-            Some(&json!("search"))
+            tool.get("annotations"),
+            Some(&json!({"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}))
         );
-        ensure_eq!(
-            tools.get(1).and_then(|tool| tool.get("name")),
-            Some(&json!("execute"))
-        );
-        for (tool, title) in tools
-            .iter()
-            .zip(["Search LogBrew Operations", "Run a LogBrew Operation"])
-        {
-            ensure_eq!(tool.get("title"), Some(&json!(title)));
-            ensure_eq!(
-                tool.get("annotations"),
-                Some(
-                    &json!({"title":title,"readOnlyHint":true,"destructiveHint":false,
-                    "openWorldHint":false})
-                )
-            );
-        }
     }
     Ok(())
 }

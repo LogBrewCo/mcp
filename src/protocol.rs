@@ -1,4 +1,5 @@
-//! Exactly two tools behind request-bound authorization and host checks.
+//! One tool per catalog operation, plus the unlisted `search` and `execute`,
+//! behind request-bound authorization and host checks.
 
 use alloc::{borrow::Cow, sync::Arc};
 
@@ -31,7 +32,7 @@ mod boundary;
 mod tools;
 
 use boundary::boundary;
-use tools::{definition, envelope};
+use tools::{definition, envelope, operation_definition, result_schema};
 
 use crate::{
     Failure, REQUEST_BYTES,
@@ -79,6 +80,8 @@ struct Resource {
 
 struct Shared {
     catalog: Arc<Catalog>,
+    /// The listed tools: one per operation family, built once from the catalog.
+    tools: Vec<Tool>,
     upstream: Upstream,
     /// Distinct hosts that share one path; the request's host selects one.
     resources: Vec<Resource>,
@@ -91,11 +94,6 @@ struct Shared {
 
 #[derive(Clone)]
 struct Tools(Arc<Shared>);
-
-enum ToolKind {
-    Search,
-    Execute,
-}
 
 impl ServerHandler for Tools {
     fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {
@@ -135,14 +133,14 @@ impl ServerHandler for Tools {
                 None,
             )));
         }
-        core::future::ready(Ok(ListToolsResult::with_all_items(vec![
-            definition("search", &self.0.catalog),
-            definition("execute", &self.0.catalog),
-        ])))
+        core::future::ready(Ok(ListToolsResult::with_all_items(self.0.tools.clone())))
     }
 
     fn get_tool(&self, name: &str) -> Option<Tool> {
-        matches!(name, "search" | "execute").then(|| definition(name, &self.0.catalog))
+        compatibility_tools(&self.0.catalog)
+            .into_iter()
+            .chain(self.0.tools.iter().cloned())
+            .find(|tool| tool.name == name)
     }
 
     fn on_custom_request(
@@ -169,16 +167,6 @@ impl ServerHandler for Tools {
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        let tool = match request.name.as_ref() {
-            "search" => ToolKind::Search,
-            "execute" => ToolKind::Execute,
-            _ => return Err(ErrorData::invalid_params("unknown tool", None)),
-        };
-        let stage = match tool {
-            ToolKind::Search => Stage::Search,
-            ToolKind::Execute => Stage::Execute,
-        };
-        let mut measurement = self.0.telemetry.begin(stage);
         let arguments = context
             .extensions
             .get::<axum::http::request::Parts>()
@@ -187,16 +175,33 @@ impl ServerHandler for Tools {
                 || Value::Object(request.arguments.unwrap_or_default()),
                 |arguments| arguments.0.clone(),
             );
+        // An operation tool runs as `execute` with its newest operation, so both
+        // share authorization, limits, validation and the result envelope.
+        let (stage, arguments) = match request.name.as_ref() {
+            "search" => (Stage::Search, arguments),
+            "execute" => (Stage::Execute, arguments),
+            name => {
+                let operation = self
+                    .0
+                    .catalog
+                    .tool_operation(name)
+                    .ok_or_else(|| ErrorData::invalid_params("unknown tool", None))?;
+                (
+                    Stage::Execute,
+                    json!({"operation":operation,"input":arguments}),
+                )
+            }
+        };
+        let mut measurement = self.0.telemetry.begin(stage);
         let operation_measurement = arguments
             .get("operation")
             .and_then(Value::as_str)
             .and_then(|id| measurement.operation(id));
-        let finished = match tool {
-            ToolKind::Execute => {
-                let execution = self.execute(&arguments, &context);
-                context.ct.run_until_cancelled(execution).await
-            }
-            ToolKind::Search => Some(self.0.catalog.search(&arguments)),
+        let finished = if stage == Stage::Execute {
+            let execution = self.execute(&arguments, &context);
+            context.ct.run_until_cancelled(execution).await
+        } else {
+            Some(self.0.catalog.search(&arguments))
         };
         let outcome = finished
             .as_ref()
@@ -205,7 +210,7 @@ impl ServerHandler for Tools {
         let invalid_input = result
             .as_ref()
             .is_err_and(|failure| failure.kind == Kind::InvalidInput);
-        let fields = if invalid_input && matches!(tool, ToolKind::Execute) {
+        let fields = if invalid_input && stage == Stage::Execute {
             self.0.catalog.input_problems(&arguments)
         } else {
             Vec::new()
@@ -263,6 +268,17 @@ impl Tools {
         self.0.catalog.output(operation, &data)?;
         Ok(data)
     }
+}
+
+/// The unlisted `search` and `execute` tools. Clients that call them keep
+/// working, but a list without a generic executor passes directory reviews
+/// that require each operation as its own tool.
+#[must_use]
+pub fn compatibility_tools(catalog: &Catalog) -> [Tool; 2] {
+    [
+        definition("search", catalog),
+        definition("execute", catalog),
+    ]
 }
 
 /// The server has no pages to index. RFC 9309 section 2.3.1.3 lets a crawler
@@ -373,7 +389,13 @@ pub fn router(
         .with_allowed_origins(origins);
     let telemetry = upstream.telemetry();
     telemetry.register_catalog(&catalog);
+    let result = result_schema();
+    let tools = catalog
+        .tools()
+        .map(|(name, operation)| operation_definition(name, operation, &result))
+        .collect();
     let shared = Arc::new(Shared {
+        tools,
         catalog,
         upstream,
         resources: parsed,

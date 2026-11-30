@@ -164,16 +164,17 @@ async fn prepared_request(
         if let Some(response) = transport::prepare(&parts.headers, &value) {
             return response;
         }
+        let call = value.get("method").and_then(Value::as_str) == Some("tools/call");
+        let operation = match value.pointer("/params/name").and_then(Value::as_str) {
+            Some("execute") => value
+                .pointer("/params/arguments/operation")
+                .and_then(Value::as_str),
+            Some(name) => shared.catalog.tool_operation(name),
+            None => None,
+        };
         // MCP runtime insufficient-scope handling: refuse a write operation
         // without the `write` scope before the tool runs or the API is contacted.
-        if !write
-            && value.get("method").and_then(Value::as_str) == Some("tools/call")
-            && value.pointer("/params/name").and_then(Value::as_str) == Some("execute")
-            && value
-                .pointer("/params/arguments/operation")
-                .and_then(Value::as_str)
-                .is_some_and(|operation| shared.catalog.needs_write(operation))
-        {
+        if !write && call && operation.is_some_and(|id| shared.catalog.needs_write(id)) {
             return (
                 StatusCode::FORBIDDEN,
                 [(
@@ -194,11 +195,7 @@ async fn prepared_request(
         // The SDK deserializes tool data through serde's internal value
         // representation. Bind the exact validated arguments separately so
         // ordinary object keys cannot become private serializer records.
-        if value.get("method").and_then(Value::as_str) == Some("tools/call")
-            && matches!(
-                value.pointer("/params/name").and_then(Value::as_str),
-                Some("search" | "execute")
-            )
+        if call
             && let Some(arguments) = value.pointer_mut("/params/arguments")
             && arguments.is_object()
         {

@@ -42,6 +42,8 @@ mod methods;
 mod notifications;
 #[path = "cases/operation_contract.rs"]
 mod operation_contract;
+#[path = "cases/operation_tools.rs"]
+mod operation_tools;
 #[path = "support/peer.rs"]
 mod peer;
 #[path = "support/race.rs"]
@@ -139,7 +141,7 @@ async fn discovery_and_tool_inventory_are_self_contained() {
         .iter()
         .filter_map(|tool| tool.get("name").and_then(Value::as_str))
         .collect();
-    assert_eq!(names, ["search", "execute"]);
+    assert_eq!(names, ["logs_read"]);
     assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 2);
 }
 

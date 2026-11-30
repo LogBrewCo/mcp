@@ -14,25 +14,15 @@ type TestResult<T> = Result<T, Box<dyn core::error::Error + Send + Sync>>;
 
 /// # Errors
 ///
-/// Returns discovery, schema compilation or missing-schema errors.
-async fn schema(fixture: &Fixture, name: &str) -> TestResult<jsonschema::Validator> {
-    let (status, reply) = fixture.request("tools/list", json!({}), TOKEN).await?;
-    if status != StatusCode::OK {
-        return Err(io::Error::other("tool inventory failed").into());
-    }
-    let advertised = reply
-        .pointer("/result/tools")
-        .and_then(Value::as_array)
-        .and_then(|tools| {
-            tools
-                .iter()
-                .find(|tool| tool.get("name").and_then(Value::as_str) == Some(name))
-        })
-        .and_then(|tool| tool.get("inputSchema"))
-        .ok_or_else(|| io::Error::other("missing advertised input schema"))?;
+/// Returns schema compilation or missing-schema errors.
+fn schema(fixture: &Fixture, name: &str) -> TestResult<jsonschema::Validator> {
+    let tool = fixture.compatibility_tool(name)?;
+    let declared = tool
+        .get("inputSchema")
+        .ok_or_else(|| io::Error::other("missing input schema"))?;
     Ok(jsonschema::options()
         .with_draft(jsonschema::Draft::Draft202012)
-        .build(advertised)?)
+        .build(declared)?)
 }
 
 fn arguments(name: &str, operation: &Value) -> Value {
@@ -108,13 +98,10 @@ fn selections(cases: Vec<(Value, bool)>) -> Vec<(&'static str, Value, bool)> {
 async fn operation_identifiers_match_schema_bounds_and_remain_exact() {
     let fixture = Fixture::new().await.expect("fixture");
     let validators = BTreeMap::from([
-        (
-            "search",
-            schema(&fixture, "search").await.expect("search schema"),
-        ),
+        ("search", schema(&fixture, "search").expect("search schema")),
         (
             "execute",
-            schema(&fixture, "execute").await.expect("execute schema"),
+            schema(&fixture, "execute").expect("execute schema"),
         ),
     ]);
     let cases = [
@@ -161,7 +148,7 @@ async fn operation_identifiers_match_schema_bounds_and_remain_exact() {
         );
     }
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 1);
-    assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 26);
+    assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 24);
 }
 
 #[tokio::test]
@@ -171,13 +158,10 @@ async fn operation_identifiers_match_schema_bounds_and_remain_exact() {
 async fn nonstring_operation_identifiers_are_input_errors() {
     let fixture = Fixture::new().await.expect("fixture");
     let validators = BTreeMap::from([
-        (
-            "search",
-            schema(&fixture, "search").await.expect("search schema"),
-        ),
+        ("search", schema(&fixture, "search").expect("search schema")),
         (
             "execute",
-            schema(&fixture, "execute").await.expect("execute schema"),
+            schema(&fixture, "execute").expect("execute schema"),
         ),
     ]);
     let cases = [json!(null), json!(true), json!(1_i32), json!({}), json!([])]
@@ -191,28 +175,44 @@ async fn nonstring_operation_identifiers_are_input_errors() {
         check_rejected(&response, valid);
     }
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
-    assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 12);
+    assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 10);
 }
 
 #[tokio::test]
 /// # Panics
 ///
-/// Panics if a tool input schema has a top-level combinator, which clients that
-/// pass tool schemas to a model can reject (they then drop the tool), or if search
-/// accepts arguments outside its two forms.
+/// Panics if a tool input schema of the shipped catalog has a top-level
+/// combinator, which clients that pass tool schemas to a model can reject (they
+/// then drop the tool), or if search accepts arguments outside its two forms.
 async fn tool_input_schemas_have_no_top_level_combinators() {
-    let fixture = Fixture::new().await.expect("fixture");
-    let (status, reply) = fixture
+    let shipped = Fixture::with_catalog(
+        std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/catalog/operations.json"
+        ))
+        .expect("catalog"),
+    )
+    .await
+    .expect("shipped fixture");
+    let (status, reply) = shipped
         .request("tools/list", json!({}), TOKEN)
         .await
         .expect("tool inventory");
     assert_eq!(status, StatusCode::OK);
-    let tools = reply
+    let mut tools = reply
         .pointer("/result/tools")
         .and_then(Value::as_array)
+        .cloned()
         .expect("tools");
-    assert_eq!(tools.len(), 2);
-    for tool in tools {
+    for name in ["search", "execute"] {
+        tools.push(
+            shipped
+                .compatibility_tool(name)
+                .expect("compatibility tool"),
+        );
+    }
+    let fixture = Fixture::new().await.expect("fixture");
+    for tool in &tools {
         let schema = tool
             .get("inputSchema")
             .and_then(Value::as_object)

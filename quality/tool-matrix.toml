@@ -23,11 +23,11 @@ commands = ["cargo deny", "scripts/advisory-issue.sh"]
 runs_in = "CI check job (scripts/check-all.sh) on every pull request and push; Advisories workflow every day at 05:17 UTC and on manual runs (opens, updates, or closes the issue \"Dependency advisories\")"
 config = "deny.toml; CI: cargo deny --locked check --deny warnings advisories bans licenses sources; Advisories: cargo deny --locked check --deny warnings advisories"
 conflicts = "none known"
-exceptions = "deny.toml ignores RUSTSEC-2026-0543 (chrono through rmcp) until an rmcp release drops chrono; deny.toml lists 5 duplicate-version skips and 1 license exception, each with its reason"
+exceptions = "deny.toml lists 5 duplicate-version skips and 1 license exception, each with its reason"
 runtime = "inside the check step (see rust); installing all pinned tools takes at most 2 s (n=31)"
 findings = "seeded 2026-11-19: with the RUSTSEC-2026-0543 ignore removed, the check job command fails with that advisory; seeded 2026-10-25: a throwaway branch pinning base64 0.5.1 failed with RUSTSEC-2017-0004 and opened issue #30 (run 40185029251; branch deleted); before #28 main carried RUSTSEC-2026-0346 to -0349 (rustls 0.23.45) and RUSTSEC-2026-0386 (tokio 1.53.2), which the check job never checked"
 replaces = "none"
-checked = 2026-11-19
+checked = 2026-11-30
 
 [[tool]]
 id = "rust"

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.30/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.30",
+  "version": "1.0.0",
+  "id": "5e837e85-f6e6-4ba3-8203-3589d02a1d3b",
+  "developer": {
+    "name": "LogBrew",
+    "websiteUrl": "https://logbrew.co",
+    "privacyUrl": "https://logbrew.co/en/privacy",
+    "termsOfUseUrl": "https://logbrew.co/en/terms"
+  },
+  "name": {
+    "short": "LogBrew",
+    "full": "LogBrew MCP Server"
+  },
+  "description": {
+    "short": "Error monitoring, logs, traces and product analytics for your agent.",
+    "full": "The LogBrew MCP server gives your Copilot agent the errors, logs, traces, metrics, releases and product analytics from your LogBrew projects. You sign in to LogBrew and choose the projects the agent can read. If you also allow changes, the agent can resolve, reopen, archive, prioritize and assign issues for you. LogBrew has a generous free tier, no card needed: https://logbrew.co"
+  },
+  "agentConnectors": [
+    {
+      "id": "logbrew",
+      "displayName": "LogBrew",
+      "description": "Read LogBrew errors, slow traces, logs, and product analytics, and triage issues with consent.",
+      "toolSource": {
+        "remoteMcpServer": {
+          "mcpServerUrl": "https://logbrew.co/mcp",
+          "mcpToolDescription": {
+            "file": "mcptools.json"
+          },
+          "authorization": {
+            "type": "AzureKeyVault",
+            "referenceId": "https://logbrew-mcp.vault.azure.net/"
+          }
+        }
+      }
+    }
+  ],
+  "icons": {
+    "outline": "outline.png",
+    "color": "color.png"
+  },
+  "accentColor": "#3C2B24"
+}

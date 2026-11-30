@@ -1,0 +1,560 @@
+{
+  "tools": [
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Search LogBrew Operations"
+      },
+      "description": "Find the LogBrew operations that execute runs. Use this before execute; it never changes data. Send query, with optional after and limit, to list matching operations with their summary, permission, safety, cost and stability; leave query out to list all of them. Send operation to get one operation's contract with its input_schema; add output_schema: true to get its output_schema too.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "next_cursor from the previous page. Leave out for the first page; an empty next_cursor means the last page.",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "all_versions": {
+            "description": "true lists every version of each operation, newest first. Defaults to false: a page lists only the newest version, unless a query word names a version such as v5.",
+            "type": "boolean"
+          },
+          "limit": {
+            "description": "Operations per page, from 1 to 10. Defaults to 10.",
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "operation": {
+            "description": "Exact operation name. Returns its contract with its input_schema. Send no other field with it except output_schema.",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "output_schema": {
+            "description": "With operation only: true also returns the operation's output_schema. Defaults to false.",
+            "type": "boolean"
+          },
+          "query": {
+            "description": "Words to find in operation names and summaries, ignoring case. Every word must match; leave it out or send empty text to list all operations.",
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "search",
+      "outputSchema": {
+        "$defs": {
+          "error": {
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "properties": {
+                  "code": {
+                    "const": "invalid_configuration"
+                  },
+                  "message": {
+                    "const": "The LogBrew MCP server is not configured. Try again later."
+                  },
+                  "next_action": {
+                    "const": "check_operation_status"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "code": {
+                    "const": "unknown_operation"
+                  },
+                  "message": {
+                    "const": "This operation does not exist. Call search to get the current operation names."
+                  },
+                  "next_action": {
+                    "const": "search_operations"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "code": {
+                    "const": "unauthorized"
+                  },
+                  "message": {
+                    "const": "The connection expired or was revoked. Reconnect LogBrew."
+                  },
+                  "next_action": {
+                    "const": "authenticate"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "code": {
+                    "const": "permission_denied"
+                  },
+                  "message": {
+                    "const": "This connection cannot use that project or operation. Use only the projects this connection can read: call search with query \"projects list\" and run that operation. For a write operation, ask the user to reconnect LogBrew and allow changes."
+                  },
+                  "next_action": {
+                    "const": "review_permissions"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "code": {
+                    "const": "invalid_input"
+                  },
+                  "message": {
+                    "const": "The input does not match the operation. Call search with this operation name, then send input that matches its input_schema and field descriptions."
+                  },
+                  "next_action": {
+                    "const": "review_input_contract"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "code": {
+                    "const": "invalid_output"
+                  },
+                  "message": {
+                    "const": "LogBrew sent an answer that failed its contract. Try again."
+                  },
+                  "next_action": {
+                    "const": "report_service_error"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "code": {
+                    "const": "throttled"
+                  },
+                  "message": {
+                    "const": "Too many requests. Wait retry_after_ms, then try again."
+                  },
+                  "next_action": {
+                    "const": "wait_for_capacity"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "code": {
+                    "const": "not_found"
+                  },
+                  "message": {
+                    "const": "The selected resource does not exist. Get current identifiers from a list operation, then try again."
+                  },
+                  "next_action": {
+                    "const": "review_resource_selection"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "code": {
+                    "const": "unavailable"
+                  },
+                  "message": {
+                    "const": "LogBrew could not finish the operation. Check whether it changed data before you try again."
+                  },
+                  "next_action": {
+                    "const": "check_operation_status"
+                  }
+                }
+              }
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "fields": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "problem": {
+                      "enum": [
+                        "unknown_field",
+                        "missing",
+                        "wrong_type",
+                        "invalid_value"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "problem"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 8,
+                "minItems": 1,
+                "type": "array"
+              },
+              "message": {
+                "type": "string"
+              },
+              "next_action": {
+                "type": "string"
+              },
+              "retry_after_ms": {
+                "maximum": 2147483647000,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "next_action",
+              "message",
+              "retry_after_ms"
+            ],
+            "type": "object"
+          },
+          "provenance": {
+            "additionalProperties": false,
+            "properties": {
+              "definition_sha256": {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "definition_sha256"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "properties": {
+              "data": {
+                "type": "object"
+              },
+              "error": {
+                "type": "null"
+              },
+              "provenance": {
+                "$ref": "#/$defs/provenance"
+              }
+            }
+          },
+          {
+            "properties": {
+              "data": {
+                "type": "null"
+              },
+              "error": {
+                "$ref": "#/$defs/error"
+              },
+              "provenance": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/provenance"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "properties": {
+          "data": {},
+          "error": {},
+          "provenance": {}
+        },
+        "required": [
+          "data",
+          "error",
+          "provenance"
+        ],
+        "type": "object"
+      },
+      "title": "Search LogBrew Operations"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Run a LogBrew Operation"
+      },
+      "description": "Run one LogBrew operation that search returned. Call search first for the operation name and its input contract, then send that name as operation and a matching object as input. Read operations return projects, issues, logs, traces, spans, metrics, releases and product analytics. A connection reads only the projects approved for it: run the projects list operation first and send one of its ids as project_id, or, where project_id is optional, leave project_id out to read all of them. Write operations (resolve, reopen, archive, prioritize or assign issues, create projects or keys, revoke keys, send a test event, load or remove sample data) need the write scope, which a project read key never has, and act as the signed-in user within that user's permissions. When a write operation answers that the connection lacks the write scope, do not retry it: ask the user to reconnect LogBrew and allow changes. Archiving, key revocation and sample-data removal change nothing until a second call sends, within 5 minutes, the confirmation the first call returned. Repeating an issue change, a revocation or a sample-data change gives the same result. A create repeats safely only with the same idempotency_key, and each test event call sends a new event. Returns data and provenance, or an error with a stable code, next_action, a message that says how to fix the call, and retry_after_ms.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "input": {
+            "description": "Arguments matching that operation's input_schema from search; {} when it takes none.",
+            "type": "object"
+          },
+          "operation": {
+            "description": "Operation name exactly as search returned it.",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "input"
+        ],
+        "type": "object"
+      },
+      "name": "execute",
+      "outputSchema": {
+        "$defs": {
+          "error": {
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "properties": {
+                  "code": {
+                    "const": "invalid_configuration"
+                  },
+                  "message": {
+                    "const": "The LogBrew MCP server is not configured. Try again later."
+                  },
+                  "next_action": {
+                    "const": "check_operation_status"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "code": {
+                    "const": "unknown_operation"
+                  },
+                  "message": {
+                    "const": "This operation does not exist. Call search to get the current operation names."
+                  },
+                  "next_action": {
+                    "const": "search_operations"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "code": {
+                    "const": "unauthorized"
+                  },
+                  "message": {
+                    "const": "The connection expired or was revoked. Reconnect LogBrew."
+                  },
+                  "next_action": {
+                    "const": "authenticate"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "code": {
+                    "const": "permission_denied"
+                  },
+                  "message": {
+                    "const": "This connection cannot use that project or operation. Use only the projects this connection can read: call search with query \"projects list\" and run that operation. For a write operation, ask the user to reconnect LogBrew and allow changes."
+                  },
+                  "next_action": {
+                    "const": "review_permissions"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "code": {
+                    "const": "invalid_input"
+                  },
+                  "message": {
+                    "const": "The input does not match the operation. Call search with this operation name, then send input that matches its input_schema and field descriptions."
+                  },
+                  "next_action": {
+                    "const": "review_input_contract"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "code": {
+                    "const": "invalid_output"
+                  },
+                  "message": {
+                    "const": "LogBrew sent an answer that failed its contract. Try again."
+                  },
+                  "next_action": {
+                    "const": "report_service_error"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "code": {
+                    "const": "throttled"
+                  },
+                  "message": {
+                    "const": "Too many requests. Wait retry_after_ms, then try again."
+                  },
+                  "next_action": {
+                    "const": "wait_for_capacity"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "code": {
+                    "const": "not_found"
+                  },
+                  "message": {
+                    "const": "The selected resource does not exist. Get current identifiers from a list operation, then try again."
+                  },
+                  "next_action": {
+                    "const": "review_resource_selection"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "code": {
+                    "const": "unavailable"
+                  },
+                  "message": {
+                    "const": "LogBrew could not finish the operation. Check whether it changed data before you try again."
+                  },
+                  "next_action": {
+                    "const": "check_operation_status"
+                  }
+                }
+              }
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "fields": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "problem": {
+                      "enum": [
+                        "unknown_field",
+                        "missing",
+                        "wrong_type",
+                        "invalid_value"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "problem"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 8,
+                "minItems": 1,
+                "type": "array"
+              },
+              "message": {
+                "type": "string"
+              },
+              "next_action": {
+                "type": "string"
+              },
+              "retry_after_ms": {
+                "maximum": 2147483647000,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "next_action",
+              "message",
+              "retry_after_ms"
+            ],
+            "type": "object"
+          },
+          "provenance": {
+            "additionalProperties": false,
+            "properties": {
+              "definition_sha256": {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "definition_sha256"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "properties": {
+              "data": {
+                "type": "object"
+              },
+              "error": {
+                "type": "null"
+              },
+              "provenance": {
+                "$ref": "#/$defs/provenance"
+              }
+            }
+          },
+          {
+            "properties": {
+              "data": {
+                "type": "null"
+              },
+              "error": {
+                "$ref": "#/$defs/error"
+              },
+              "provenance": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/provenance"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "properties": {
+          "data": {},
+          "error": {},
+          "provenance": {}
+        },
+        "required": [
+          "data",
+          "error",
+          "provenance"
+        ],
+        "type": "object"
+      },
+      "title": "Run a LogBrew Operation"
+    }
+  ]
+}

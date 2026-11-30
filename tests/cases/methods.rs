@@ -288,8 +288,10 @@ const WRITE_WORDS: [(&str, &str); 12] = [
 ///
 /// Returns a catalog, fixture, request or JSON error.
 ///
-/// Fails if a tool argument has no description, or if execute's description
-/// leaves out a shipped write operation, its confirmation or its retry rule.
+/// Fails if a tool argument has no description, if search's description does not
+/// list exactly the newest version of each shipped operation, or if execute's
+/// description leaves out a shipped write operation, its confirmation or its
+/// retry rule.
 ///
 /// # Panics
 ///
@@ -333,11 +335,36 @@ async fn tool_descriptions_cover_every_argument_and_shipped_write() -> TestResul
         .collect();
     ensure!(undescribed.is_empty(), "{undescribed:?}");
     let search = text("/result/tools/0/description");
-    ensure!(search.contains("Use this before execute; it never changes data."));
+    ensure!(search.contains("call it before execute to get an operation's exact name"));
+    ensure!(search.contains("Skip it when this conversation already holds both."));
+    ensure!(search.contains("lists write operations even when this connection cannot run"));
+    let listed = search
+        .rsplit_once("Operations, newest version of each: ")
+        .and_then(|(_, list)| list.strip_suffix('.'))
+        .ok_or_else(|| io::Error::other("missing operation list"))?;
+    let mut newest = std::collections::BTreeMap::new();
+    for id in catalog
+        .get("operations")
+        .and_then(Value::as_array)
+        .ok_or_else(|| io::Error::other("missing operations"))?
+        .iter()
+        .filter_map(|operation| operation.get("id").and_then(Value::as_str))
+    {
+        let (family, version) = id
+            .rsplit_once(".v")
+            .and_then(|(family, version)| Some((family, version.parse::<u64>().ok()?)))
+            .ok_or_else(|| io::Error::other(format!("unversioned {id}")))?;
+        let entry = newest.entry(family).or_insert((version, id));
+        if version > entry.0 {
+            *entry = (version, id);
+        }
+    }
+    let expected: Vec<&str> = newest.into_values().map(|(_, id)| id).collect();
+    ensure_eq!(listed.split(", ").collect::<Vec<_>>(), expected);
     ensure!(text("/result/tools/0/inputSchema/properties/limit/description").contains("1 to 10"));
     let execute = text("/result/tools/1/description");
     ensure!(
-        execute.starts_with("Run one LogBrew operation that search returned. Call search first")
+        execute.starts_with("Run one LogBrew operation that search returned, and return its data.\nWhen: call search first")
     );
     let writes: Vec<&str> = catalog
         .get("operations")
@@ -353,7 +380,7 @@ async fn tool_descriptions_cover_every_argument_and_shipped_write() -> TestResul
     }
     for rule in [
         "need the write scope, which a project read key never has",
-        "Archiving, key revocation and sample-data removal change nothing until a second call",
+        "archiving, key revocation and sample-data removal change nothing until a second call",
         "A create repeats safely only with the same idempotency_key",
         "each test event call sends a new event",
         "a message that says how to fix the call",

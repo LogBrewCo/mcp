@@ -135,15 +135,14 @@ impl ServerHandler for Tools {
                 None,
             )));
         }
-        let effects = self.0.catalog.effects();
         core::future::ready(Ok(ListToolsResult::with_all_items(vec![
-            definition("search", effects),
-            definition("execute", effects),
+            definition("search", &self.0.catalog),
+            definition("execute", &self.0.catalog),
         ])))
     }
 
     fn get_tool(&self, name: &str) -> Option<Tool> {
-        matches!(name, "search" | "execute").then(|| definition(name, self.0.catalog.effects()))
+        matches!(name, "search" | "execute").then(|| definition(name, &self.0.catalog))
     }
 
     fn on_custom_request(

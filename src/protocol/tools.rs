@@ -136,6 +136,7 @@ pub(super) fn definition(name: &str, catalog: &Catalog) -> Tool {
     };
     let object = schema.as_object().cloned().unwrap_or_default();
     // search only reads; execute writes when the catalog has write operations.
+    // Every hint is explicit because directory reviewers reject omitted defaults.
     let annotations = ToolAnnotations::with_title(title).open_world(false);
     let annotations = if name == "execute" && writes {
         annotations
@@ -143,7 +144,7 @@ pub(super) fn definition(name: &str, catalog: &Catalog) -> Tool {
             .destructive(destroys)
             .idempotent(false)
     } else {
-        annotations.read_only(true)
+        annotations.read_only(true).destructive(false)
     };
     Tool::new(name.to_owned(), description, Arc::new(object))
         .with_title(title)

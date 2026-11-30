@@ -27,6 +27,10 @@ at `https://logbrew.co/mcp`. Versions follow
 
 - `search` without `query` lists all operations, as its input schema allows.
   It returned `invalid_input` before.
+- `search` now sets `destructiveHint: false` in its tool annotations, so every
+  tool states `readOnlyHint`, `destructiveHint`, and `openWorldHint` explicitly.
+  Clients that read an omitted `destructiveHint` as `true` no longer flag
+  `search` as able to delete data.
 
 ### Security
 

@@ -38,6 +38,8 @@ mod legacy;
 mod lifecycle;
 #[path = "cases/methods.rs"]
 mod methods;
+#[path = "cases/microsoft.rs"]
+mod microsoft;
 #[path = "cases/notifications.rs"]
 mod notifications;
 #[path = "cases/operation_contract.rs"]

@@ -107,6 +107,12 @@ each with the `project_id` that the other tools use.
 The server is also listed as a
 [Glama connector](https://glama.ai/mcp/connectors/co.logbrew/mcp).
 
+The `microsoft` folder holds the Microsoft 365 app package that registers the
+server for Microsoft Copilot: `manifest.json`, the icons, its own `README.md`, and
+`mcptools.json` with the server's `tools/list` result. Tests fail when the
+package names another URL, title or description than `server.json`, or when
+`mcptools.json` differs from the tools that the server lists.
+
 ## Operation reference
 
 This reference describes the operation catalog shipped in

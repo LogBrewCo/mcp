@@ -33,8 +33,10 @@ reconnect with the new URL to move a client to it.
 
 ## What an agent can do
 
-The server has 2 tools. `search` is annotated read-only. `execute` is annotated
-as able to change data, because the catalog has write operations:
+The server has 2 tools. `search` is annotated read-only and not destructive.
+`execute` is annotated as able to change data, because the catalog has write
+operations. Both tools set `readOnlyHint`, `destructiveHint`, and
+`openWorldHint` explicitly:
 
 | Tool | What it does |
 | --- | --- |

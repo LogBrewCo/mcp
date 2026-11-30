@@ -250,7 +250,7 @@ async fn write_operations_make_execute_a_destructive_tool() -> TestResult<()> {
             result.pointer("/result/tools/0/annotations"),
             Some(
                 &json!({"title":"Search LogBrew Operations","readOnlyHint":true,
-                "openWorldHint":false})
+                "destructiveHint":false,"openWorldHint":false})
             )
         );
         ensure_eq!(
@@ -418,7 +418,8 @@ fn assert_inventory(method: &str, result: &Value) -> TestResult<()> {
             ensure_eq!(tool.get("title"), Some(&json!(title)));
             ensure_eq!(
                 tool.get("annotations"),
-                Some(&json!({"title":title,"readOnlyHint":true,"openWorldHint":false}))
+                Some(&json!({"title":title,"readOnlyHint":true,"destructiveHint":false,
+                    "openWorldHint":false}))
             );
         }
     }

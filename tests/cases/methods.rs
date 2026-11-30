@@ -418,8 +418,10 @@ fn assert_inventory(method: &str, result: &Value) -> TestResult<()> {
             ensure_eq!(tool.get("title"), Some(&json!(title)));
             ensure_eq!(
                 tool.get("annotations"),
-                Some(&json!({"title":title,"readOnlyHint":true,"destructiveHint":false,
-                    "openWorldHint":false}))
+                Some(
+                    &json!({"title":title,"readOnlyHint":true,"destructiveHint":false,
+                    "openWorldHint":false})
+                )
             );
         }
     }

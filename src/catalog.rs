@@ -144,6 +144,14 @@ impl Catalog {
         self.entries.keys().map(String::as_str)
     }
 
+    /// Each operation family's newest version, in discovery order.
+    pub(crate) fn newest_ids(&self) -> impl Iterator<Item = &str> {
+        self.order
+            .iter()
+            .filter(|entry| entry.1)
+            .map(|entry| entry.0.as_str())
+    }
+
     pub(crate) fn definition_digest(&self) -> &str {
         &self.digest
     }

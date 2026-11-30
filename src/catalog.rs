@@ -13,7 +13,8 @@ use crate::{
 mod contracts;
 
 use contracts::{
-    compile_entries, decode_operations, discovery_order, optional_text, problems, validate,
+    compile_entries, decode_operations, discovery_order, optional_text, problems, tool_names,
+    validate,
 };
 
 const CATALOG_BYTES: usize = 8 << 20;
@@ -101,6 +102,8 @@ pub struct Catalog {
     /// Discovery order: families by name, each newest version first, with
     /// whether the operation is its family's newest version.
     order: Vec<(String, bool)>,
+    /// One tool per family in discovery order: its name and newest operation.
+    tools: Vec<(String, String)>,
     digest: String,
 }
 
@@ -127,9 +130,11 @@ impl Catalog {
             write!(digest, "{byte:02x}").map_err(Failure::redact(Kind::Configuration))?;
         }
         let order = discovery_order(entries.keys());
+        let tools = tool_names(&order)?;
         Ok(Arc::new(Self {
             entries,
             order,
+            tools,
             digest,
         }))
     }
@@ -154,6 +159,23 @@ impl Catalog {
 
     pub(crate) fn definition_digest(&self) -> &str {
         &self.digest
+    }
+
+    /// Each tool name with the newest operation of its family, in discovery order.
+    pub fn tools(&self) -> impl Iterator<Item = (&str, &Operation)> {
+        self.tools.iter().filter_map(|tool| {
+            self.entries
+                .get(&tool.1)
+                .map(|entry| (tool.0.as_str(), &entry.operation))
+        })
+    }
+
+    /// The operation that a tool name runs, if the name is an operation tool.
+    pub(crate) fn tool_operation(&self, name: &str) -> Option<&str> {
+        self.tools
+            .iter()
+            .find(|tool| tool.0 == name)
+            .map(|tool| tool.1.as_str())
     }
 
     /// Whether any operation writes, and whether any may delete or overwrite data.

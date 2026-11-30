@@ -283,18 +283,14 @@ async fn contracts(http2: bool) -> TestResult<()> {
     assert_eq!(inventory_status, reqwest::StatusCode::OK);
     assert_eq!(
         inventory.pointer("/result/tools/0/name"),
-        Some(&json!("search"))
-    );
-    assert_eq!(
-        inventory.pointer("/result/tools/1/name"),
-        Some(&json!("execute"))
+        Some(&json!("logs_read"))
     );
     assert_eq!(
         inventory
             .pointer("/result/tools")
             .and_then(Value::as_array)
             .map(Vec::len),
-        Some(2)
+        Some(1)
     );
     let search = json!({"name":"search","arguments":{"query":"logs","limit":1_i32}});
     let (search_status, search_reply) =

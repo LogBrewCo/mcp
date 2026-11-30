@@ -33,15 +33,24 @@ reconnect with the new URL to move a client to it.
 
 ## What an agent can do
 
-The server has 2 tools. `search` is annotated read-only and not destructive.
-`execute` is annotated as able to change data, because the catalog has write
-operations. Both tools set `readOnlyHint`, `destructiveHint`, and
-`openWorldHint` explicitly:
+The server lists 1 tool for each operation in the catalog. The tool name is the
+operation name without its version, with `_` in place of each `.`: for
+example, `issues_list` runs `issues.list.v8`, the newest version. Each tool has
+the operation's summary as its description, the operation's input schema, and
+the `readOnlyHint`, `destructiveHint`, and `openWorldHint` annotations. A read
+tool is read-only. A write tool has the hints of its operation.
+
+Two more tools, `search` and `execute`, are not in the tool list, but a client
+that calls them gets the same results as before:
 
 | Tool | What it does |
 | --- | --- |
 | `search` | Finds operations and returns the contract of one operation: its input schema, permission, cost, safety and stability, and its output schema on request. |
-| `execute` | Runs one operation that `search` found and returns structured data, or an error with a stable code and a next action. |
+| `execute` | Runs one operation by its versioned name, older versions included, and returns structured data, or an error with a stable code and a next action. |
+
+A call to an operation tool is the same as an `execute` call with the newest
+version of that operation: the same authorization, limits, validation, and
+result.
 
 The operations read issues (investigation, lists, activity, owners and
 ownership rules), logs, traces, spans, metrics, product actions, releases,
@@ -100,18 +109,19 @@ the `write` scope can also triage issues, create projects and project keys,
 send a test event, and load or remove sample data (see [Changes](#changes)). The catalog has no operations for billing,
 organization members, account settings, or deleting a project.
 
-The server exposes two tools. `search` finds versioned operations. Send
-`operation` to get one operation's input schema, and add `output_schema: true`
-to get its output schema too. `execute` runs a selected operation. Every
-operation works only on the projects the signed-in user approved, and on
+Each operation has its own tool (see
+[What an agent can do](#what-an-agent-can-do)). The unlisted `search` tool
+finds versioned operations. Send `operation` to get one operation's input
+schema, and add `output_schema: true` to get its output schema too. The
+unlisted `execute` tool runs a selected operation. Every operation works only on the projects the signed-in user approved, and on
 projects created through the same connection. Discovery does not grant
 permission or establish that data is available for a particular account.
 
 Each operation's `info.permission` names the delegated scope it needs: `read`,
 or `write` for an operation that changes data. A write operation also has
 `safety: write`, a `title`, and `hints` with the MCP tool annotation names
-`readOnlyHint`, `destructiveHint`, and `idempotentHint`. When the catalog holds
-a write operation, the `execute` tool declares `readOnlyHint: false`, and
+`readOnlyHint`, `destructiveHint`, and `idempotentHint`, which its tool declares.
+When the catalog holds a write operation, the `execute` tool declares `readOnlyHint: false`, and
 `destructiveHint: true` if any operation may delete or overwrite data. The
 authorization server checks the scope again on every call.
 
@@ -293,7 +303,8 @@ no data. Its stable code distinguishes invalid input, invalid service output,
 missing resources, permission denial, authentication failure, throttling and
 unavailability. Follow `next_action` and `message`; a null retry delay means
 unknown, not zero. The server does not retry an operation automatically.
-When `execute` input does not match the operation's `input_schema`, the
+When the input of an operation tool or `execute` does not match the
+operation's `input_schema`, the
 `invalid_input` error also has `fields`: up to 8 failing fields, each with
 `field`, a JSON Pointer into `input` such as `/project_id`, and `problem`:
 `unknown_field`, `missing`, `wrong_type`, or `invalid_value`.
@@ -354,7 +365,8 @@ audience, the resource URL that the request reached (RFC 8707). A token for
 reverse. The server accepts any client ID that the authorization server confirms, if it
 has 1 to 2048 printable ASCII characters. Every request needs the delegated
 `read` scope. An operation whose permission is `write` also needs the
-separately granted `write` scope. Without it, `execute` answers HTTP 403
+separately granted `write` scope. Without it, a call to a write operation, by
+its tool or `execute`, gets HTTP 403
 before contacting the API, with an `insufficient_scope` challenge that asks
 for `read write`. Scopes are not configurable. The server publishes RFC 9728
 protected resource metadata at `/.well-known/oauth-protected-resource`
@@ -424,7 +436,11 @@ digest. It rejects files above 8 MiB,
 duplicate keys, unknown metadata fields, unsupported formats, invalid operation
 contracts, and any permission other than `read` or `write`. A `read` operation
 must be `read_only`. A `write` operation must declare `safety: write`, a title,
-and hints that are not read-only. `search` is always read-only. `execute` is
+and hints that are not read-only. Each family of versions gives 1 tool, named
+for the family. The loader rejects a catalog in which 2 families give the same
+tool name, or a name has more than 40 characters, so that a client prefix such
+as `mcp__logbrew__` keeps the name within 64 characters. `search` is always
+read-only. `execute` is
 read-only unless the catalog has a write operation; then it declares
 `readOnlyHint: false`, and `destructiveHint: true` if any operation may delete
 data. Loading a catalog does not grant access to its operations.
@@ -440,14 +456,14 @@ Provenance is null when a request fails before catalog handling or a result
 cannot be encoded within its limit. Raw artifact integrity remains a separate
 startup check against the configured SHA-256.
 
-Both tools advertise the same result schema. It distinguishes successful data
+All tools advertise the same result schema. It distinguishes successful data
 from errors, requires valid catalog provenance for success, and constrains error
 codes, matching recovery actions, and retry delays. Local tests validate that
 schema and reject inconsistent envelopes.
 
 Errors include `code`,
-`next_action`, `message`, and `retry_after_ms`, and an `execute` input error
-also names its failing `fields`. A field name returns only when it is 1 to 64
+`next_action`, `message`, and `retry_after_ms`. An input error of an operation
+tool or `execute` also names its failing `fields`. A field name returns only when it is 1 to 64
 letters, digits, `_`, `-` or `.`. `message` is fixed text for each
 code that tells an agent how to fix its next call. Permission denial points to
 the projects the connection can read; invalid input points to the input contract;

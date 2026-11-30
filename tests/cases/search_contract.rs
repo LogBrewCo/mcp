@@ -13,24 +13,12 @@ type TestResult<T> = Result<T, Box<dyn core::error::Error + Send + Sync>>;
 
 /// # Errors
 ///
-/// Returns a fixture request or schema compilation error, or an error if the advertised schema is absent.
-///
-/// # Panics
-///
-/// Panics if tool inventory discovery does not succeed.
-async fn schema(fixture: &Fixture) -> TestResult<jsonschema::Validator> {
-    let (status, reply) = fixture.request("tools/list", json!({}), TOKEN).await?;
-    assert_eq!(status, StatusCode::OK);
-    let schema = reply
-        .pointer("/result/tools")
-        .and_then(Value::as_array)
-        .and_then(|tools| {
-            tools
-                .iter()
-                .find(|tool| tool.get("name") == Some(&json!("search")))
-        })
-        .and_then(|tool| tool.get("inputSchema"))
-        .ok_or_else(|| io::Error::other("missing advertised search schema"))?;
+/// Returns a schema compilation error, or an error if the search schema is absent.
+fn schema(fixture: &Fixture) -> TestResult<jsonschema::Validator> {
+    let tool = fixture.compatibility_tool("search")?;
+    let schema = tool
+        .get("inputSchema")
+        .ok_or_else(|| io::Error::other("missing search schema"))?;
     Ok(jsonschema::options()
         .with_draft(jsonschema::Draft::Draft202012)
         .should_validate_formats(true)
@@ -95,7 +83,7 @@ async fn search(fixture: &Fixture, arguments: Value, valid: bool) -> TestResult<
 /// Panics if the Tokio runtime cannot start.
 async fn every_argument_set_the_schema_accepts_lists_operations() -> TestResult<()> {
     let fixture = Fixture::new().await?;
-    let validator = schema(&fixture).await?;
+    let validator = schema(&fixture)?;
     for arguments in [json!({}), json!({"limit":1_u8}), json!({"after":""})] {
         ensure!(validator.is_valid(&arguments), "{arguments}");
         let data = search(&fixture, arguments, true).await?;
@@ -121,7 +109,7 @@ async fn every_argument_set_the_schema_accepts_lists_operations() -> TestResult<
 /// Panics if the Tokio runtime cannot start.
 async fn unicode_queries_use_the_advertised_character_limit() -> TestResult<()> {
     let fixture = Fixture::new().await?;
-    let validator = schema(&fixture).await?;
+    let validator = schema(&fixture)?;
     let queries = [
         "a".repeat(256),
         "\u{e9}".repeat(256),
@@ -145,7 +133,7 @@ async fn unicode_queries_use_the_advertised_character_limit() -> TestResult<()> 
         ensure!(!validator.is_valid(&arguments));
         drop(search(&fixture, arguments, false).await?);
     }
-    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 9);
+    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 8);
     ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
     Ok(())
 }
@@ -164,7 +152,7 @@ async fn unicode_queries_use_the_advertised_character_limit() -> TestResult<()> 
 async fn valid_query_whitespace_and_control_characters_keep_their_search_meaning() -> TestResult<()>
 {
     let fixture = Fixture::new().await?;
-    let validator = schema(&fixture).await?;
+    let validator = schema(&fixture)?;
     for (query, matches) in [
         (" logs ", true),
         ("\tread\nlogs\r", true),
@@ -187,7 +175,7 @@ async fn valid_query_whitespace_and_control_characters_keep_their_search_meaning
         let expected: Vec<_> = matches.then_some("logs.read.v1").into_iter().collect();
         ensure_eq!(ids, expected);
     }
-    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 8);
+    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 7);
     ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
     Ok(())
 }
@@ -205,7 +193,7 @@ async fn valid_query_whitespace_and_control_characters_keep_their_search_meaning
 /// Panics if the Tokio runtime cannot start.
 async fn exact_integral_limit_representations_match_the_advertised_schema() -> TestResult<()> {
     let fixture = Fixture::new().await?;
-    let validator = schema(&fixture).await?;
+    let validator = schema(&fixture)?;
     for raw in [
         "1",
         "10",
@@ -229,7 +217,7 @@ async fn exact_integral_limit_representations_match_the_advertised_schema() -> T
             Some(1)
         );
     }
-    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 11);
+    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 10);
     ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
     Ok(())
 }
@@ -247,7 +235,7 @@ async fn exact_integral_limit_representations_match_the_advertised_schema() -> T
 /// Panics if the Tokio runtime cannot start.
 async fn fractional_and_out_of_range_limits_cannot_round_into_an_accepted_page() -> TestResult<()> {
     let fixture = Fixture::new().await?;
-    let validator = schema(&fixture).await?;
+    let validator = schema(&fixture)?;
     for raw in [
         "0",
         "11",
@@ -277,7 +265,7 @@ async fn fractional_and_out_of_range_limits_cannot_round_into_an_accepted_page()
         ensure!(!validator.is_valid(&arguments));
         drop(search(&fixture, arguments, false).await?);
     }
-    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 17);
+    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 16);
     ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
     Ok(())
 }
@@ -318,7 +306,7 @@ fn catalog() -> TestResult<Vec<u8>> {
 async fn filtered_pages_preserve_every_matching_contract_once_and_keep_the_limit() -> TestResult<()>
 {
     let fixture = Fixture::with_catalog(catalog()?).await?;
-    let validator = schema(&fixture).await?;
+    let validator = schema(&fixture)?;
     let mut expected: Vec<_> = (1_i32..=23_i32)
         .filter(|version| version.checked_rem(2_i32) == Some(1_i32))
         .map(|version| format!("signals.read.v{version}"))

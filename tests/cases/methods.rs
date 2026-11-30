@@ -342,7 +342,7 @@ async fn tool_descriptions_cover_every_argument_and_shipped_write() -> TestResul
         .rsplit_once("Operations, newest version of each: ")
         .and_then(|(_, list)| list.strip_suffix('.'))
         .ok_or_else(|| io::Error::other("missing operation list"))?;
-    let mut newest = std::collections::BTreeMap::new();
+    let mut newest = alloc::collections::BTreeMap::new();
     for id in catalog
         .get("operations")
         .and_then(Value::as_array)
@@ -355,9 +355,7 @@ async fn tool_descriptions_cover_every_argument_and_shipped_write() -> TestResul
             .and_then(|(family, version)| Some((family, version.parse::<u64>().ok()?)))
             .ok_or_else(|| io::Error::other(format!("unversioned {id}")))?;
         let entry = newest.entry(family).or_insert((version, id));
-        if version > entry.0 {
-            *entry = (version, id);
-        }
+        *entry = (*entry).max((version, id));
     }
     let expected: Vec<&str> = newest.into_values().map(|(_, id)| id).collect();
     ensure_eq!(listed.split(", ").collect::<Vec<_>>(), expected);

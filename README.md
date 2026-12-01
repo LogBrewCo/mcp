@@ -97,6 +97,11 @@ click **Authenticate** on the `logbrew` server, or run `cline mcp` and select
 **Authorize OAuth** in the CLI. Sign in to LogBrew in the browser and select
 the projects that Cline can read.
 
+An agent that adds the server for you must not clone this repository, build
+anything or make a folder for the server. To make sure that the connection
+works, call the `projects_list` tool. It lists the projects that you approved,
+each with the `project_id` that the other tools use.
+
 The server is also listed as a
 [Glama connector](https://glama.ai/mcp/connectors/co.logbrew/mcp).
 

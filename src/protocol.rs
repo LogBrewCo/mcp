@@ -101,19 +101,8 @@ impl ServerHandler for Tools {
     }
 
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_server_info(
-            rmcp::model::Implementation::new("logbrew-mcp", env!("CARGO_PKG_VERSION"))
-                .with_title("LogBrew")
-                .with_description(
-                    "Read LogBrew errors, slow traces, logs, and product analytics, and triage issues with consent.",
-                )
-                .with_icons(vec![
-                    rmcp::model::Icon::new("https://docs.logbrew.co/favicon-512.png")
-                        .with_mime_type("image/png")
-                        .with_sizes(vec!["512x512".to_owned()]),
-                ])
-                .with_website_url("https://docs.logbrew.co/guides/mcp"),
-        )
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(server_info())
     }
 
     fn list_tools(
@@ -285,6 +274,10 @@ pub fn compatibility_tools(catalog: &Catalog) -> [Tool; 2] {
 /// fetch every URL when robots.txt answers 4xx, so it is served explicitly.
 const ROBOTS_PATH: &str = "/robots.txt";
 const ROBOTS: &str = "User-agent: *\nDisallow: /\n";
+/// The MCP Registry name in `server.json`.
+const SERVER_CARD_NAME: &str = "co.logbrew/mcp";
+const SERVER_CARD_SCHEMA: &str =
+    "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json";
 
 impl Resource {
     /// Parse one resource identifier into its host, path and challenges.
@@ -414,6 +407,7 @@ pub fn router(
     Ok(Router::new()
         .route_service(&path, service)
         .route(&metadata_path, any(metadata))
+        .route(&format!("{path}/server-card"), any(server_card))
         .route(ROBOTS_PATH, get(async || ROBOTS))
         .fallback(async || (StatusCode::NOT_FOUND, "not found"))
         .layer(middleware::from_fn_with_state(
@@ -421,6 +415,47 @@ pub fn router(
             boundary,
         ))
         .with_state(shared))
+}
+
+/// The identity `initialize` reports and the Server Card repeats.
+fn server_info() -> rmcp::model::Implementation {
+    rmcp::model::Implementation::new("logbrew-mcp", env!("CARGO_PKG_VERSION"))
+        .with_title("LogBrew")
+        .with_description(
+            "Read LogBrew errors, slow traces, logs, and product analytics, and triage issues with consent.",
+        )
+        .with_icons(vec![
+            rmcp::model::Icon::new("https://docs.logbrew.co/favicon-512.png")
+                .with_mime_type("image/png")
+                .with_sizes(vec!["512x512".to_owned()]),
+        ])
+        .with_website_url("https://docs.logbrew.co/guides/mcp")
+}
+
+/// SEP-2127 Server Card at `<server URL>/server-card`: the registry name, the
+/// `initialize` identity, and the one remote this host serves.
+async fn server_card(State(shared): State<Arc<Shared>>, request: Request) -> Response {
+    let Some(resource) = shared.resource(&request) else {
+        return (StatusCode::FORBIDDEN, "invalid host or origin").into_response();
+    };
+    if request.method() != axum::http::Method::GET || request.uri().query().is_some() {
+        return (
+            StatusCode::METHOD_NOT_ALLOWED,
+            [(header::ALLOW, "GET")],
+            "method not allowed",
+        )
+            .into_response();
+    }
+    let Ok(Value::Object(mut card)) = serde_json::to_value(server_info()) else {
+        return (StatusCode::INTERNAL_SERVER_ERROR, "server card unavailable").into_response();
+    };
+    drop(card.insert("name".to_owned(), json!(SERVER_CARD_NAME)));
+    drop(card.insert("$schema".to_owned(), json!(SERVER_CARD_SCHEMA)));
+    drop(card.insert(
+        "remotes".to_owned(),
+        json!([{"type":"streamable-http","url":resource.identifier}]),
+    ));
+    axum::Json(card).into_response()
 }
 
 /// RFC 9728 section 3.3: `resource` equals the identifier this metadata URL was

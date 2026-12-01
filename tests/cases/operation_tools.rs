@@ -182,3 +182,75 @@ async fn operation_tool_answers_like_execute() -> TestResult<()> {
     ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), calls);
     Ok(())
 }
+
+#[tokio::test]
+/// # Errors
+///
+/// Returns a catalog, fixture, request or JSON error.
+///
+/// Fails if a listed tool's description or an error message in its output
+/// schema names the unlisted `search` or `execute` tool, or names a tool that
+/// the list does not have.
+///
+/// # Panics
+///
+/// Panics if the Tokio runtime cannot start.
+async fn listed_texts_name_only_listed_tools() -> TestResult<()> {
+    let bytes = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/catalog/operations.json"
+    ))?;
+    let fixture = Fixture::with_catalog(bytes).await?;
+    let (status, reply) = fixture.request("tools/list", json!({}), TOKEN).await?;
+    ensure_eq!(status, StatusCode::OK);
+    let tools = reply
+        .pointer("/result/tools")
+        .and_then(Value::as_array)
+        .ok_or("tools")?;
+    let names: Vec<&str> = tools
+        .iter()
+        .filter_map(|tool| tool.get("name").and_then(Value::as_str))
+        .collect();
+    for tool in tools {
+        let messages = tool
+            .pointer("/outputSchema/$defs/error/oneOf")
+            .and_then(Value::as_array)
+            .ok_or("error messages")?;
+        ensure_eq!(messages.len(), 9);
+        let texts = messages
+            .iter()
+            .map(|error| error.pointer("/properties/message/const"))
+            .chain([tool.get("description")]);
+        for text in texts {
+            let text = text.and_then(Value::as_str).ok_or("text")?;
+            let words: Vec<&str> = text
+                .split(|letter: char| !letter.is_ascii_alphanumeric() && letter != '_')
+                .collect();
+            ensure!(
+                !words
+                    .iter()
+                    .any(|word| ["search", "execute"].contains(word)),
+                "{text}"
+            );
+            for pair in words.windows(2) {
+                if let [word, "tool"] = pair
+                    && word.contains('_')
+                {
+                    ensure!(names.contains(word), "{text}");
+                }
+            }
+        }
+    }
+    let denied = tools
+        .first()
+        .and_then(|tool| tool.pointer("/outputSchema/$defs/error/oneOf"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|error| error.pointer("/properties/code/const") == Some(&json!("permission_denied")))
+        .and_then(|error| error.pointer("/properties/message/const"))
+        .and_then(Value::as_str)
+        .ok_or("permission_denied message")?;
+    ensure!(denied.contains("the projects_list tool"), "{denied}");
+    Ok(())
+}

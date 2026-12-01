@@ -61,18 +61,17 @@ impl Kind {
         match self {
             Self::Configuration => "The LogBrew MCP server is not configured. Try again later.",
             Self::UnknownOperation => {
-                "This operation does not exist. Call search to get the current operation names."
+                "This operation does not exist. Call one of the LogBrew tools in your tool list."
             }
             Self::Unauthorized => "The connection expired or was revoked. Reconnect LogBrew.",
             Self::PermissionDenied => {
-                "This connection cannot use that project or operation. Use only the projects \
-                 this connection can read: call search with query \"projects list\" and run that \
-                 operation. For a write operation, ask the user to reconnect LogBrew and allow \
-                 changes."
+                "This connection cannot use that project or operation. Call the projects_list \
+                 tool and use only the project IDs it returns. For a write operation, ask the user \
+                 to reconnect LogBrew and allow changes."
             }
             Self::InvalidInput => {
-                "The input does not match the operation. Call search with this operation name, \
-                 then send input that matches its input_schema and field descriptions."
+                "The input does not match this tool's input schema. Send input that matches the \
+                 schema and its field descriptions."
             }
             Self::InvalidOutput => "LogBrew sent an answer that failed its contract. Try again.",
             Self::Throttled => "Too many requests. Wait retry_after_ms, then try again.",

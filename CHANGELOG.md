@@ -16,8 +16,9 @@ at `https://logbrew.co/mcp`. Versions follow
   but calls to them work as before. Directory reviews that do not accept a
   generic executor, such as the OpenAI plugin review, require this list.
 - Each tool error has a `message` that tells the agent how to fix its next
-  call. A refused project points to the operation that lists the projects the
-  connection can read.
+  call with a tool from the tool list. A refused project points to the
+  `projects_list` tool, which lists the projects the connection can read. No
+  error message tells the agent to call `search`.
 - The `execute` description tells agents to list the approved projects first
   and to ask the user to reconnect for write access instead of retrying.
 - The `search` description lists the newest version of every operation, so an

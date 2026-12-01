@@ -493,7 +493,7 @@ async fn upstream_errors_have_stable_retry_advice_and_are_not_retried() {
             .unwrap_or_default();
         assert!(!message.is_empty(), "{code} has no recovery text");
         assert!(
-            code != "permission_denied" || message.contains("projects this connection can read"),
+            code != "permission_denied" || message.contains("Call the projects_list tool"),
             "{message}"
         );
         assert!(!response.to_string().contains("SYNTHETIC_PRIVATE_MARKER"));

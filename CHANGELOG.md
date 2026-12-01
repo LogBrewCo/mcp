@@ -15,6 +15,12 @@ at `https://logbrew.co/mcp`. Versions follow
 
 ### Changed
 
+- A client can send `initialize`, `server/discover`, and `tools/list`
+  without a token, so it can show the tools before the user signs in. These
+  requests return only the public tool list and server details, and they count
+  against the limit for requests without a token. Every tool call still needs
+  an OAuth token, and a call without one gets HTTP 401 with the OAuth
+  challenge that starts sign-in.
 - The tool list has 1 tool for each operation, such as `issues_list` for
   `issues.list.v8`, with the operation's input schema and explicit
   `readOnlyHint`, `destructiveHint`, and `openWorldHint` annotations. A call

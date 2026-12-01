@@ -17,7 +17,9 @@ reconnect with the new URL to move a client to it.
 - **Authorization:** OAuth. Your client opens the LogBrew authorization page,
   you sign in, and you select the projects that the agent can read. The `read`
   scope lets the agent read. Operations that change data need the separate
-  `write` scope, which you can decline when you approve the connection.
+  `write` scope, which you can decline when you approve the connection. A
+  client can list the tools before you sign in. Every tool call needs the
+  token.
 - **Changes:** Without the `write` scope, the agent cannot change anything.
   With it, the agent can resolve, reopen, archive, prioritize and assign
   issues, and create projects and project keys, acting as you and within your
@@ -359,8 +361,9 @@ MCP request.
 
 Requests that have not proven authority are limited per client. Beyond the
 limit the server answers HTTP 429 with `Retry-After` in whole seconds and the
-body `too many unauthenticated requests`. A request whose token verifies does
-not count against the limit. A token that the authorization server rejected
+body `too many unauthenticated requests`. A request without a token counts
+against the limit, also when it lists the tools. A request whose token verifies
+does not count against the limit. A token that the authorization server rejected
 is refused for a short time without asking again. The server keeps token
 digests for this, never tokens.
 
@@ -368,8 +371,13 @@ A token must come from the LogBrew authorization server and name, as its
 audience, the resource URL that the request reached (RFC 8707). A token for
 `https://logbrew.co/mcp` does not work at `https://mcp.logbrew.co/mcp`, and the
 reverse. The server accepts any client ID that the authorization server confirms, if it
-has 1 to 2048 printable ASCII characters. Every request needs the delegated
-`read` scope. An operation whose permission is `write` also needs the
+has 1 to 2048 printable ASCII characters. Without a token, a client can send
+`initialize`, `notifications/initialized`, `server/discover`, and
+`tools/list`. These return only the public tool list and server details, never
+project data, and the server does not contact the authorization server or the
+API for them. Every other request without a token, every tool call included,
+gets HTTP 401 with the challenge. Every request with a token, and every tool
+call, needs the delegated `read` scope. An operation whose permission is `write` also needs the
 separately granted `write` scope. Without it, a call to a write operation, by
 its tool or `execute`, gets HTTP 403
 before contacting the API, with an `insufficient_scope` challenge that asks
@@ -387,7 +395,7 @@ its only remote.
 The server starts offline, stops on both shutdown signals, and rejects a
 mismatched certificate and key. The process admits at most 64 connections, including TLS negotiation, and closes
 excess connections without queueing them. TLS negotiation and HTTP/1 header
-reading each have a five-second deadline. Authenticated requests have a
+reading each have a five-second deadline. Each request has a
 ten-second deadline; graceful shutdown waits up to twelve seconds. An incomplete
 drain exits nonzero.
 
@@ -407,7 +415,7 @@ required request metadata remains an HTTP 400 error.
 The server accepts MCP `2026-07-28`, `2025-11-25`, and `2025-06-18`. A client
 on `2025-11-25` or `2025-06-18` starts with `initialize` and then sends the
 negotiated version in the `MCP-Protocol-Version` header. The server answers
-these clients without sessions: it returns no `Mcp-Session-Id`, and every
+these clients without sessions: it returns no `Mcp-Session-Id`, and each
 request carries its own bearer token and gets the same authorization as a
 `2026-07-28` request. Versions before `2025-06-18` are not supported, because
 they have no OAuth resource indicator and no structured tool results.

@@ -150,3 +150,48 @@ async fn expect_statuses(
     }
     Ok(())
 }
+
+#[tokio::test]
+/// # Errors
+///
+/// Returns an error if tool listing without a token stops spending the
+/// client's unauthenticated budget, or starts introspection.
+async fn anonymous_tool_listing_spends_the_unauthenticated_budget() -> TestResult<()> {
+    let fixture = Fixture::with_admission(Admission {
+        burst: 2,
+        per_minute: 1,
+        trusted_proxy: Some("127.0.0.1".parse()?),
+        ..OPEN
+    })
+    .await?;
+    let running = Running::start(fixture.router().clone()).await?;
+    let list = || {
+        running
+            .http1_client()
+            .post(format!(
+                "https://localhost:{}/mcp",
+                running.address().port()
+            ))
+            .header("Host", "resource.example")
+            .header("X-Real-IP", "203.0.113.3")
+            .header("Accept", "application/json, text/event-stream")
+            .header("MCP-Protocol-Version", "2026-07-28")
+            .header("Mcp-Method", "tools/list")
+            .json(
+                &json!({"jsonrpc":"2.0","id":1_i32,"method":"tools/list","params":{"_meta":{
+                "io.modelcontextprotocol/protocolVersion":"2026-07-28",
+                "io.modelcontextprotocol/clientInfo":{"name":"synthetic","version":"1"},
+                "io.modelcontextprotocol/clientCapabilities":{}}}}),
+            )
+            .send()
+    };
+    for expected in [
+        StatusCode::OK,
+        StatusCode::OK,
+        StatusCode::TOO_MANY_REQUESTS,
+    ] {
+        ensure_eq!(list().await?.status(), expected);
+    }
+    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 0);
+    Ok(())
+}

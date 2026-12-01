@@ -89,7 +89,19 @@ async fn authorized(
 ) -> Response {
     let token = match bearer::parse(request.headers()) {
         Ok(token) => Zeroizing::new(token.to_owned()),
-        Err(bearer::Rejection::Missing) => return unauthorized(resource),
+        Err(bearer::Rejection::Missing) => {
+            let work = async {
+                match public_request(request).await {
+                    Some(request) => prepared_request(shared, resource, false, request, next).await,
+                    None => unauthorized(resource),
+                }
+            };
+            return deadline::within(Duration::from_secs(10), work)
+                .await
+                .unwrap_or_else(|| {
+                    (StatusCode::GATEWAY_TIMEOUT, "request deadline exceeded").into_response()
+                });
+        }
         Err(bearer::Rejection::Malformed) => {
             return (
                 StatusCode::BAD_REQUEST,
@@ -130,6 +142,32 @@ async fn authorized(
         .unwrap_or_else(|| {
             (StatusCode::GATEWAY_TIMEOUT, "request deadline exceeded").into_response()
         })
+}
+
+/// Methods a client may send without a token. They return only the public
+/// tool catalog and protocol metadata, never project data, so a client can
+/// inspect the server before it signs in. Every `tools/call` still needs a
+/// verified token, and its 401 challenge starts the client's OAuth flow.
+const PUBLIC_METHODS: [&str; 4] = [
+    "initialize",
+    "notifications/initialized",
+    "server/discover",
+    "tools/list",
+];
+
+/// The request rebuilt from its bounded body when it is a JSON-RPC POST for a
+/// public method. Anything else gets the same 401 challenge as before.
+async fn public_request(request: Request) -> Option<Request> {
+    if request.method() != axum::http::Method::POST {
+        return None;
+    }
+    let (parts, body) = request.into_parts();
+    let bytes = to_bytes(body, REQUEST_BYTES).await.ok()?;
+    let value = strict_json::object(&bytes, REQUEST_BYTES).ok()?;
+    let method = value.get("method").and_then(Value::as_str)?;
+    PUBLIC_METHODS
+        .contains(&method)
+        .then(|| Request::from_parts(parts, Body::from(bytes)))
 }
 
 /// Validate and bind a request body before SDK dispatch. `write` says whether

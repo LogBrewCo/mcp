@@ -46,6 +46,8 @@ mod operation_contract;
 mod operation_tools;
 #[path = "support/peer.rs"]
 mod peer;
+#[path = "cases/public_catalog.rs"]
+mod public_catalog;
 #[path = "support/race.rs"]
 mod race;
 #[path = "support/raw_upstream.rs"]

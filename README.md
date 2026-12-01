@@ -379,7 +379,10 @@ followed by the resource path, on the host of each resource URL. Each document
 names its own resource URL, and the issuer as the only
 authorization server and lists the `read` and `write` scopes. The 401
 challenge asks for `read` only, and every 401 and 403 challenge links to the
-document on the host that the request reached.
+document on the host that the request reached. `GET` on the resource path
+followed by `/server-card` returns the MCP Server Card (SEP-2127) without a
+token: the `server.json` registry entry, with the resource URL of that host as
+its only remote.
 
 The server starts offline, stops on both shutdown signals, and rejects a
 mismatched certificate and key. The process admits at most 64 connections, including TLS negotiation, and closes

@@ -6,6 +6,13 @@ at `https://logbrew.co/mcp`. Versions follow
 
 ## Unreleased
 
+### Added
+
+- The server answers `GET /mcp/server-card` with its MCP Server Card
+  (SEP-2127): the registry name, title, version, description, icon, and the
+  server address on that host. An agent can read what the server is before it
+  connects. The card needs no sign-in and holds no account data.
+
 ### Changed
 
 - The tool list has 1 tool for each operation, such as `issues_list` for

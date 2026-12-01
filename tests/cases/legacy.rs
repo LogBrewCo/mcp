@@ -137,6 +137,57 @@ async fn initialize_reports_the_registry_identity() {
 #[tokio::test]
 /// # Panics
 ///
+/// Panics if the Server Card stops repeating the registry entry in `server.json`
+/// for this host's endpoint, accepts a method other than GET, or starts
+/// introspection or upstream work.
+async fn server_card_repeats_the_registry_entry_for_this_host() {
+    let mut expected: Value =
+        serde_json::from_str(include_str!("../../server.json")).expect("server.json");
+    let fields = expected.as_object_mut().expect("server.json object");
+    drop(fields.remove("repository"));
+    drop(fields.insert(
+        "$schema".to_owned(),
+        json!("https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json"),
+    ));
+    drop(fields.insert(
+        "remotes".to_owned(),
+        json!([{"type":"streamable-http","url":"https://resource.example/mcp"}]),
+    ));
+    let fixture = Fixture::new().await.expect("fixture");
+    let card = |method: &str| {
+        Request::builder()
+            .method(method)
+            .uri("/mcp/server-card")
+            .header("Host", "resource.example")
+            .body(Body::empty())
+            .expect("card request")
+    };
+    let response = fixture
+        .router()
+        .clone()
+        .oneshot(card("GET"))
+        .await
+        .expect("card");
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), 16 << 10)
+        .await
+        .expect("bounded card");
+    let value: Value = serde_json::from_slice(&bytes).expect("card JSON");
+    assert_eq!(value, expected);
+    let refused = fixture
+        .router()
+        .clone()
+        .oneshot(card("POST"))
+        .await
+        .expect("refused card");
+    assert_eq!(refused.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 0);
+    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+/// # Panics
+///
 /// Panics if a legacy request without a token reaches the handler or is answered
 /// without the OAuth challenge.
 async fn legacy_requests_need_the_same_authorization() {

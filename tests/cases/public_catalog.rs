@@ -63,8 +63,11 @@ async fn anonymous_clients_discover_and_list_the_signed_in_catalog() -> TestResu
             .is_some_and(|items| !items.is_empty())
     );
     ensure_eq!(tools.get("result"), listed.get("result"));
-    let (status, _, discovery) =
-        anonymous(&fixture, request_message(2, "server/discover", json!({}), TOKEN)?).await?;
+    let (status, _, discovery) = anonymous(
+        &fixture,
+        request_message(2, "server/discover", json!({}), TOKEN)?,
+    )
+    .await?;
     ensure!(status == StatusCode::OK, "{status}: {discovery}");
     ensure_eq!(
         discovery.pointer("/result/capabilities"),

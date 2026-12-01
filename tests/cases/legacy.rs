@@ -188,17 +188,30 @@ async fn server_card_repeats_the_registry_entry_for_this_host() {
 #[tokio::test]
 /// # Panics
 ///
-/// Panics if a legacy request without a token reaches the handler or is answered
-/// without the OAuth challenge.
-async fn legacy_requests_need_the_same_authorization() {
+/// Panics if a legacy client without a token cannot initialize and list the
+/// tools, or if its tool call reaches the handler or is answered without the
+/// OAuth challenge.
+async fn legacy_clients_list_without_a_token_and_need_oauth_to_call() {
     let fixture = Fixture::new().await.expect("fixture");
-    for message in [initialize("2025-11-25"), execute()] {
-        let (status, _, headers) = send(&fixture, Some("2025-11-25"), None, &message)
+    let initialized = json!({"jsonrpc":"2.0","method":"notifications/initialized"});
+    let list = json!({"jsonrpc":"2.0","id":2_u32,"method":"tools/list","params":{}});
+    for (version, message, expected) in [
+        (None, initialize("2025-11-25"), StatusCode::OK),
+        (Some("2025-11-25"), initialized, StatusCode::ACCEPTED),
+        (Some("2025-11-25"), list, StatusCode::OK),
+        (Some("2025-11-25"), execute(), StatusCode::UNAUTHORIZED),
+    ] {
+        let (status, body, headers) = send(&fixture, version, None, &message)
             .await
             .expect("response");
-        assert_eq!(status, StatusCode::UNAUTHORIZED, "{message}");
-        assert!(headers.get("WWW-Authenticate").is_some());
+        assert_eq!(status, expected, "{message}: {body}");
+        assert_eq!(
+            headers.get("WWW-Authenticate").is_some(),
+            expected == StatusCode::UNAUTHORIZED,
+            "{message}"
+        );
     }
+    assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 0);
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
 }
 

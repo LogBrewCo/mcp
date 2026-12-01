@@ -207,7 +207,7 @@ async fn listed_texts_name_only_listed_tools() -> TestResult<()> {
         .pointer("/result/tools")
         .and_then(Value::as_array)
         .ok_or("tools")?;
-    let names: Vec<&str> = tools
+    let listed: Vec<&str> = tools
         .iter()
         .filter_map(|tool| tool.get("name").and_then(Value::as_str))
         .collect();
@@ -236,11 +236,11 @@ async fn listed_texts_name_only_listed_tools() -> TestResult<()> {
                 .any(|word| ["search", "execute"].contains(word)),
             "{text}"
         );
-        let mut named = words.windows(2).filter_map(|pair| match *pair {
+        let mut mentioned = words.windows(2).filter_map(|pair| match *pair {
             [word, "tool"] if word.contains('_') => Some(word),
             _ => None,
         });
-        ensure!(named.all(|word| names.contains(&word)), "{text}");
+        ensure!(mentioned.all(|word| listed.contains(&word)), "{text}");
     }
     let denied = tools
         .first()

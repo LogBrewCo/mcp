@@ -211,35 +211,36 @@ async fn listed_texts_name_only_listed_tools() -> TestResult<()> {
         .iter()
         .filter_map(|tool| tool.get("name").and_then(Value::as_str))
         .collect();
+    let mut texts = Vec::new();
     for tool in tools {
         let messages = tool
             .pointer("/outputSchema/$defs/error/oneOf")
             .and_then(Value::as_array)
             .ok_or("error messages")?;
         ensure_eq!(messages.len(), 9);
-        let texts = messages
-            .iter()
-            .map(|error| error.pointer("/properties/message/const"))
-            .chain([tool.get("description")]);
-        for text in texts {
-            let text = text.and_then(Value::as_str).ok_or("text")?;
-            let words: Vec<&str> = text
-                .split(|letter: char| !letter.is_ascii_alphanumeric() && letter != '_')
-                .collect();
-            ensure!(
-                !words
-                    .iter()
-                    .any(|word| ["search", "execute"].contains(word)),
-                "{text}"
-            );
-            for pair in words.windows(2) {
-                if let [word, "tool"] = pair
-                    && word.contains('_')
-                {
-                    ensure!(names.contains(word), "{text}");
-                }
-            }
-        }
+        texts.extend(
+            messages
+                .iter()
+                .map(|error| error.pointer("/properties/message/const"))
+                .chain([tool.get("description")]),
+        );
+    }
+    for text in texts {
+        let text = text.and_then(Value::as_str).ok_or("text")?;
+        let words: Vec<&str> = text
+            .split(|letter: char| !letter.is_ascii_alphanumeric() && letter != '_')
+            .collect();
+        ensure!(
+            !words
+                .iter()
+                .any(|word| ["search", "execute"].contains(word)),
+            "{text}"
+        );
+        let mut named = words.windows(2).filter_map(|pair| match *pair {
+            [word, "tool"] if word.contains('_') => Some(word),
+            _ => None,
+        });
+        ensure!(named.all(|word| names.contains(&word)), "{text}");
     }
     let denied = tools
         .first()

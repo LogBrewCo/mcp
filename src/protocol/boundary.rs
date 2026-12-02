@@ -144,10 +144,12 @@ async fn authorized(
         })
 }
 
-/// Methods a client may send without a token. They return only the public
-/// tool catalog and protocol metadata, never project data, so a client can
-/// inspect the server before it signs in. Every `tools/call` still needs a
-/// verified token, and its 401 challenge starts the client's OAuth flow.
+/// Methods a client may send without a token.
+///
+/// They return only the public tool catalog and protocol metadata, never
+/// project data, so a client can inspect the server before it signs in. Every
+/// `tools/call` still needs a verified token, and its 401 challenge starts the
+/// client's OAuth flow.
 const PUBLIC_METHODS: [&str; 4] = [
     "initialize",
     "notifications/initialized",

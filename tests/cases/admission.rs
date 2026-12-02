@@ -156,6 +156,10 @@ async fn expect_statuses(
 ///
 /// Returns an error if tool listing without a token stops spending the
 /// client's unauthenticated budget, or starts introspection.
+///
+/// # Panics
+///
+/// Panics if the Tokio runtime cannot start.
 async fn anonymous_tool_listing_spends_the_unauthenticated_budget() -> TestResult<()> {
     let fixture = Fixture::with_admission(Admission {
         burst: 2,

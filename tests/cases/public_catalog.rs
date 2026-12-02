@@ -23,9 +23,8 @@ const CHALLENGE: &str = "Bearer resource_metadata=\"https://resource.example/.we
 /// Returns a request construction, router or bounded response-body read error.
 async fn anonymous(
     fixture: &Fixture,
-    request: Request<Body>,
+    mut request: Request<Body>,
 ) -> TestResult<(StatusCode, Option<HeaderValue>, Value)> {
-    let mut request = request;
     drop(request.headers_mut().remove(header::AUTHORIZATION));
     let response = fixture.router().clone().oneshot(request).await?;
     let status = response.status();
@@ -44,6 +43,10 @@ async fn anonymous(
 /// Returns an error if a client without a token cannot discover the server or
 /// list the same tools a signed-in client lists, or if either request starts
 /// introspection or an API call.
+///
+/// # Panics
+///
+/// Panics if the Tokio runtime cannot start.
 async fn anonymous_clients_discover_and_list_the_signed_in_catalog() -> TestResult<()> {
     let fixture = Fixture::new().await?;
     let (signed_in, listed) = fixture.request("tools/list", json!({}), TOKEN).await?;
@@ -63,12 +66,15 @@ async fn anonymous_clients_discover_and_list_the_signed_in_catalog() -> TestResu
             .is_some_and(|items| !items.is_empty())
     );
     ensure_eq!(tools.get("result"), listed.get("result"));
-    let (status, _, discovery) = anonymous(
+    let (discover_status, _, discovery) = anonymous(
         &fixture,
         request_message(2, "server/discover", json!({}), TOKEN)?,
     )
     .await?;
-    ensure!(status == StatusCode::OK, "{status}: {discovery}");
+    ensure!(
+        discover_status == StatusCode::OK,
+        "{discover_status}: {discovery}"
+    );
     ensure_eq!(
         discovery.pointer("/result/capabilities"),
         Some(&json!({"tools":{}}))
@@ -84,6 +90,10 @@ async fn anonymous_clients_discover_and_list_the_signed_in_catalog() -> TestResu
 /// Returns an error if a tool call, another method, a non-POST request or a
 /// malformed body without a token gets anything but the read-scope OAuth
 /// challenge, or if one of them starts introspection or an API call.
+///
+/// # Panics
+///
+/// Panics if the Tokio runtime cannot start.
 async fn anonymous_tool_calls_and_other_requests_get_the_oauth_challenge() -> TestResult<()> {
     let fixture = Fixture::new().await?;
     let (_, listed) = fixture.request("tools/list", json!({}), TOKEN).await?;

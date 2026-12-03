@@ -13,8 +13,8 @@ use crate::{
 mod contracts;
 
 use contracts::{
-    compile_entries, decode_operations, discovery_order, optional_text, problems, tool_names,
-    validate,
+    compile_entries, decode_operations, discovery_order, optional_text, problems, tool_name,
+    tool_names, validate,
 };
 
 const CATALOG_BYTES: usize = 8 << 20;
@@ -192,12 +192,15 @@ impl Catalog {
     }
 
     /// Return one exact definition or a small deterministic discovery page.
-    /// A page lists each family's newest version first and hides older versions
-    /// unless `all_versions` is true or a query word names a version, such as `v5`.
-    /// A definition carries its output schema only when `output_schema` is true.
+    /// A page lists the operations whose ID or tool name holds every query word
+    /// before those that match only through their summary, each group in
+    /// discovery order. It hides older versions unless `all_versions` is true or
+    /// a query word names a version, such as `v5`. A definition carries its
+    /// output schema only when `output_schema` is true.
     ///
     /// # Errors
-    /// Rejects invalid search arguments, cursors, or unknown selected operations.
+    /// Rejects invalid search arguments, a cursor that is not a match of the same
+    /// search, or unknown selected operations.
     pub fn search(&self, arguments: &Value) -> Result<Value, Failure> {
         let fields = arguments.as_object().ok_or(Kind::InvalidInput)?;
         if fields.contains_key("operation") {
@@ -221,32 +224,32 @@ impl Catalog {
         if query.chars().take(257).count() > 256 || !(1..=10).contains(&limit) {
             return Err(Kind::InvalidInput.into());
         }
+        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+        let every_version = all_versions || words.iter().any(|word| names_version(word));
+        let mut ranked: Vec<(Relevance, &Operation)> = self
+            .order
+            .iter()
+            .filter(|entry| every_version || entry.1)
+            .filter_map(|entry| {
+                let operation = &self.entries.get(&entry.0)?.operation;
+                Some((relevance(&words, operation)?, operation))
+            })
+            .collect();
+        ranked.sort_by_key(|ranking| ranking.0);
         let start = if after.is_empty() {
             0
         } else {
-            self.order
+            ranked
                 .iter()
-                .position(|entry| entry.0 == after)
+                .position(|ranking| ranking.1.id == after)
                 .ok_or(Kind::InvalidInput)?
                 .saturating_add(1)
         };
-        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
-        let every_version = all_versions || words.iter().any(|word| names_version(word));
-        let mut matches = self
-            .order
-            .iter()
-            .skip(start)
-            .filter(|entry| every_version || entry.1)
-            .filter_map(|entry| self.entries.get(&entry.0))
-            .filter(|entry| {
-                let text = format!("{} {}", entry.operation.id, entry.operation.info.summary)
-                    .to_lowercase();
-                words.iter().all(|word| text.contains(word))
-            });
+        let mut matches = ranked.into_iter().skip(start);
         let operations: Vec<Value> = matches
             .by_ref()
             .take(usize::try_from(limit).map_err(Failure::redact(Kind::InvalidInput))?)
-            .map(|entry| json!({"id":entry.operation.id,"info":entry.operation.info}))
+            .map(|ranking| json!({"id":ranking.1.id,"info":ranking.1.info}))
             .collect();
         let cursor = if matches.next().is_some() {
             operations
@@ -340,6 +343,34 @@ impl Catalog {
         self.entries
             .get(id)
             .ok_or_else(|| Kind::UnknownOperation.into())
+    }
+}
+
+/// How an operation matches every search word, best first.
+#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+enum Relevance {
+    /// Each word is in the operation ID or tool name, such as `issues list`
+    /// for `issues.list.v8`.
+    Name,
+    /// A word is only in the summary, such as `issues` in a summary that
+    /// mentions linked issues.
+    Summary,
+}
+
+/// How an operation matches every lowercase search word, ignoring case, or
+/// `None` when a word is in neither its ID, tool name, nor summary.
+fn relevance(words: &[String], operation: &Operation) -> Option<Relevance> {
+    let name = format!("{} {}", operation.id, tool_name(&operation.id)).to_lowercase();
+    let summary = operation.info.summary.to_lowercase();
+    if words.iter().all(|word| name.contains(word)) {
+        Some(Relevance::Name)
+    } else if words
+        .iter()
+        .all(|word| name.contains(word) || summary.contains(word))
+    {
+        Some(Relevance::Summary)
+    } else {
+        None
     }
 }
 

@@ -131,7 +131,9 @@ organization members, account settings, or deleting a project.
 
 Each operation has its own tool (see
 [What an agent can do](#what-an-agent-can-do)). The unlisted `search` tool
-finds versioned operations. Send `operation` to get one operation's input
+finds versioned operations. It lists the operations whose ID or tool name
+contains every query word first, such as `issues.list.v8` for `issues list`,
+then the operations that match only in their summary. Send `operation` to get one operation's input
 schema, and add `output_schema: true` to get its output schema too. The
 unlisted `execute` tool runs a selected operation. Every operation works only on the projects the signed-in user approved, and on
 projects created through the same connection. Discovery does not grant

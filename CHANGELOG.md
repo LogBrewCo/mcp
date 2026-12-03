@@ -43,6 +43,11 @@ at `https://logbrew.co/mcp`. Versions follow
 - The `issues.resolve` summary says that the next event of a resolved issue
   reopens it as a regression within about a minute. Resolving without a
   release no longer keeps the issue resolved.
+- Tool descriptions say what each tool returns, which inputs it needs and
+  which tool gives them, how to get the next page, and which tool to use
+  instead, such as `analytics_properties` rather than `analytics_overview` for
+  sessions per traffic source. A description names other tools by their tool
+  names, not by versioned operation names.
 
 ### Fixed
 

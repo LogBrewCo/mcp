@@ -6,7 +6,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Inspect one recorded product action and its related evidence.",
+      "description": "Inspect one recorded product action by action_id from actions_list: its properties, its trace, nearby logs, and linked issues and metrics.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -267,7 +267,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Find recorded product actions through bounded cursor pages.",
+      "description": "List recorded product actions, such as page views, taps, and custom events, newest first. Filter by project_id, since and until, name, distinct_id, session_id, service_name, release, or environment. For the next page, send cursor_time and cursor_id from next_cursor. For application log lines, use logs_list.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -1402,7 +1402,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Answer what users do and where traffic comes from: top page views, screens, and interactions with session counts, the change from the previous period, the sample size, and example session IDs linked to their actions and traces.",
+      "description": "Answer what users do and where traffic comes from: top page views, screens, and interactions with session counts, the change from the previous period, the sample size, and example session IDs linked to their actions and traces. For sessions per traffic source or other property value, use analytics_properties; for the steps around one page or event, use analytics_paths.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -1699,7 +1699,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Answer what users do before or after one page view or event: bounded session paths with session counts, the change from the previous period, and example sessions.",
+      "description": "Answer what users do before or after one page view or event: bounded session paths with session counts, the change from the previous period, and example sessions. For top pages, screens, and interactions overall, use analytics_overview.",
       "inputSchema": {
         "$defs": {
           "SdkProductAnalyticsEventKind": {
@@ -2116,7 +2116,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Answer traffic source and attribution questions: captured property keys with their top values, sessions per value, the change from the previous period, and example sessions. The browser SDK captures tag.utm_source, tag.utm_medium, tag.utm_campaign, and tag.referrer_domain on every event automatically.",
+      "description": "Answer traffic source and attribution questions: captured property keys with their top values, sessions per value, the change from the previous period, and example sessions. The browser SDK captures tag.utm_source, tag.utm_medium, tag.utm_campaign, and tag.referrer_domain on every event automatically. For top pages, screens, and interactions, use analytics_overview.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -3333,7 +3333,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Read one issue's history like issues.activity.v2, with each archive's reopen condition and automatic reopens that have no actor.",
+      "description": "Read one issue's history by issue_id, newest first: status, priority, and assignee changes with who made them and the team of each team assignment, each archive's reopen condition, automatic reopens, and when the issue was first seen. For the next page, send cursor_time and cursor_id from next_cursor.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -4479,7 +4479,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Find grouped issues as compact triage rows: ID, project, title, effective severity, status, priority, occurrence count, and last seen time. Read one issue's stack trace, attributes, diagnostics, and affected users with issues.investigate.v18.",
+      "description": "Find grouped issues as compact triage rows: ID, project, title, effective severity, status, priority, occurrence count, and last seen time. Filter by project_id, status, priority, severity, assignee, release, environment, service_name, or since and until. For the next page, send cursor_time and cursor_id from next_cursor. Open one issue with issues_investigate.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -4797,7 +4797,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Find who owns one issue like issues.owners.v1, with teams that ownership rules name by #slug and CODEOWNERS names by @org/slug.",
+      "description": "Find who owns one issue by issue_id: the ownership rules and CODEOWNERS lines that match it, with the teams they name, then the people who recently triaged it, and a suggested assignee. To change the rules, read them first with issues_ownership.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -5328,7 +5328,7 @@
         "readOnlyHint": false,
         "title": "Reopen Issue"
       },
-      "description": "Mark one resolved or archived issue unresolved again.",
+      "description": "Mark one resolved or archived issue unresolved again, by issue_id. Use it when a fix did not work or an archived issue needs attention. Returns the changed issue.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -6398,7 +6398,7 @@
         "readOnlyHint": false,
         "title": "Unassign Issue"
       },
-      "description": "Remove one issue's assignee.",
+      "description": "Remove the assignee of one issue, by issue_id, so nobody owns it. Returns the changed issue. To give it to someone, use issues_assign.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -6660,7 +6660,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Inspect one log and its bounded related evidence.",
+      "description": "Inspect one log by log_id from logs_list: its message, severity, attributes, its trace, nearby logs, and linked issues, actions, and metrics.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -6921,7 +6921,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Find logs through bounded cursor pages.",
+      "description": "List application log lines, newest first. Filter by project_id, since and until, severity, service_name, release, environment, trace_id, attribute_filters, or search text. For the next page, send cursor_time and cursor_id from next_cursor. For product events that users triggered, use actions_list.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -7247,7 +7247,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Inspect a metric's meaning, captured description and linked evidence.",
+      "description": "Explain one metric by name: what it measures, its captured description, its latest sample and series, and linked exemplars and deployments. For values over time only, use metrics_series.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -7548,7 +7548,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Find individual metric samples without aggregating them.",
+      "description": "List single metric samples, newest first, without aggregating them. Filter by project_id, name, since and until, service_name, release, or environment. For the next page, send cursor_time and cursor_id from next_cursor. For totals or averages over time, use metrics_series.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -7854,7 +7854,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Read bounded metric series with explicit aggregation semantics.",
+      "description": "Read one metric as time buckets for one project: project_id, the metric name, and since are required. Optionally group by service_name, release, or environment, and set the bucket interval. Each series states how it was aggregated and what coverage limits apply. For what a metric means, use metrics_investigate.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -10333,7 +10333,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Inspect one release, deployment comparisons and captured release markers.",
+      "description": "Inspect one release of one service, by project_id, environment, service_name, and release from releases_list: deployment comparisons, its signals, SDK coverage, and captured release markers.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -10613,7 +10613,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Find release aggregates and their reported health.",
+      "description": "List releases per project, environment, and service, newest first, with their event counts and reported health. Filter by project_id, since and until, release, service_name, or environment. For the next page, send the cursor fields from next_cursor. Open one release with releases_investigate.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -10927,7 +10927,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Inspect one exact span and its diagnostic evidence.",
+      "description": "Inspect one span by trace_id and span_id, with the project_id, environment, and release stored on it (all from traces_investigate): its duration against peer spans of the same name, its error, and linked issues and logs.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -11212,7 +11212,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Compare signal counts with exact time boundaries and coverage limits.",
+      "description": "Count one project's issues, logs, traces, actions, and metrics in time buckets over one window: project_id and since are required. Each signal has its total, peak, and coverage limits, so you can see when traffic or errors rose or fell.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -11502,7 +11502,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Inspect one trace, its failure evidence and cross-signal links.",
+      "description": "Inspect one trace by trace_id from traces_list, an issue, or a log: its spans, the first error and slowest path, and linked logs, issues, and actions. For one span's timing against its peers, use spans_investigate.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -11779,7 +11779,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Find traces with naming-quality coverage and cursor pagination.",
+      "description": "List traces, newest first, each with its root span, duration, services, releases, and error span count. Filter by project_id, since and until, service_name, release, environment, status (error or ok), or min_duration_ms. For the next page, send cursor_time and cursor_trace_id from next_cursor. Open one trace with traces_investigate.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,

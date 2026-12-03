@@ -39062,7 +39062,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List application log lines, newest first. Filter by project_id, since and until, severity, service_name, release, environment, trace_id, attribute_filters, or search text. For the next page, send cursor_time and cursor_id from next_cursor. For product events that users triggered, use actions_list."
+        "summary": "List application log lines, newest first. Filter by project_id, since and until, severity, service_name, release, environment, trace_id, attribute_filters, or text in the message. For the next page, send cursor_time and cursor_id from next_cursor. For product events that users triggered, use actions_list."
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",

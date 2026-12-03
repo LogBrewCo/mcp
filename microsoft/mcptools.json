@@ -6921,7 +6921,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "List application log lines, newest first. Filter by project_id, since and until, severity, service_name, release, environment, trace_id, attribute_filters, or search text. For the next page, send cursor_time and cursor_id from next_cursor. For product events that users triggered, use actions_list.",
+      "description": "List application log lines, newest first. Filter by project_id, since and until, severity, service_name, release, environment, trace_id, attribute_filters, or text in the message. For the next page, send cursor_time and cursor_id from next_cursor. For product events that users triggered, use actions_list.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,

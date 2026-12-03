@@ -71,7 +71,8 @@ pub(super) fn definition(name: &str, catalog: &Catalog) -> Tool {
                  Skip it when this conversation already holds both. To run an operation, use \
                  execute.\n\
                  List: send query to list the operations whose name or summary contains every \
-                 word, or leave query out to list all of them. Each result gives the summary, \
+                 word, or leave query out to list all of them. Operations whose name contains \
+                 every word come first. Each result gives the summary, \
                  the scope it needs (read or write), safety, cost and stability. A page holds up \
                  to 10; send its next_cursor back as after for the next page. Only the newest \
                  version of each operation is listed, unless all_versions is true or a query \
@@ -92,7 +93,7 @@ pub(super) fn definition(name: &str, catalog: &Catalog) -> Tool {
                 "output_schema":{"type":"boolean",
                     "description":"With operation only: true also returns the operation's output_schema. Defaults to false."},
                 "query":{"type":"string","maxLength":256_u32,
-                    "description":"Words to find in operation names and summaries, ignoring case. Every word must match; leave it out or send empty text to list all operations. A word such as v5 also lists older versions."},
+                    "description":"Words to find in operation names and summaries, ignoring case. Every word must match, and name matches come first; leave it out or send empty text to list all operations. A word such as v5 also lists older versions."},
                 "after":{"type":"string","maxLength":128_u32,
                     "description":"next_cursor from the previous page. Send the same query and all_versions with it. Leave out for the first page; an empty next_cursor means the last page."},
                 "limit":{"type":"integer","minimum":1_u32,"maximum":10_u32,

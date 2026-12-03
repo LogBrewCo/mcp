@@ -177,6 +177,38 @@ fn shipped_search_lists_newest_versions_and_names_unknown_fields() {
 #[test]
 /// # Panics
 ///
+/// Panics unless a search for an operation's ID, or for its tool name with `_`
+/// or spaces between words, lists that operation first, also when other
+/// summaries name its tool.
+fn shipped_search_lists_the_named_operation_first() {
+    let bytes = read("catalog/operations.json").expect("catalog");
+    let catalog = Catalog::load(&bytes, &pinned().expect("pin")).expect("pinned catalog");
+    let first = |query: &str| {
+        catalog
+            .search(&json!({"query":query}))
+            .expect(query)
+            .pointer("/operations/0/id")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    };
+    for operation in discovered(&catalog).expect("operations") {
+        let id = operation.get("id").and_then(Value::as_str).expect("id");
+        assert_eq!(first(id).as_deref(), Some(id), "{id}");
+    }
+    for (name, operation) in catalog.tools() {
+        for query in [name.to_owned(), name.replace('_', " ")] {
+            assert_eq!(
+                first(&query).as_deref(),
+                Some(operation.id.as_str()),
+                "{query}"
+            );
+        }
+    }
+}
+
+#[test]
+/// # Panics
+///
 /// Panics if the default contract of an issue operation no longer fits a small
 /// tool result, or if `issues.list.v8` rows carry more than the triage fields.
 fn shipped_issue_contracts_fit_a_small_tool_result() {

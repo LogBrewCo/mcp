@@ -51,6 +51,12 @@ at `https://logbrew.co/mcp`. Versions follow
 
 ### Fixed
 
+- `search` lists the operations whose ID or tool name contains every query
+  word first, then the operations that match only in their summary. A search
+  for `issues list` or `issues_list` lists `issues.list.v8` first, also when
+  another summary names `issues_list`. A query can now be a tool name. An
+  `after` value must name an operation that the same search lists; any other
+  value gets `invalid_input`.
 - `search` without `query` lists all operations, as its input schema allows.
   It returned `invalid_input` before.
 - `search` now sets `destructiveHint: false` in its tool annotations, so every

@@ -152,9 +152,17 @@ pub(super) fn discovery_order<'ids>(
 /// and many models accept function names of at most 64 characters.
 const TOOL_NAME_CHARS: usize = 40;
 
-/// One tool per family, in discovery order: the family with `_` for each `.`,
-/// such as `issues_list` for `issues.list.v8`, and its newest operation. A
-/// family has at least 2 parts, so no name is `search` or `execute`.
+/// The tool name of an operation's family: the family with `_` for each `.`,
+/// such as `issues_list` for `issues.list.v8`.
+pub(super) fn tool_name(id: &str) -> String {
+    id.rsplit_once(".v")
+        .map_or(id, |split| split.0)
+        .replace('.', "_")
+}
+
+/// One tool per family, in discovery order: its [`tool_name`] and newest
+/// operation. A family has at least 2 parts, so no name is `search` or
+/// `execute`.
 ///
 /// # Errors
 /// Rejects a name longer than [`TOOL_NAME_CHARS`] or one that two families share.
@@ -164,11 +172,7 @@ pub(super) fn tool_names(order: &[(String, bool)]) -> Result<Vec<(String, String
         .iter()
         .filter(|entry| entry.1)
         .map(|entry| {
-            let family = entry
-                .0
-                .rsplit_once(".v")
-                .map_or(entry.0.as_str(), |split| split.0);
-            let name = family.replace('.', "_");
+            let name = tool_name(&entry.0);
             if name.len() > TOOL_NAME_CHARS || !names.insert(name.clone()) {
                 return Err(Kind::Configuration.into());
             }

@@ -17,19 +17,20 @@ LogBrew
 
 ## Supported operations
 
-The server has 2 tools.
+The server has 40 tools, 1 for each LogBrew operation.
 
-### Search LogBrew Operations
+### Read tools
 
-Finds the LogBrew operations that the execute tool runs, and returns the input
-contract of one operation. This tool reads only.
+The read tools find and investigate issues (lists, activity, similar events,
+owners and ownership rules), logs, traces, spans, metrics, product actions,
+releases, signal volume and product analytics. They also list your projects
+and show whether a project holds sample data. These tools read only.
 
-### Run a LogBrew Operation
+### Write tools
 
-Runs 1 operation that search returned. Read operations return projects,
-issues, logs, traces, spans, metrics, releases and product analytics. With
-the write scope, operations also resolve, reopen, archive, prioritize and
-assign issues, create projects and project keys, and send a test event.
+The write tools need the `write` scope. They resolve, reopen, archive,
+prioritize, assign and unassign issues, create projects, create and revoke
+project keys, send a test event, and load and remove sample data.
 
 ## Obtaining credentials
 

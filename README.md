@@ -110,8 +110,15 @@ The server is also listed as a
 The `microsoft` folder holds the Microsoft 365 app package that registers the
 server for Microsoft Copilot: `manifest.json`, the icons, its own `README.md`, and
 `mcptools.json` with the server's `tools/list` result. Tests fail when the
-package names another URL, title or description than `server.json`, or when
-`mcptools.json` differs from the tools that the server lists.
+package names another URL, title or description than `server.json`, when
+`mcptools.json` differs from the tools that the server lists, or when its
+`README.md` gives another tool count. After a change to the tools, write the
+new `mcptools.json` with this command, then correct the count in
+`microsoft/README.md`:
+
+```sh
+LOGBREW_MCP_WRITE_MCPTOOLS=1 cargo test --test http_protocol microsoft::
+```
 
 ## Operation reference
 

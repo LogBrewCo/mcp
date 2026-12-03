@@ -81,10 +81,14 @@ fn manifest_matches_the_registry_entry() {
 }
 
 #[tokio::test]
+/// Writes the `tools/list` result to `microsoft/mcptools.json` first when
+/// `LOGBREW_MCP_WRITE_MCPTOOLS` is set.
+///
 /// # Panics
 ///
 /// Panics if `microsoft/mcptools.json` differs from the `tools/list` result
-/// that the shipped catalog gives.
+/// that the shipped catalog gives, or if `microsoft/README.md` names another
+/// tool count.
 async fn tool_file_matches_tools_list() {
     let catalog = std::fs::read("catalog/operations.json").expect("catalog");
     let fixture = Fixture::with_catalog(catalog).await.expect("fixture");
@@ -94,9 +98,21 @@ async fn tool_file_matches_tools_list() {
         .expect("tools/list");
     assert_eq!(status, StatusCode::OK, "{response}");
     let listed = json!({"tools": response.pointer("/result/tools").expect("tools")});
-    assert_eq!(
-        read_json("microsoft/mcptools.json").expect("mcptools.json"),
-        listed,
-        "write this tools/list result to microsoft/mcptools.json:\n{listed:#}"
+    if std::env::var_os("LOGBREW_MCP_WRITE_MCPTOOLS").is_some() {
+        std::fs::write("microsoft/mcptools.json", format!("{listed:#}\n")).expect("write");
+    }
+    assert!(
+        read_json("microsoft/mcptools.json").expect("mcptools.json") == listed,
+        "microsoft/mcptools.json differs from tools/list. Rewrite it with \
+         LOGBREW_MCP_WRITE_MCPTOOLS=1 cargo test --test http_protocol microsoft::"
+    );
+    let count = listed
+        .get("tools")
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len);
+    let readme = std::fs::read_to_string("microsoft/README.md").expect("README");
+    assert!(
+        readme.contains(&format!("The server has {count} tools")),
+        "microsoft/README.md must say: The server has {count} tools"
     );
 }

@@ -28,6 +28,12 @@ at `https://logbrew.co/mcp`. Versions follow
   and result as `execute`. The `search` and `execute` tools are not in the list,
   but calls to them work as before. Directory reviews that do not accept a
   generic executor, such as the OpenAI plugin review, require this list.
+- 22 tool descriptions say when to use the tool and which tool to use
+  instead, such as `issues_owners` for one issue and `issues_ownership` for a
+  project's rules. They also say what the annotations cannot: which call needs
+  the write scope, how the confirmation of an archive, revocation, or removal
+  works, which retries are safe, and which tool gives each required ID.
+  `issues_investigate` says how it picks an occurrence and how to pick another.
 - Each tool error has a `message` that tells the agent how to fix its next
   call with a tool from the tool list. A refused project points to the
   `projects_list` tool, which lists the projects the connection can read. No

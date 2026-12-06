@@ -505,32 +505,6 @@ fn configuration_fields() -> serde_json::Value {
 #[test]
 /// # Panics
 ///
-/// Panics if fixture encoding fails, or if a version 4 configuration or a
-/// `client_allowlist_file` field is accepted, with or without the other change.
-fn configuration_rejects_version_4_and_the_removed_client_allowlist_file() {
-    let decode = |value: &serde_json::Value| {
-        Config::decode(&serde_json::to_vec(value).expect("configuration"))
-    };
-    let current = configuration_fields();
-    drop(decode(&current).expect("version 6 without a client allowlist"));
-    let mut previous = current.clone();
-    *previous.get_mut("version").expect("version") = json!("4");
-    let mut listed = current;
-    drop(listed.as_object_mut().expect("object").insert(
-        "client_allowlist_file".to_owned(),
-        json!("/synthetic/clients.json"),
-    ));
-    let mut previous_listed = listed.clone();
-    *previous_listed.get_mut("version").expect("version") = json!("4");
-    for rejected in [previous, listed, previous_listed] {
-        let failure = decode(&rejected).unwrap_err();
-        assert_eq!(failure.kind, logbrew_mcp::error::Kind::Configuration);
-    }
-}
-
-#[test]
-/// # Panics
-///
 /// Panics if a telemetry endpoint is accepted without its key file or the
 /// reverse, or if a complete pair is rejected or changed.
 fn telemetry_export_needs_an_endpoint_and_a_key_file_together() {
@@ -568,9 +542,9 @@ fn telemetry_export_needs_an_endpoint_and_a_key_file_together() {
 ///
 /// Panics if fixture encoding fails or version 6 stops requiring one service
 /// login, secret-file references and bounded admission limits, or accepts other
-/// versions, superseded fields, inline secrets, duplicate fields, or a
-/// resource list that is empty, holds a non-string or empty entry, or is the
-/// single `resource` string of version 5.
+/// versions, superseded fields such as `client_allowlist_file`, inline secrets,
+/// duplicate fields, or a resource list that is empty, holds a non-string or
+/// empty entry, or is the single `resource` string of version 5.
 fn configuration_requires_one_service_login_and_secret_file_references() {
     let fields = configuration_fields();
     let decode = |value: &serde_json::Value| {
@@ -620,6 +594,7 @@ fn configuration_requires_one_service_login_and_secret_file_references() {
         ("introspection_client_id", "machine"),
         ("execution_secret_file", "/synthetic/execution"),
         ("client_secret", "SYNTHETIC_PRIVATE_MARKER"),
+        ("client_allowlist_file", "/synthetic/clients.json"),
     ] {
         let mut extra = fields.clone();
         drop(

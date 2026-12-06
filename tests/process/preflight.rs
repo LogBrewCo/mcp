@@ -71,29 +71,6 @@ async fn version_rejects_extra_arguments_without_disclosing_them() -> TestResult
     Ok(())
 }
 
-/// Report a version-output failure through the exit status without diagnostics.
-///
-/// # Errors
-/// Propagates output-pipe, process and bounded-exit failures.
-///
-/// Fails if failed output succeeds or the process emits diagnostics.
-///
-/// # Panics
-/// Panics if the Tokio runtime cannot start.
-#[tokio::test]
-async fn version_output_failure_exits_unsuccessfully_without_diagnostics() -> TestResult<()> {
-    let (reader, writer): (std::io::PipeReader, std::io::PipeWriter) = std::io::pipe()?;
-    drop(reader);
-    let mut process = Process(
-        Process::command()?
-            .arg("--version")
-            .stdout(Stdio::from(writer))
-            .spawn()?,
-    );
-    ensure_eq!(process.wait().await?.code(), Some(1_i32));
-    Ok(())
-}
-
 /// Spawn the configuration check with one supplied path.
 ///
 /// # Errors

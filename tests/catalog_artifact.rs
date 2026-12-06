@@ -660,7 +660,7 @@ fn instructions_name_only_shipped_tools_and_fields() {
     let bytes = read("catalog/operations.json").expect("catalog");
     let catalog = Catalog::load(&bytes, &pinned().expect("pin")).expect("pinned catalog");
     let tools: BTreeSet<&str> = catalog.tools().map(|tool| tool.0).collect();
-    let text = String::from_utf8(bytes.clone()).expect("UTF-8 catalog");
+    let text = String::from_utf8(bytes).expect("UTF-8 catalog");
     let names: Vec<&str> = INSTRUCTIONS
         .split(|character: char| !(character.is_ascii_lowercase() || character == '_'))
         .filter(|word| word.contains('_'))

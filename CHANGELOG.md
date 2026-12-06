@@ -34,6 +34,11 @@ at `https://logbrew.co/mcp`. Versions follow
   the write scope, how the confirmation of an archive, revocation, or removal
   works, which retries are safe, and which tool gives each required ID.
   `issues_investigate` says how it picks an occurrence and how to pick another.
+- An unhandled exception from outside production now reads at most `error`,
+  not `warning`, so a crash in staging or development stays visible. A handled
+  exception from outside production, a CI run, and a handled request failure
+  still read at most `warning`. The `effective_severity` description in issue
+  results says so.
 - Each tool error has a `message` that tells the agent how to fix its next
   call with a tool from the tool list. A refused project points to the
   `projects_list` tool, which lists the projects the connection can read. No

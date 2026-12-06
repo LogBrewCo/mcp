@@ -118,7 +118,8 @@ async fn legacy_clients_initialize_list_and_execute_without_sessions() {
 /// # Panics
 ///
 /// Panics if `initialize` names the server differently from the registry entry
-/// in `server.json`: clients show this title and icon for the connection.
+/// in `server.json` (clients show this title and icon for the connection) or
+/// drops the instructions that tell an agent where to start.
 async fn initialize_reports_the_registry_identity() {
     let registry: Value =
         serde_json::from_str(include_str!("../../server.json")).expect("server.json");
@@ -132,6 +133,10 @@ async fn initialize_reports_the_registry_identity() {
     for field in ["title", "version", "description", "icons", "websiteUrl"] {
         assert_eq!(info.get(field), registry.get(field), "serverInfo.{field}");
     }
+    assert_eq!(
+        init.pointer("/result/instructions"),
+        Some(&json!(logbrew_mcp::protocol::INSTRUCTIONS))
+    );
 }
 
 #[tokio::test]

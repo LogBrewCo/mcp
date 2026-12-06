@@ -85,6 +85,10 @@ at `https://logbrew.co/mcp`. Versions follow
   fixed 3 published advisories: RUSTSEC-2026-0457, RUSTSEC-2026-0461, and
   RUSTSEC-2026-0462. Release 3.12.0 no longer needs chrono, so the server
   drops that unmaintained crate (RUSTSEC-2026-0543).
+- The server uses rustix 1.1.6, which fixes RUSTSEC-2026-0486. In rustix
+  1.1.5, the xattr functions mark unwritten bytes as initialized when the
+  buffer is empty.
+- The server uses url 2.5.9, which fixes RUSTSEC-2026-0592.
 
 ## 0.5.0 (2026-11-07)
 

@@ -12,6 +12,10 @@ at `https://logbrew.co/mcp`. Versions follow
   (SEP-2127): the registry name, title, version, description, icon, and the
   server address on that host. An agent can read what the server is before it
   connects. The card needs no sign-in and holds no account data.
+- The `initialize` result has `instructions`: what LogBrew holds, which tool
+  to start with, how list and investigate tools fit together, how paging works,
+  and which tools need the write scope or a confirmation. An agent reads them
+  before it picks a tool.
 
 ### Changed
 

@@ -103,6 +103,7 @@ impl ServerHandler for Tools {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(server_info())
+            .with_instructions(INSTRUCTIONS)
     }
 
     fn list_tools(
@@ -416,6 +417,15 @@ pub fn router(
         ))
         .with_state(shared))
 }
+
+/// What `initialize` tells an agent before it picks a tool: where to start and
+/// how the tools fit together. Every tool it names is in the shipped catalog.
+pub const INSTRUCTIONS: &str = "LogBrew holds each project's errors, logs, traces, metrics, \
+releases, and product analytics. Start with projects_list to get a project_id. For errors, call \
+issues_list, then issues_investigate on one issue. For logs, call logs_list; for one request, call \
+traces_investigate with its trace_id. When a list returns next_cursor, send its fields for the next \
+page. Tools that change data need the write scope, and destructive tools such as issues_archive ask \
+for confirmation first.";
 
 /// The identity `initialize` reports and the Server Card repeats.
 fn server_info() -> rmcp::model::Implementation {

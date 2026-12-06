@@ -5,7 +5,7 @@ extern crate alloc;
 use alloc::collections::BTreeSet;
 use std::{fs, path::Path};
 
-use logbrew_mcp::{catalog::Catalog, error::Kind};
+use logbrew_mcp::{catalog::Catalog, error::Kind, protocol::INSTRUCTIONS};
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
@@ -648,5 +648,28 @@ fn shipped_write_inputs_take_only_their_own_fields() {
     ] {
         let failure = catalog.input(id, &input).expect_err("rejected input");
         assert_eq!(failure.kind, Kind::InvalidInput, "{id} {input}");
+    }
+}
+
+#[test]
+/// # Panics
+///
+/// Panics if the `initialize` instructions name a tool the shipped catalog does
+/// not list, or a field no shipped schema has: an agent would call a missing tool.
+fn instructions_name_only_shipped_tools_and_fields() {
+    let bytes = read("catalog/operations.json").expect("catalog");
+    let catalog = Catalog::load(&bytes, &pinned().expect("pin")).expect("pinned catalog");
+    let tools: BTreeSet<&str> = catalog.tools().map(|tool| tool.0).collect();
+    let text = String::from_utf8(bytes.clone()).expect("UTF-8 catalog");
+    let names: Vec<&str> = INSTRUCTIONS
+        .split(|character: char| !(character.is_ascii_lowercase() || character == '_'))
+        .filter(|word| word.contains('_'))
+        .collect();
+    assert!(names.iter().any(|name| tools.contains(name)), "{names:?}");
+    for name in names {
+        assert!(
+            tools.contains(name) || text.contains(&format!("\"{name}\"")),
+            "{name}"
+        );
     }
 }

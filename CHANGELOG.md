@@ -89,6 +89,10 @@ at `https://logbrew.co/mcp`. Versions follow
   1.1.5, the xattr functions mark unwritten bytes as initialized when the
   buffer is empty.
 - The server uses url 2.5.9, which fixes RUSTSEC-2026-0592.
+- The server uses serde_json 1.0.157, which fixes RUSTSEC-2026-0649 and
+  RUSTSEC-2026-0650. In serde_json 1.0.154, untrusted input could give a
+  `RawValue` that is not 1 valid JSON value, or nest past the depth limit and
+  overflow the stack.
 
 ## 0.5.0 (2026-11-07)
 

@@ -243,6 +243,11 @@ allow = ["default", "std"]
 reason = "Reviewed features; a release that enables another feature fails the check"
 
 [[bans.features]]
+crate = "num-integer"
+allow = ["default", "i128", "std"]
+reason = "Reviewed features; a release that enables another feature fails the check"
+
+[[bans.features]]
 crate = "num-traits"
 allow = ["default", "i128", "std"]
 reason = "Reviewed features; a release that enables another feature fails the check"

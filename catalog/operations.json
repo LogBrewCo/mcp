@@ -39419,7 +39419,7 @@
             "type": "string"
           },
           "environment": {
-            "description": "Optional environment filter.",
+            "description": "Optional environment filter: issues with an occurrence in this environment. Their counts,\ntimes, and latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "limit": {
@@ -39443,11 +39443,11 @@
             "type": "string"
           },
           "release": {
-            "description": "Optional release filter.",
+            "description": "Optional release filter: issues with an occurrence in this release. Their counts, times,\nand latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional logical service-name filter.",
+            "description": "Optional logical service-name filter: issues with an occurrence in this service. Their\ncounts, times, and latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "severity": {
@@ -40035,7 +40035,7 @@
             "type": "string"
           },
           "environment": {
-            "description": "Optional environment filter.",
+            "description": "Optional environment filter: issues with an occurrence in this environment. Their counts,\ntimes, and latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "limit": {
@@ -40059,11 +40059,11 @@
             "type": "string"
           },
           "release": {
-            "description": "Optional release filter.",
+            "description": "Optional release filter: issues with an occurrence in this release. Their counts, times,\nand latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional logical service-name filter.",
+            "description": "Optional logical service-name filter: issues with an occurrence in this service. Their\ncounts, times, and latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "severity": {
@@ -40696,7 +40696,7 @@
             "type": "string"
           },
           "environment": {
-            "description": "Optional environment filter.",
+            "description": "Optional environment filter: issues with an occurrence in this environment. Their counts,\ntimes, and latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "limit": {
@@ -40720,11 +40720,11 @@
             "type": "string"
           },
           "release": {
-            "description": "Optional release filter.",
+            "description": "Optional release filter: issues with an occurrence in this release. Their counts, times,\nand latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional logical service-name filter.",
+            "description": "Optional logical service-name filter: issues with an occurrence in this service. Their\ncounts, times, and latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "severity": {
@@ -41396,7 +41396,7 @@
             "type": "string"
           },
           "environment": {
-            "description": "Optional environment filter.",
+            "description": "Optional environment filter: issues with an occurrence in this environment. Their counts,\ntimes, and latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "limit": {
@@ -41420,11 +41420,11 @@
             "type": "string"
           },
           "release": {
-            "description": "Optional release filter.",
+            "description": "Optional release filter: issues with an occurrence in this release. Their counts, times,\nand latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional logical service-name filter.",
+            "description": "Optional logical service-name filter: issues with an occurrence in this service. Their\ncounts, times, and latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "severity": {
@@ -42153,7 +42153,7 @@
             "type": "string"
           },
           "environment": {
-            "description": "Optional environment filter.",
+            "description": "Optional environment filter: issues with an occurrence in this environment. Their counts,\ntimes, and latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "limit": {
@@ -42177,11 +42177,11 @@
             "type": "string"
           },
           "release": {
-            "description": "Optional release filter.",
+            "description": "Optional release filter: issues with an occurrence in this release. Their counts, times,\nand latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional logical service-name filter.",
+            "description": "Optional logical service-name filter: issues with an occurrence in this service. Their\ncounts, times, and latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "severity": {
@@ -42984,7 +42984,7 @@
             "type": "string"
           },
           "environment": {
-            "description": "Optional environment filter.",
+            "description": "Optional environment filter: issues with an occurrence in this environment. Their counts,\ntimes, and latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "limit": {
@@ -43008,11 +43008,11 @@
             "type": "string"
           },
           "release": {
-            "description": "Optional release filter.",
+            "description": "Optional release filter: issues with an occurrence in this release. Their counts, times,\nand latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional logical service-name filter.",
+            "description": "Optional logical service-name filter: issues with an occurrence in this service. Their\ncounts, times, and latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "severity": {
@@ -44140,7 +44140,7 @@
             "type": "string"
           },
           "environment": {
-            "description": "Optional environment filter.",
+            "description": "Optional environment filter: issues with an occurrence in this environment. Their counts,\ntimes, and latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "limit": {
@@ -44164,11 +44164,11 @@
             "type": "string"
           },
           "release": {
-            "description": "Optional release filter.",
+            "description": "Optional release filter: issues with an occurrence in this release. Their counts, times,\nand latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional logical service-name filter.",
+            "description": "Optional logical service-name filter: issues with an occurrence in this service. Their\ncounts, times, and latest occurrence cover only the matching occurrences.",
             "type": "string"
           },
           "severity": {

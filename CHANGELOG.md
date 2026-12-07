@@ -48,6 +48,11 @@ at `https://logbrew.co/mcp`. Versions follow
   exception from outside production, a CI run, and a handled request failure
   still read at most `warning`. The `effective_severity` description in issue
   results says so.
+- The `environment`, `release`, and `service_name` filters of `issues_list`
+  return each issue with an occurrence that matches, also when its latest
+  occurrence came from somewhere else. The issue's counts, first and last seen
+  times, and latest occurrence then cover only the matching occurrences. The
+  filter descriptions say so.
 - Each tool error has a `message` that tells the agent how to fix its next
   call with a tool from the tool list. A refused project points to the
   `projects_list` tool, which lists the projects the connection can read. No

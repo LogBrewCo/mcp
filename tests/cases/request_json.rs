@@ -38,6 +38,14 @@ async fn unreadable_json_returns_protocol_errors_and_recovers() {
             b"{\"private\":1,\"priv\\u0061te\":2}".as_slice(),
             -32_600_i32,
         ),
+        (
+            br#"{"private":{"$serde_json::private::RawValue":"1"}}"#.as_slice(),
+            -32_600_i32,
+        ),
+        (
+            br#"{"private":{"a":1,"$serde_json::private::RawValue":"1"}}"#.as_slice(),
+            -32_600_i32,
+        ),
     ] {
         let mut request = request_message(1, "tools/call", params(), TOKEN).expect("request");
         *request.body_mut() = Body::from(bytes.to_vec());

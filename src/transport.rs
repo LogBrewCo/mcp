@@ -5,7 +5,8 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse as _, Response},
 };
-use serde_json::{Value, json, value::RawValue};
+use serde::de::IgnoredAny;
+use serde_json::{Value, json};
 
 mod errors;
 pub use errors::fixed_header_error;
@@ -53,10 +54,13 @@ fn valid_id(id: &Value) -> bool {
     identifiers::valid(id)
 }
 
-// Syntax validation borrows the bounded body without accepting duplicate keys,
-// wrong roots or values outside the strict parser's budgets for dispatch.
+// The strict parser refused the body. Well-formed JSON that it refuses (duplicate
+// keys, wrong roots, reserved keys, exceeded budgets) is an invalid request; a
+// syntax check that skips values keeps reserved keys out of that decision.
 pub fn rejected_json(bytes: &[u8]) -> Response {
-    let (code, message) = if serde_json::from_slice::<&RawValue>(bytes).is_ok() {
+    let (code, message) = if core::str::from_utf8(bytes)
+        .is_ok_and(|text| serde_json::from_str::<IgnoredAny>(text).is_ok())
+    {
         (-32_600_i32, "invalid client request")
     } else {
         (-32_700_i32, "invalid JSON request")

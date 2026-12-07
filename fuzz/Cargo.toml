@@ -32,6 +32,7 @@ test = false
 [dependencies]
 libfuzzer-sys = "=0.4.13"
 logbrew-mcp = { path = ".." }
+serde_json = { version = "=1.0.157", features = ["arbitrary_precision", "raw_value"] }
 
 # A workspace of its own, so the server's own build never compiles the fuzz targets.
 [workspace]

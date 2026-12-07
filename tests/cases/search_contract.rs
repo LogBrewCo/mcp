@@ -259,13 +259,12 @@ async fn fractional_and_out_of_range_limits_cannot_round_into_an_accepted_page()
         Value::Null,
         json!([1_i32]),
         json!({"$serde_json::private::Number":"1"}),
-        json!({"$serde_json::private::RawValue":"1"}),
     ] {
         let arguments = json!({"query":"logs","limit":limit});
         ensure!(!validator.is_valid(&arguments));
         drop(search(&fixture, arguments, false).await?);
     }
-    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 16);
+    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 15);
     ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
     Ok(())
 }

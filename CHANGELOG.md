@@ -90,9 +90,15 @@ at `https://logbrew.co/mcp`. Versions follow
   buffer is empty.
 - The server uses url 2.5.9, which fixes RUSTSEC-2026-0592.
 - The server uses serde_json 1.0.157, which fixes RUSTSEC-2026-0649 and
-  RUSTSEC-2026-0650. In serde_json 1.0.154, untrusted input could give a
-  `RawValue` that is not 1 valid JSON value, or nest past the depth limit and
-  overflow the stack.
+  RUSTSEC-2026-0650, and jsonschema 0.65.0, which builds with it. In
+  serde_json 1.0.154, untrusted input could give a `RawValue` that is not 1
+  valid JSON value, or nest past the depth limit and overflow the stack.
+- A request body that has the object key `$serde_json::private::RawValue` at
+  any depth gets HTTP 400 with JSON-RPC error -32600, the same as a body with
+  a duplicate key. serde_json uses this key to carry raw JSON text, and
+  serde_json 1.0.157 refuses it as the first key of an object. The server
+  refuses it in every position, so the result does not depend on key order.
+  Before, the server read the key as ordinary data.
 
 ## 0.5.0 (2026-11-07)
 

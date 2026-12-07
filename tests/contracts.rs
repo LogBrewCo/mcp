@@ -150,63 +150,87 @@ fn decoded_duplicates_utf8_and_trailing_documents_are_rejected() {
 #[test]
 /// # Panics
 ///
-/// Panics if the fixture cannot be parsed or ordinary object keys lose their
-/// values because they match serializer control names.
+/// Panics if the fixture cannot be parsed or an ordinary object key that
+/// matches the serializer number marker loses its value.
 fn ordinary_object_keys_do_not_become_serializer_control_records() {
-    let raw = br#"{"data":{"$serde_json::private::Number":"123","context":"preserved"},"raw":{"$serde_json::private::RawValue":"null"}}"#;
+    let raw = br#"{"data":{"$serde_json::private::Number":"123","context":"preserved"}}"#;
     let value = json::object(raw, 1024).expect("ordinary object keys");
     assert_eq!(
         value.pointer("/data/$serde_json::private::Number"),
         Some(&json!("123"))
     );
     assert_eq!(value.pointer("/data/context"), Some(&json!("preserved")));
-    assert_eq!(
-        value.pointer("/raw/$serde_json::private::RawValue"),
-        Some(&json!("null"))
-    );
 }
 
 #[test]
 /// # Panics
 ///
-/// Panics if fixture construction fails or schema validation and discovery do
-/// not preserve ordinary property names that match serializer control names.
-fn ordinary_property_names_keep_their_schema_contracts_in_catalog_loading() {
-    for name in [
-        "$serde_json::private::Number",
-        "$serde_json::private::RawValue",
+/// Panics if an object key that decodes to the serializer raw value marker is
+/// accepted in any position, or is refused as anything but invalid input.
+fn raw_value_marker_keys_are_invalid_input_in_every_position() {
+    for raw in [
+        r#"{"$serde_json::private::RawValue":"null"}"#,
+        r#"{"raw":{"$serde_json::private::RawValue":"null"}}"#,
+        r#"{"raw":{"\u0024serde_json::private::RawValue":"null"}}"#,
+        r#"{"raw":{"context":"kept","$serde_json::private::RawValue":"null"}}"#,
+        r#"{"raw":[{"context":"kept","\u0024serde_json::private::RawValue":"null"}]}"#,
     ] {
-        let schema = json!({"type":"object","required":[name],"additionalProperties":false,
-            "properties":{name:{"type":"string"}}});
-        let mut value = json::object(&artifact(&schema), 8 << 20).expect("artifact");
-        *value
-            .pointer_mut("/operations/0/output_schema")
-            .expect("output schema") = schema.clone();
-        let bytes = serde_json::to_vec(&value).expect("encoded artifact");
-        let catalog = Catalog::load(&bytes, &Sha256::digest(&bytes).into())
-            .expect("ordinary property contract");
-        catalog
-            .input("logs.read.v1", &json!({name:"preserved"}))
-            .unwrap();
-        assert!(
-            catalog
-                .input("logs.read.v1", &json!({name:123_i32}))
-                .is_err()
+        assert_eq!(
+            json::object(raw.as_bytes(), 1024).expect_err(raw).kind,
+            logbrew_mcp::error::Kind::InvalidInput,
+            "{raw}"
         );
-        catalog
-            .output("logs.read.v1", &json!({name:"preserved"}))
-            .unwrap();
-        assert!(
-            catalog
-                .output("logs.read.v1", &json!({name:123_i32}))
-                .is_err()
-        );
-        let exact = catalog
-            .search(&json!({"operation":"logs.read.v1","output_schema":true}))
-            .expect("contract");
-        assert_eq!(exact.get("input_schema"), Some(&schema));
-        assert_eq!(exact.get("output_schema"), Some(&schema));
     }
+}
+
+#[test]
+/// # Panics
+///
+/// Panics if fixture construction fails, schema validation and discovery do
+/// not preserve a property name that matches the serializer number marker, or
+/// a catalog that names the raw value marker loads.
+fn ordinary_property_names_keep_their_schema_contracts_in_catalog_loading() {
+    let name = "$serde_json::private::Number";
+    let schema = json!({"type":"object","required":[name],"additionalProperties":false,
+        "properties":{name:{"type":"string"}}});
+    let mut value = json::object(&artifact(&schema), 8 << 20).expect("artifact");
+    *value
+        .pointer_mut("/operations/0/output_schema")
+        .expect("output schema") = schema.clone();
+    let bytes = serde_json::to_vec(&value).expect("encoded artifact");
+    let catalog =
+        Catalog::load(&bytes, &Sha256::digest(&bytes).into()).expect("ordinary property contract");
+    catalog
+        .input("logs.read.v1", &json!({name:"preserved"}))
+        .unwrap();
+    assert!(
+        catalog
+            .input("logs.read.v1", &json!({name:123_i32}))
+            .is_err()
+    );
+    catalog
+        .output("logs.read.v1", &json!({name:"preserved"}))
+        .unwrap();
+    assert!(
+        catalog
+            .output("logs.read.v1", &json!({name:123_i32}))
+            .is_err()
+    );
+    let exact = catalog
+        .search(&json!({"operation":"logs.read.v1","output_schema":true}))
+        .expect("contract");
+    assert_eq!(exact.get("input_schema"), Some(&schema));
+    assert_eq!(exact.get("output_schema"), Some(&schema));
+
+    let marker = json!({"type":"object","properties":{"$serde_json::private::RawValue":{}}});
+    let refused = artifact(&marker);
+    assert_eq!(
+        Catalog::load(&refused, &Sha256::digest(&refused).into())
+            .err()
+            .expect("raw value marker")
+            .kind,
+        logbrew_mcp::error::Kind::Configuration
+    );
 }
 
 #[test]

@@ -14,6 +14,9 @@ use crate::{Failure, error::Kind};
 const DEPTH: usize = 64;
 const NUMBER_BYTES: usize = 256;
 const EXPONENT: i64 = 1024;
+// `serde_json` refuses this key as the first key of an object. Re-encoding sorts
+// keys, so it would move to first place: refuse it in every position.
+const RAW_VALUE_MARKER: &str = "$serde_json::private::RawValue";
 
 // Convert the exact decimal value without rounding or expanding its exponent.
 pub(crate) fn unsigned_integer(document: &Value) -> Option<u64> {
@@ -82,13 +85,17 @@ impl<'de> Visitor<'de> for ObjectVisitor {
 /// Collect raw object fields without reinterpreting ordinary property names.
 ///
 /// # Errors
-/// Propagates field decoding failures and rejects duplicate decoded keys.
+/// Propagates field decoding failures and rejects duplicate decoded keys and
+/// the `serde_json` raw value marker key.
 fn unique_fields<'de, M>(mut map: M) -> Result<BTreeMap<String, Box<RawValue>>, M::Error>
 where
     M: MapAccess<'de>,
 {
     let mut fields = BTreeMap::new();
     while let Some((key, value)) = map.next_entry::<String, Box<RawValue>>()? {
+        if key == RAW_VALUE_MARKER {
+            return Err(de::Error::custom("reserved object key"));
+        }
         if fields.insert(key, value).is_some() {
             return Err(de::Error::custom("duplicate object key"));
         }

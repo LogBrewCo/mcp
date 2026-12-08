@@ -1,5 +1,7 @@
 # LogBrew MCP
 
+[![Emerging in Awesome AI Agents](https://img.shields.io/badge/Emerging_in-Awesome_AI_Agents-0969da)](https://github.com/NipunaRanasinghe/awesome-ai-agents/blob/main/EMERGING.md)
+
 The hosted LogBrew MCP server lets an AI agent read telemetry from your
 LogBrew projects and, if you allow it, triage issues and set up projects. You
 do not install it. Add its URL to your MCP client:

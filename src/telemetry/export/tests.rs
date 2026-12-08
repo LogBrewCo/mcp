@@ -8,8 +8,10 @@ use serde_json::{Value, json};
 use super::{Record, channel, events, rfc3339};
 use crate::{
     error::Kind,
-    telemetry::{Outcome, Stage, Telemetry},
+    telemetry::{Outcome, SpanContext, Stage, Telemetry},
 };
+
+const CONTEXT: SpanContext = SpanContext::new(0x1234, 7);
 
 /// # Panics
 /// Panics if a known UTC instant, a leap day, or a century boundary formats differently.
@@ -34,12 +36,13 @@ fn a_request_is_one_span_and_a_caller_fault_is_not_an_issue() {
     let ended = UNIX_EPOCH + Duration::from_secs(1_792_356_702);
     let record = Record::new(
         Stage::RequestPrepared,
+        CONTEXT,
         None,
         Outcome::Unauthorized,
         Some(1_500_000_000),
         ended,
     );
-    let events = events(&record, 0x1234, 7);
+    let events = events(&record);
     assert_eq!(events.len(), 1);
     let span = events.first().expect("span");
     assert_eq!(
@@ -63,12 +66,13 @@ fn a_request_is_one_span_and_a_caller_fault_is_not_an_issue() {
 fn a_service_fault_is_an_error_span_and_an_issue_named_by_operation() {
     let record = Record::new(
         Stage::Execute,
+        CONTEXT,
         Some("logs.read.v1".to_owned()),
         Outcome::Unavailable,
         None,
         UNIX_EPOCH,
     );
-    let events = events(&record, 1, 2);
+    let events = events(&record);
     let kinds: Vec<_> = events
         .iter()
         .filter_map(|event| event.get("type"))
@@ -108,8 +112,15 @@ fn internal_stages_are_not_exported() {
         Stage::UpstreamExecute,
         Stage::ResponseRetained,
     ] {
-        let record = Record::new(stage, None, Outcome::Unavailable, Some(1), UNIX_EPOCH);
-        assert_eq!(events(&record, 1, 1), Vec::<Value>::new());
+        let record = Record::new(
+            stage,
+            CONTEXT,
+            None,
+            Outcome::Unavailable,
+            Some(1),
+            UNIX_EPOCH,
+        );
+        assert_eq!(events(&record), Vec::<Value>::new());
     }
 }
 

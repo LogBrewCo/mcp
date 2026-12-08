@@ -67,6 +67,7 @@ pub struct StateData {
     pause: AtomicBool,
     active_executions: Arc<AtomicUsize>,
     release: tokio::sync::Notify,
+    traceparents: Mutex<Vec<Option<String>>>,
 }
 
 impl StateData {
@@ -92,6 +93,13 @@ impl StateData {
 
     pub const fn release(&self) -> &tokio::sync::Notify {
         &self.release
+    }
+
+    /// The `traceparent` header of each execution request, in arrival order.
+    pub fn traceparents(&self) -> Vec<Option<String>> {
+        self.traceparents
+            .lock()
+            .map_or_else(|_| Vec::new(), |seen| seen.clone())
     }
 }
 
@@ -264,6 +272,7 @@ impl Fixture {
             pause: AtomicBool::new(false),
             active_executions: Arc::new(AtomicUsize::new(0)),
             release: tokio::sync::Notify::new(),
+            traceparents: Mutex::new(Vec::new()),
         });
         let backend = Router::new()
             .route("/introspect", post(introspect))
@@ -558,6 +567,16 @@ async fn execute(
         input.get("client_id").and_then(Value::as_str),
         Some(state.client_id.as_str())
     );
+    let traceparent = headers
+        .get("traceparent")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    {
+        let Ok(mut seen) = state.traceparents.lock() else {
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        };
+        seen.push(traceparent);
+    }
     discard_count(state.calls.fetch_add(1, Ordering::SeqCst));
     discard_count(state.active_executions.fetch_add(1, Ordering::SeqCst));
     let _active = ExecutionGuard(Arc::clone(&state.active_executions));

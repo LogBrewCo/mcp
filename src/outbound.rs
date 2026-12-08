@@ -122,7 +122,8 @@ impl Outbound {
         Ok(Self { client })
     }
 
-    /// Send one authenticated POST through the configured HTTPS connector.
+    /// Send one authenticated POST through the configured HTTPS connector,
+    /// with the caller's W3C `traceparent` when it has one.
     ///
     /// # Errors
     /// Returns Unavailable if the request cannot be built or the exchange fails.
@@ -131,15 +132,20 @@ impl Outbound {
         endpoint: &str,
         authorization: HeaderValue,
         content_type: &'static str,
+        traceparent: Option<HeaderValue>,
         bytes: Vec<u8>,
     ) -> Result<Response, Failure> {
-        let request = Request::builder()
+        let mut request = Request::builder()
             .method("POST")
             .uri(endpoint)
             .header(header::AUTHORIZATION, authorization)
             .header(header::CONTENT_TYPE, content_type)
             .header(header::ACCEPT, "application/json")
-            .header(header::CACHE_CONTROL, "no-store")
+            .header(header::CACHE_CONTROL, "no-store");
+        if let Some(traceparent) = traceparent {
+            request = request.header("traceparent", traceparent);
+        }
+        let request = request
             .body(Full::new(Bytes::from(bytes)))
             .map_err(Failure::redact(Kind::Unavailable))?;
         self.client

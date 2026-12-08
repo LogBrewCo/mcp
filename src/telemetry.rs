@@ -7,9 +7,10 @@ use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::{
     sync::{Mutex, OnceLock},
-    time::{Instant, SystemTime},
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
+use axum::http::HeaderValue;
 use rustls::pki_types::CertificateDer;
 use serde::Serialize;
 
@@ -256,8 +257,40 @@ impl Loss {
     }
 }
 
+/// W3C trace context of one measured stage. Each stage is the root of its own
+/// trace; the API request an execution makes becomes its child.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct SpanContext {
+    /// Process start time, the high half of the trace ID.
+    boot: u64,
+    /// Nonzero stage sequence number, the span ID and the low half of the trace ID.
+    span: u64,
+}
+
+impl SpanContext {
+    pub(crate) const fn new(boot: u64, span: u64) -> Self {
+        Self { boot, span }
+    }
+
+    pub(crate) fn trace_id(self) -> String {
+        format!("{:016x}{:016x}", self.boot, self.span)
+    }
+
+    pub(crate) fn span_id(self) -> String {
+        format!("{:016x}", self.span)
+    }
+
+    /// The W3C `traceparent` value of a sampled child of this span.
+    fn traceparent(self) -> String {
+        format!("00-{}-{}-01", self.trace_id(), self.span_id())
+    }
+}
+
 struct Inner {
     epoch: Instant,
+    /// Nanoseconds since the Unix epoch at construction.
+    boot: u64,
+    spans: AtomicU64,
     stats: Mutex<[Stats; STAGES.len()]>,
     losses: [Loss; STAGES.len()],
     operations: OnceLock<operations::Inventory>,
@@ -272,6 +305,12 @@ impl Default for Telemetry {
     fn default() -> Self {
         Self(Arc::new(Inner {
             epoch: Instant::now(),
+            boot: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .ok()
+                .and_then(|elapsed| u64::try_from(elapsed.as_nanos()).ok())
+                .unwrap_or_default(),
+            spans: AtomicU64::new(0),
             stats: Mutex::new([Stats::EMPTY; STAGES.len()]),
             losses: core::array::from_fn(|_| Loss::default()),
             operations: OnceLock::new(),
@@ -318,9 +357,16 @@ impl Telemetry {
         if !recorded {
             self.loss(stage);
         }
+        let span = self
+            .0
+            .spans
+            .fetch_add(1, Ordering::Relaxed)
+            .wrapping_add(1)
+            .max(1);
         Measurement {
             telemetry: self.clone(),
             stage,
+            context: SpanContext::new(self.0.boot, span),
             start,
             recorded,
             outcome: Outcome::Cancelled,
@@ -374,6 +420,7 @@ impl Telemetry {
 pub(crate) struct Measurement {
     telemetry: Telemetry,
     stage: Stage,
+    context: SpanContext,
     start: Instant,
     recorded: bool,
     outcome: Outcome,
@@ -396,6 +443,14 @@ impl Measurement {
         Some(measurement)
     }
 
+    /// The `traceparent` that makes a request this stage sends its child.
+    /// Absent unless spans are exported, so no request names a parent that
+    /// is never sent.
+    pub(crate) fn traceparent(&self) -> Option<HeaderValue> {
+        let _exported = self.telemetry.0.export.get()?;
+        HeaderValue::from_str(&self.context.traceparent()).ok()
+    }
+
     pub(crate) fn finish(mut self, outcome: Outcome) {
         self.outcome = outcome;
     }
@@ -407,6 +462,7 @@ impl Drop for Measurement {
         if let Some(sender) = self.telemetry.0.export.get() {
             sender.send(export::Record::new(
                 self.stage,
+                self.context,
                 self.operation.take(),
                 self.outcome,
                 elapsed,

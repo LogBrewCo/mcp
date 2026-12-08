@@ -123,7 +123,28 @@ impl ServerHandler for Tools {
                 None,
             )));
         }
-        core::future::ready(Ok(ListToolsResult::with_all_items(self.0.tools.clone())))
+        // A token without `write` gets only the tools it can run. A client
+        // without a token sees every tool, so it can show them before sign-in.
+        let read_only = context
+            .extensions
+            .get::<axum::http::request::Parts>()
+            .and_then(|parts| parts.extensions.get::<Authority>())
+            .is_some_and(|authority| !authority.principal.write);
+        let tools = self
+            .0
+            .tools
+            .iter()
+            .filter(|tool| {
+                !read_only
+                    || self
+                        .0
+                        .catalog
+                        .tool_operation(&tool.name)
+                        .is_none_or(|id| !self.0.catalog.needs_write(id))
+            })
+            .cloned()
+            .collect();
+        core::future::ready(Ok(ListToolsResult::with_all_items(tools)))
     }
 
     fn get_tool(&self, name: &str) -> Option<Tool> {
@@ -298,9 +319,13 @@ impl Resource {
         let path = url.path().to_owned();
         let authority = authority::HttpsAuthority::parse(&host).ok_or(Kind::Configuration)?;
         let metadata_url = format!("https://{host}/.well-known/oauth-protected-resource{path}");
-        // Clients start with least privilege: only `read` is requested up front.
-        let challenge =
-            format!("Bearer resource_metadata=\"{metadata_url}\", scope=\"{READ_SCOPE}\"");
+        // Ask for both scopes up front: many clients never ask again after a
+        // 403, so this is their only chance to offer `write`. The consent page
+        // shows `write` unticked, so the user still grants only `read` unless
+        // they tick it.
+        let challenge = format!(
+            "Bearer resource_metadata=\"{metadata_url}\", scope=\"{READ_SCOPE} {WRITE_SCOPE}\""
+        );
         let value = |text: &str| {
             header::HeaderValue::from_str(text).map_err(Failure::redact(Kind::Configuration))
         };

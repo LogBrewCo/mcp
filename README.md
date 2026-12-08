@@ -19,7 +19,8 @@ reconnect with the new URL to move a client to it.
   scope lets the agent read. Operations that change data need the separate
   `write` scope, which you can decline when you approve the connection. A
   client can list the tools before you sign in. Every tool call needs the
-  token.
+  token. If you decline `write`, the tool list leaves out the tools that change
+  data, so the agent does not call a tool that it cannot run.
 - **Changes:** Without the `write` scope, the agent cannot change anything.
   With it, the agent can resolve, reopen, archive, prioritize and assign
   issues, and create projects and project keys, acting as you and within your
@@ -397,7 +398,8 @@ project data, and the server does not contact the authorization server or the
 API for them. Every other request without a token, every tool call included,
 gets HTTP 401 with the challenge. Every request with a token, and every tool
 call, needs the delegated `read` scope. An operation whose permission is `write` also needs the
-separately granted `write` scope. Without it, a call to a write operation, by
+separately granted `write` scope. With a token that has no `write` scope,
+`tools/list` leaves out the tools of `write` operations. Without `write`, a call to a write operation, by
 its tool or `execute`, gets HTTP 403
 before contacting the API, with an `insufficient_scope` challenge that asks
 for `read write`. Scopes are not configurable. The server publishes RFC 9728
@@ -405,7 +407,9 @@ protected resource metadata at `/.well-known/oauth-protected-resource`
 followed by the resource path, on the host of each resource URL. Each document
 names its own resource URL, and the issuer as the only
 authorization server and lists the `read` and `write` scopes. The 401
-challenge asks for `read` only, and every 401 and 403 challenge links to the
+challenge asks for `read write`, so a client that does not ask again after a
+403 can still offer `write` at sign-in. The user grants `write` only if they
+allow it. Every 401 and 403 challenge links to the
 document on the host that the request reached. `GET` on the resource path
 followed by `/server-card` returns the MCP Server Card (SEP-2127) without a
 token: the `server.json` registry entry, with the resource URL of that host as

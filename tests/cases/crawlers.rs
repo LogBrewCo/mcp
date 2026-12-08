@@ -93,7 +93,7 @@ async fn crawlers_get_robots_txt_and_plain_not_found_while_mcp_is_unchanged() {
             .get(header::WWW_AUTHENTICATE)
             .map(reqwest::header::HeaderValue::as_bytes),
         Some(
-            b"Bearer resource_metadata=\"https://resource.example/.well-known/oauth-protected-resource/mcp\", scope=\"read\""
+            b"Bearer resource_metadata=\"https://resource.example/.well-known/oauth-protected-resource/mcp\", scope=\"read write\""
                 .as_slice()
         )
     );

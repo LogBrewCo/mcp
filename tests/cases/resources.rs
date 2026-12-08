@@ -84,7 +84,7 @@ fn issue_for(fixture: &Fixture, audience: &Value) -> TestResult<()> {
 fn invalid_token(host: &str) -> String {
     format!(
         "Bearer resource_metadata=\"https://{host}/.well-known/oauth-protected-resource/mcp\", \
-         scope=\"read\", error=\"invalid_token\""
+         scope=\"read write\", error=\"invalid_token\""
     )
 }
 

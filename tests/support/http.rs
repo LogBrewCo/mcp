@@ -363,6 +363,16 @@ impl Fixture {
         })
     }
 
+    /// Grant the supplied scope list on the next introspections.
+    ///
+    /// # Errors
+    /// Returns an error if the fixture claims or introspection reply are unavailable.
+    pub fn grant(&self, scope: &str) -> TestResult<()> {
+        let mut claims = self.authority()?;
+        *claims.get_mut("scope").ok_or("scope claim")? = json!(scope);
+        self.introspection_reply(StatusCode::OK, claims.to_string(), HeaderMap::new())
+    }
+
     /// Send one authenticated protocol request and inspect its bounded response.
     ///
     /// # Errors

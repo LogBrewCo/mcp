@@ -82,9 +82,10 @@ fn expected_tools(catalog: &Value) -> TestResult<Vec<Value>> {
 ///
 /// Returns a catalog, fixture, request or JSON error.
 ///
-/// Fails if the tool list differs from the newest operation of each catalog
-/// family, a tool's description, input schema, title or hints differ from its
-/// catalog entry, or a tool has no output schema.
+/// Fails if the tool list for a token with `read` and `write` differs from the
+/// newest operation of each catalog family, a tool's description, input
+/// schema, title or hints differ from its catalog entry, or a tool has no
+/// output schema.
 ///
 /// # Panics
 ///
@@ -97,6 +98,7 @@ async fn tool_list_has_one_tool_per_newest_catalog_operation() -> TestResult<()>
     let catalog: Value = serde_json::from_slice(&bytes)?;
     let expected = expected_tools(&catalog)?;
     let fixture = Fixture::with_catalog(bytes).await?;
+    fixture.grant("read write")?;
     let (status, reply) = fixture.request("tools/list", json!({}), TOKEN).await?;
     ensure_eq!(status, StatusCode::OK);
     let tools = reply
@@ -201,6 +203,7 @@ async fn listed_texts_name_only_listed_tools() -> TestResult<()> {
         "/catalog/operations.json"
     ))?;
     let fixture = Fixture::with_catalog(bytes).await?;
+    fixture.grant("read write")?;
     let (status, reply) = fixture.request("tools/list", json!({}), TOKEN).await?;
     ensure_eq!(status, StatusCode::OK);
     let tools = reply

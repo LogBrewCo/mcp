@@ -87,11 +87,12 @@ fn manifest_matches_the_registry_entry() {
 /// # Panics
 ///
 /// Panics if `microsoft/mcptools.json` differs from the `tools/list` result
-/// that the shipped catalog gives, or if `microsoft/README.md` names another
+/// that the shipped catalog gives a token with `read` and `write`, or if `microsoft/README.md` names another
 /// tool count.
 async fn tool_file_matches_tools_list() {
     let catalog = std::fs::read("catalog/operations.json").expect("catalog");
     let fixture = Fixture::with_catalog(catalog).await.expect("fixture");
+    fixture.grant("read write").expect("grant");
     let (status, response) = fixture
         .request("tools/list", json!({}), TOKEN)
         .await

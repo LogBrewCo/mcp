@@ -19,6 +19,11 @@ at `https://logbrew.co/mcp`. Versions follow
 
 ### Changed
 
+- With a token that has no `write` scope, `tools/list` leaves out the tools
+  that change data. Before, the agent saw these tools, and each call got HTTP
+  403 that a client without step-up authorization showed as an error. The 401
+  challenge now asks for `read write`, so every client can offer `write` when
+  the user signs in. The user still grants `write` only if they allow it.
 - A client can send `initialize`, `server/discover`, and `tools/list`
   without a token, so it can show the tools before the user signs in. These
   requests return only the public tool list and server details, and they count

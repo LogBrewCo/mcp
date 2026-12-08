@@ -2,10 +2,7 @@
 
 use core::sync::atomic::Ordering;
 
-use axum::{
-    body::to_bytes,
-    http::{HeaderMap, StatusCode},
-};
+use axum::{body::to_bytes, http::StatusCode};
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
 
@@ -52,16 +49,6 @@ fn execute(operation: &str) -> Value {
     json!({"name":"execute","arguments":{"operation":operation,"input":{}}})
 }
 
-/// Grant the supplied scope list on the next introspections.
-///
-/// # Errors
-/// Returns an error if the fixture claims or introspection reply are unavailable.
-fn grant(fixture: &Fixture, scope: &str) -> TestResult<()> {
-    let mut claims = fixture.authority()?;
-    *claims.get_mut("scope").ok_or("scope claim")? = json!(scope);
-    fixture.introspection_reply(StatusCode::OK, claims.to_string(), HeaderMap::new())
-}
-
 #[tokio::test]
 /// # Panics
 ///
@@ -73,7 +60,7 @@ async fn write_operations_need_the_write_scope_and_reads_do_not() {
         .await
         .expect("fixture");
     for scope in ["read", "read extra:scope", "read WRITE", "read writer"] {
-        grant(&fixture, scope).expect("grant");
+        fixture.grant(scope).expect("grant");
         let calls = fixture.state().calls().load(Ordering::SeqCst);
         let response = fixture
             .router()
@@ -140,7 +127,7 @@ async fn read_and_write_grant_runs_both_operations_and_write_alone_is_refused() 
         ("write read", "issues.update.v1"),
         ("extra:scope write read", "issues.update.v1"),
     ] {
-        grant(&fixture, scope).expect("grant");
+        fixture.grant(scope).expect("grant");
         let (status, result) = fixture
             .request("tools/call", execute(operation), TOKEN)
             .await
@@ -152,7 +139,7 @@ async fn read_and_write_grant_runs_both_operations_and_write_alone_is_refused() 
         );
     }
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 4);
-    grant(&fixture, "write").expect("grant");
+    fixture.grant("write").expect("grant");
     let response = fixture
         .router()
         .clone()
@@ -168,7 +155,7 @@ async fn read_and_write_grant_runs_both_operations_and_write_alone_is_refused() 
             .get("WWW-Authenticate")
             .expect("challenge"),
         format!(
-            "Bearer resource_metadata=\"{METADATA}\", scope=\"read\", error=\"insufficient_scope\""
+            "Bearer resource_metadata=\"{METADATA}\", scope=\"read write\", error=\"insufficient_scope\""
         )
         .as_str()
     );
@@ -185,7 +172,7 @@ async fn write_operation_tool_is_refused_like_execute_without_the_write_scope() 
     let fixture = Fixture::with_catalog(catalog().expect("catalog"))
         .await
         .expect("fixture");
-    grant(&fixture, "read").expect("grant");
+    fixture.grant("read").expect("grant");
     let mut refusals = Vec::new();
     for call in [
         execute("issues.update.v1"),
@@ -213,7 +200,7 @@ async fn write_operation_tool_is_refused_like_execute_without_the_write_scope() 
     assert_eq!(refusal.1.as_slice(), [WRITE_CHALLENGE]);
     assert_eq!(refusal.2.as_ref(), b"insufficient scope");
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
-    grant(&fixture, "read write").expect("grant");
+    fixture.grant("read write").expect("grant");
     let (write_status, result) = fixture
         .request(
             "tools/call",
@@ -228,4 +215,39 @@ async fn write_operation_tool_is_refused_like_execute_without_the_write_scope() 
         Some(&json!(3_i32))
     );
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 1);
+}
+
+/// The tool names that `tools/list` returns for the granted token.
+///
+/// # Errors
+/// Returns a request, router or response error.
+async fn listed(fixture: &Fixture) -> TestResult<Vec<String>> {
+    let (status, list) = fixture.request("tools/list", json!({}), TOKEN).await?;
+    if status != StatusCode::OK {
+        return Err(format!("{status}: {list}").into());
+    }
+    Ok(list
+        .pointer("/result/tools")
+        .and_then(Value::as_array)
+        .ok_or("tool list")?
+        .iter()
+        .filter_map(|tool| tool.get("name").and_then(Value::as_str).map(str::to_owned))
+        .collect())
+}
+
+#[tokio::test]
+/// # Panics
+///
+/// Panics if a token without `write` is offered a tool that changes data, or a
+/// token with `write` does not see every tool.
+async fn tool_list_offers_write_tools_only_to_tokens_that_can_run_them() {
+    let fixture = Fixture::with_catalog(catalog().expect("catalog"))
+        .await
+        .expect("fixture");
+    fixture.grant("read").expect("grant");
+    assert_eq!(listed(&fixture).await.expect("read list"), ["logs_read"]);
+    fixture.grant("read write").expect("grant");
+    let all = ["issues_update", "logs_read"];
+    assert_eq!(listed(&fixture).await.expect("write list"), all);
+    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
 }

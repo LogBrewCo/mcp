@@ -397,7 +397,10 @@ async fn each_resource_host_advertises_its_own_metadata_and_challenge() {
                 .headers()
                 .get("WWW-Authenticate")
                 .and_then(|value| value.to_str().ok()),
-            Some(format!("Bearer resource_metadata=\"{metadata_url}\", scope=\"read\"").as_str())
+            Some(
+                format!("Bearer resource_metadata=\"{metadata_url}\", scope=\"read write\"")
+                    .as_str()
+            )
         );
     }
     let foreign = client

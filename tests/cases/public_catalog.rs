@@ -15,7 +15,7 @@ use crate::checks::{ensure, ensure_eq};
 
 type TestResult<T> = Result<T, Box<dyn core::error::Error + Send + Sync>>;
 
-const CHALLENGE: &str = "Bearer resource_metadata=\"https://resource.example/.well-known/oauth-protected-resource/mcp\", scope=\"read\"";
+const CHALLENGE: &str = "Bearer resource_metadata=\"https://resource.example/.well-known/oauth-protected-resource/mcp\", scope=\"read write\"";
 
 /// Send one request without the `Authorization` field.
 ///
@@ -41,14 +41,15 @@ async fn anonymous(
 /// # Errors
 ///
 /// Returns an error if a client without a token cannot discover the server or
-/// list the same tools a signed-in client lists, or if either request starts
-/// introspection or an API call.
+/// list the same tools as a client signed in with `read` and `write`, or if
+/// either request starts introspection or an API call.
 ///
 /// # Panics
 ///
 /// Panics if the Tokio runtime cannot start.
 async fn anonymous_clients_discover_and_list_the_signed_in_catalog() -> TestResult<()> {
     let fixture = Fixture::new().await?;
+    fixture.grant("read write")?;
     let (signed_in, listed) = fixture.request("tools/list", json!({}), TOKEN).await?;
     ensure_eq!(signed_in, StatusCode::OK);
     let verifies = fixture.state().verifies().load(Ordering::SeqCst);
@@ -88,8 +89,8 @@ async fn anonymous_clients_discover_and_list_the_signed_in_catalog() -> TestResu
 /// # Errors
 ///
 /// Returns an error if a tool call, another method, a non-POST request or a
-/// malformed body without a token gets anything but the read-scope OAuth
-/// challenge, or if one of them starts introspection or an API call.
+/// malformed body without a token gets anything but the OAuth challenge, or
+/// if one of them starts introspection or an API call.
 ///
 /// # Panics
 ///

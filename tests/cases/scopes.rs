@@ -27,10 +27,11 @@ const METADATA: &str = "https://resource.example/.well-known/oauth-protected-res
 #[tokio::test]
 /// # Panics
 ///
-/// Panics if the initial challenge asks for more than the `read` scope, the
-/// protected resource metadata differs from the exact RFC 9728 document naming
-/// the issuer and the `read` and `write` scopes, or either starts upstream work.
-async fn initial_challenge_asks_for_read_and_metadata_lists_both_scopes() {
+/// Panics if the initial challenge does not ask for the `read` and `write`
+/// scopes, so a client that never asks again cannot offer `write` at sign-in,
+/// the protected resource metadata differs from the exact RFC 9728 document
+/// naming the issuer and both scopes, or either starts upstream work.
+async fn initial_challenge_asks_for_read_and_write_and_metadata_lists_both_scopes() {
     let fixture = Fixture::new().await.expect("fixture");
     let challenge_request = Request::builder()
         .method("POST")
@@ -50,7 +51,7 @@ async fn initial_challenge_asks_for_read_and_metadata_lists_both_scopes() {
             .headers()
             .get("WWW-Authenticate")
             .expect("challenge"),
-        format!("Bearer resource_metadata=\"{METADATA}\", scope=\"read\"").as_str()
+        format!("Bearer resource_metadata=\"{METADATA}\", scope=\"read write\"").as_str()
     );
     drop(challenge_response);
     let request = Request::builder()
@@ -127,7 +128,7 @@ async fn insufficient_scope_is_forbidden_with_a_complete_challenge_and_recovery(
                 .get("WWW-Authenticate")
                 .expect("challenge"),
             format!(
-                "Bearer resource_metadata=\"{METADATA}\", scope=\"read\", error=\"insufficient_scope\""
+                "Bearer resource_metadata=\"{METADATA}\", scope=\"read write\", error=\"insufficient_scope\""
             )
             .as_str()
         );

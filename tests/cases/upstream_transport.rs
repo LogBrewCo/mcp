@@ -52,7 +52,7 @@ pub async fn operation(upstream: &Upstream, execute: bool) -> Result<(), Failure
             write: false,
         };
         let value = upstream
-            .execute(&principal, TOKEN, "logs.read.v1", &json!({}))
+            .execute(&principal, TOKEN, "logs.read.v1", &json!({}), None)
             .await?;
         assert_eq!(value, json!({"count":3_i32}));
     } else {

@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 
-use super::{Outcome, Stage};
+use super::{Outcome, SpanContext, Stage};
 use crate::{Failure, deadline, error::Kind, outbound::Outbound, upstream::canonical_https};
 
 #[cfg(test)]
@@ -36,6 +36,7 @@ const DELIVERY: Duration = Duration::from_secs(10);
 #[derive(Debug)]
 pub struct Record {
     stage: Stage,
+    context: SpanContext,
     /// Identifier from the verified catalog, never a caller-supplied label.
     operation: Option<String>,
     outcome: Outcome,
@@ -47,6 +48,7 @@ impl Record {
     /// A stage that ended at `ended`, after `duration_ns` when its timing is known.
     pub const fn new(
         stage: Stage,
+        context: SpanContext,
         operation: Option<String>,
         outcome: Outcome,
         duration_ns: Option<u64>,
@@ -54,6 +56,7 @@ impl Record {
     ) -> Self {
         Self {
             stage,
+            context,
             operation,
             outcome,
             duration_ns,
@@ -84,8 +87,6 @@ pub struct Exporter {
     client: Outbound,
     endpoint: String,
     authorization: HeaderValue,
-    boot: u64,
-    sequence: u64,
 }
 
 impl core::fmt::Debug for Exporter {
@@ -115,11 +116,6 @@ pub(super) fn channel(
     authorization.set_sensitive(true);
     let (records, receiver) = mpsc::channel(QUEUE);
     let dropped = Arc::new(AtomicU64::new(0));
-    let boot = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|elapsed| u64::try_from(elapsed.as_nanos()).ok())
-        .unwrap_or_default();
     Ok((
         Sender {
             records,
@@ -131,8 +127,6 @@ pub(super) fn channel(
             client: Outbound::new(certificate)?,
             endpoint: endpoint.to_owned(),
             authorization,
-            boot,
-            sequence: 0,
         },
     ))
 }
@@ -145,7 +139,7 @@ impl Exporter {
         let mut batch = Vec::with_capacity(BATCH);
         while self.records.recv_many(&mut batch, BATCH).await > 0 {
             let dropped = self.dropped.swap(0, Ordering::Relaxed);
-            let body = self.encode(&batch, dropped);
+            let body = Self::encode(&batch, dropped);
             let count = u64::try_from(batch.len()).unwrap_or(u64::MAX);
             batch.clear();
             let lost = self.deliver(body, dropped.saturating_add(count)).await;
@@ -160,6 +154,7 @@ impl Exporter {
             &self.endpoint,
             self.authorization.clone(),
             "application/json",
+            None,
             body,
         );
         let accepted = deadline::within(DELIVERY, sending)
@@ -169,14 +164,8 @@ impl Exporter {
         if accepted { 0 } else { lost }
     }
 
-    fn encode(&mut self, batch: &[Record], dropped: u64) -> Vec<u8> {
-        let events: Vec<Value> = batch
-            .iter()
-            .flat_map(|record| {
-                self.sequence = self.sequence.wrapping_add(1);
-                events(record, self.boot, self.sequence)
-            })
-            .collect();
+    fn encode(batch: &[Record], dropped: u64) -> Vec<u8> {
+        let events: Vec<Value> = batch.iter().flat_map(events).collect();
         let report = (dropped > 0).then(|| json!({"dropped_events": {"telemetry_lost": dropped}}));
         let document = json!({
             "sdk": {"name": "logbrew-mcp", "language": "rust", "version": env!("CARGO_PKG_VERSION")},
@@ -196,7 +185,7 @@ const fn fault(outcome: Outcome) -> bool {
 }
 
 /// A span for each record, and an issue for a service fault.
-pub fn events(record: &Record, boot: u64, sequence: u64) -> Vec<Value> {
+pub fn events(record: &Record) -> Vec<Value> {
     let (kind, name) = match record.stage {
         Stage::RequestPrepared => ("request", "mcp request".to_owned()),
         Stage::Search => ("search", "mcp search".to_owned()),
@@ -217,8 +206,8 @@ pub fn events(record: &Record, boot: u64, sequence: u64) -> Vec<Value> {
         .ended
         .checked_sub(Duration::from_nanos(duration))
         .unwrap_or(record.ended);
-    let trace = format!("{boot:016x}{sequence:016x}");
-    let span = format!("{:016x}", sequence.max(1));
+    let trace = record.context.trace_id();
+    let span = record.context.span_id();
     let mut metadata = Map::new();
     drop(metadata.insert("operation".to_owned(), json!(format!("mcp.{kind}"))));
     drop(metadata.insert("mcp.outcome".to_owned(), outcome.clone()));

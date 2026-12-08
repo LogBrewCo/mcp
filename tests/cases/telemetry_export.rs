@@ -56,13 +56,58 @@ fn names(events: &[Value], kind: &str, field: &str) -> Vec<String> {
     names
 }
 
+/// # Panics
+///
+/// Panics if the tool call does not answer with HTTP 200.
+async fn read_logs(fixture: &Fixture) {
+    let (status, _) = fixture
+        .request(
+            "tools/call",
+            json!({"name":"execute","arguments":{"operation":"logs.read.v1","input":{}}}),
+            TOKEN,
+        )
+        .await
+        .expect("tool call");
+    assert_eq!(status, StatusCode::OK);
+}
+
+/// W3C Trace Context: the API request's parent is the failed tool span.
+/// Before export starts, no request names a parent that is never sent.
+///
+/// # Panics
+///
+/// Panics if no failed span was exported or the API requests name other parents.
+fn assert_failed_span_is_api_parent(events: &[Value], fixture: &Fixture) {
+    let failed = events
+        .iter()
+        .find(|event| {
+            event.get("type").and_then(Value::as_str) == Some("span")
+                && event.pointer("/attributes/status").and_then(Value::as_str) == Some("error")
+        })
+        .expect("failed execution span");
+    let id = |name| failed.pointer(name).and_then(Value::as_str).expect(name);
+    assert_eq!(
+        fixture.state().traceparents(),
+        [
+            None,
+            Some(format!(
+                "00-{}-{}-01",
+                id("/attributes/traceId"),
+                id("/attributes/spanId")
+            )),
+        ]
+    );
+}
+
 #[tokio::test]
 /// # Panics
 ///
 /// Panics if the exporter misses a request, an execution, or a service fault,
-/// sends without its key, or sends request arguments, tokens, or client identity.
+/// sends without its key, or sends request arguments, tokens, or client identity;
+/// or if an API request does not name its exported execution span as parent.
 async fn exported_requests_carry_outcomes_and_catalog_operations_only() {
     let fixture = Fixture::new().await.expect("fixture");
+    read_logs(&fixture).await;
     let listener = TcpListener::bind("127.0.0.1:0").expect("ingest listener");
     listener
         .set_nonblocking(true)
@@ -114,15 +159,7 @@ async fn exported_requests_carry_outcomes_and_catalog_operations_only() {
             HeaderMap::new(),
         )
         .expect("failing upstream");
-    let (status, _) = fixture
-        .request(
-            "tools/call",
-            json!({"name":"execute","arguments":{"operation":"logs.read.v1","input":{}}}),
-            TOKEN,
-        )
-        .await
-        .expect("failed tool call");
-    assert_eq!(status, StatusCode::OK);
+    read_logs(&fixture).await;
 
     let mut waited = Duration::ZERO;
     while events(&received).len() < 7 && waited < Duration::from_secs(10) {
@@ -147,6 +184,7 @@ async fn exported_requests_carry_outcomes_and_catalog_operations_only() {
         names(&events, "issue", "/attributes/title"),
         ["mcp execute logs.read.v1 unavailable"]
     );
+    assert_failed_span_is_api_parent(&events, &fixture);
     let batches = received.lock().expect("received batches").clone();
     assert!(
         batches

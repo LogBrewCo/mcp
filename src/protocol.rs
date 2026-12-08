@@ -209,7 +209,7 @@ impl ServerHandler for Tools {
             .and_then(Value::as_str)
             .and_then(|id| measurement.operation(id));
         let finished = if stage == Stage::Execute {
-            let execution = self.execute(&arguments, &context);
+            let execution = self.execute(&arguments, &context, measurement.traceparent());
             context.ct.run_until_cancelled(execution).await
         } else {
             Some(self.0.catalog.search(&arguments))
@@ -250,6 +250,7 @@ impl Tools {
         &self,
         arguments: &Value,
         context: &RequestContext<RoleServer>,
+        traceparent: Option<header::HeaderValue>,
     ) -> Result<Value, Failure> {
         let fields = arguments.as_object().ok_or(Kind::InvalidInput)?;
         if fields.len() != 2 {
@@ -274,7 +275,13 @@ impl Tools {
         let data = self
             .0
             .upstream
-            .execute(&authority.principal, &authority.token, operation, input)
+            .execute(
+                &authority.principal,
+                &authority.token,
+                operation,
+                input,
+                traceparent,
+            )
             .await?;
         self.0.catalog.output(operation, &data)?;
         Ok(data)

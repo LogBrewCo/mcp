@@ -4,6 +4,7 @@ use alloc::collections::BTreeMap;
 use core::{fmt, time::Duration};
 use std::sync::{Mutex, PoisonError};
 
+use axum::http::HeaderValue;
 use rustls::pki_types::CertificateDer;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
@@ -323,6 +324,7 @@ impl Upstream {
                 &self.options.introspection_endpoint,
                 authorization(&self.options.service_credential)?,
                 "application/x-www-form-urlencoded",
+                None,
                 format!(
                     "token={}&token_type_hint=access_token",
                     form_component(token)
@@ -345,6 +347,7 @@ impl Upstream {
     }
 
     /// Execute using only freshly bound delegated authority and a fixed endpoint.
+    /// A `traceparent` makes the API request a child of the caller's span.
     ///
     /// # Errors
     /// Returns stable status categories, bounded retry advice, and no upstream body.
@@ -354,11 +357,12 @@ impl Upstream {
         token: &str,
         operation: &str,
         input: &Value,
+        traceparent: Option<HeaderValue>,
     ) -> Result<Value, Failure> {
         let measurement = self.telemetry.begin(Stage::UpstreamExecute);
         let result = deadline::within(
             Duration::from_secs(10),
-            self.execute_inner(principal, token, operation, input),
+            self.execute_inner(principal, token, operation, input, traceparent),
         )
         .await
         .unwrap_or_else(|| Err(Kind::Unavailable.into()));
@@ -377,6 +381,7 @@ impl Upstream {
         token: &str,
         operation: &str,
         input: &Value,
+        traceparent: Option<HeaderValue>,
     ) -> Result<Value, Failure> {
         if !principal.valid()
             || !bearer::valid(token)
@@ -393,6 +398,7 @@ impl Upstream {
                 &self.options.execution_endpoint,
                 authorization(&self.options.service_credential)?,
                 "application/json",
+                traceparent,
                 serde_json::to_vec(
                     &json!({"token":token,"credential_id":principal.credential_id,
                     "client_id":principal.client_id,"request":{"operation":operation,"input":input}}),

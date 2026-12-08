@@ -269,7 +269,7 @@ async fn direct_upstream_calls_reject_malformed_bearers_and_preserve_identity_ru
             tokio::time::timeout(
                 Duration::from_millis(200),
                 raw.upstream()
-                    .execute(&principal, token, "logs.read.v1", &json!({}))
+                    .execute(&principal, token, "logs.read.v1", &json!({}), None)
             )
             .await?
             .err()

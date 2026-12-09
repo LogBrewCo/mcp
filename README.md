@@ -343,7 +343,7 @@ permission to access another project or perform another action.
 
 ## Development
 
-Use Rust 1.99.1, cargo-deny 0.20.2, Tombi 1.11.3, actionlint 1.7.12 and
+Use Rust 1.100.1, cargo-deny 0.20.2, Tombi 1.11.3, actionlint 1.7.12 and
 ShellCheck 0.11.0. Run every required gate from the repository root:
 
 ```sh
@@ -352,6 +352,11 @@ scripts/check-all.sh
 
 CI runs the same script. Tests use local HTTPS servers and synthetic
 credentials.
+
+Before you remove or merge tests, run `scripts/test-proof.sh coverage` and
+`scripts/test-proof.sh mutants` with the affected files, on the base commit and
+on your change. Missed lines and branches must not grow, and cargo-mutants must
+catch the same mutants.
 
 `server.json` describes the hosted server for the MCP Registry. Check it with
 `mcp-publisher validate` after you change it.
@@ -363,7 +368,7 @@ features to exact dependency versions. Five exact duplicate version exceptions
 preserve incompatible upstream APIs; no dependency subtree is excluded. Unused
 license and source allowances fail the check, and every warning fails.
 
-The toolchain file pins rustfmt and Clippy with Rust 1.99.1. The server uses
+The toolchain file pins rustfmt and Clippy with Rust 1.100.1. The server uses
 the official MCP Rust SDK, rmcp 3.12.0, with Axum and Tokio. Cargo.lock records
 the resolved dependency graph.
 

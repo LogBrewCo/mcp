@@ -180,11 +180,9 @@ async fn exercise(sender: &mut Sender, fixture: &Fixture) -> TestResult<()> {
 
 /// # Errors
 ///
-/// Returns a fixture, runtime, TLS, handshake, timeout, exchange or drain error,
-/// or an error if the connection ends before the exchanges finish.
-async fn verify(http2: bool) -> TestResult<()> {
-    let fixture = Fixture::new().await?;
-    let mut running = Running::start(fixture.router().clone()).await?;
+/// Returns a TLS, handshake, timeout or exchange error, or an error if the
+/// connection ends before the exchanges finish.
+async fn verify_on(fixture: &Fixture, running: &Running, http2: bool) -> TestResult<()> {
     let protocol = if http2 { b"h2".as_slice() } else { b"http/1.1" };
     let stream = running.tls(Some(protocol)).await?;
     let (mut sender, connection): (Sender, Connection) = if http2 {
@@ -203,7 +201,7 @@ async fn verify(http2: bool) -> TestResult<()> {
         (Sender::Http1(sender), Box::pin(connection))
     };
     timeout(Duration::from_secs(5), async {
-        match first(exercise(&mut sender, &fixture), connection).await {
+        match first(exercise(&mut sender, fixture), connection).await {
             First::Left(result) => result,
             First::Right(result) => {
                 result?;
@@ -211,31 +209,25 @@ async fn verify(http2: bool) -> TestResult<()> {
             }
         }
     })
-    .await??;
+    .await?
+}
+
+#[tokio::test]
+/// # Errors
+///
+/// Returns a fixture, connection, exchange or drain error.
+///
+/// # Panics
+///
+/// Panics if HTTP/1 or HTTP/2 notification isolation, invalid-ID rejection or
+/// recovery fails.
+async fn tls_http1_and_http2_notifications_and_invalid_ids_never_execute_and_recover()
+-> TestResult<()> {
+    let fixture = Fixture::new().await?;
+    let mut running = Running::start(fixture.router().clone()).await?;
+    for http2 in [false, true] {
+        verify_on(&fixture, &running, http2).await?;
+    }
     running.stop().cancel();
     running.wait().await
-}
-
-#[tokio::test]
-/// # Errors
-///
-/// Returns an HTTP/1 fixture, connection, exchange or drain error.
-///
-/// # Panics
-///
-/// Panics if HTTP/1 notification isolation, invalid-ID rejection or recovery fails.
-async fn tls_http1_notifications_and_invalid_ids_never_execute_and_recover() -> TestResult<()> {
-    verify(false).await
-}
-
-#[tokio::test]
-/// # Errors
-///
-/// Returns an HTTP/2 fixture, connection, exchange or drain error.
-///
-/// # Panics
-///
-/// Panics if HTTP/2 notification isolation, invalid-ID rejection or recovery fails.
-async fn tls_http2_notifications_and_invalid_ids_never_execute_and_recover() -> TestResult<()> {
-    verify(true).await
 }

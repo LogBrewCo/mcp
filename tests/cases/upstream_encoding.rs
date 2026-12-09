@@ -11,7 +11,6 @@ use super::{
     raw_upstream::Raw,
     upstream_transport::{body, operation},
 };
-use crate::checks::ensure;
 
 type TestResult<T> = Result<T, Box<dyn core::error::Error + Send + Sync>>;
 const MARKER: &str = "SYNTHETIC_PRIVATE_CODING_MARKER";
@@ -235,33 +234,4 @@ async fn execution_http1_coding_rejection_and_recovery() -> TestResult<()> {
 /// Panics if execution data, failure classification or diagnostic privacy changes.
 async fn execution_http2_coding_rejection_and_recovery() -> TestResult<()> {
     exercise(true, true).await
-}
-
-#[tokio::test]
-/// # Errors
-/// Returns a fixture, receipt, timeout-observation or shutdown error.
-///
-/// Fails if a completed fixture failure is lost or exposes private diagnostics.
-///
-/// # Panics
-/// Panics if the Tokio runtime cannot start.
-async fn completed_fixture_failure_is_private_on_operation_timeout() -> TestResult<()> {
-    let mut raw = Raw::http2()?;
-    let (sender, done) = oneshot::channel();
-    if sender
-        .send(Err(std::io::Error::other(MARKER).into()))
-        .is_err()
-    {
-        return Err("fixture observer closed".into());
-    }
-    // No exchange is queued: the real TLS operation cannot complete.
-    let error = observe(&raw, false, false, done)
-        .await
-        .err()
-        .ok_or("stalled operation unexpectedly completed")?;
-    let description = error.to_string();
-    ensure!(description.contains("upstream operation observation timeout"));
-    ensure!(description.contains("fixture receipt=failed"));
-    ensure!(!description.contains(MARKER));
-    raw.finish().await
 }

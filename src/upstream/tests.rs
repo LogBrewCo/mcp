@@ -8,9 +8,11 @@ use crate::error::Kind;
 use zeroize::Zeroizing;
 
 /// # Panics
-/// Panics if a printable machine ID is rejected, changed or exposed in diagnostics.
+/// Panics if printable machine IDs or secrets fail validation or leak in
+/// diagnostics, or if empty, control-bearing, non-ASCII or oversized values
+/// are accepted.
 #[test]
-fn machine_client_ids_preserve_spaces_commas_and_the_exact_byte_limit() {
+fn machine_credentials_enforce_printable_ascii_and_redaction() {
     for id in ["synthetic client,one".to_owned(), " ,".repeat(4096)] {
         let credential = MachineCredential::new(
             id.clone(),
@@ -20,12 +22,18 @@ fn machine_client_ids_preserve_spaces_commas_and_the_exact_byte_limit() {
         assert_eq!(credential.id, id);
         assert_eq!(format!("{credential:?}"), "machine credential [redacted]");
     }
-}
-
-/// # Panics
-/// Panics if an empty, non-ASCII, control-bearing or oversized machine ID is accepted.
-#[test]
-fn invalid_machine_client_ids_fail_configuration() {
+    for secret in [
+        " SYNTHETIC_MACHINE_SECRET !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~ ".to_owned(),
+        " ".repeat(8192),
+    ] {
+        let credential = MachineCredential::new(
+            "synthetic-client".to_owned(),
+            Zeroizing::new(secret.clone()),
+        )
+        .expect("printable machine secret");
+        assert_eq!(credential.secret.as_str(), secret);
+        assert_eq!(format!("{credential:?}"), "machine credential [redacted]");
+    }
     for id in [
         "",
         "client\tname",
@@ -45,30 +53,6 @@ fn invalid_machine_client_ids_fail_configuration() {
                 .expect_err("invalid machine client ID");
         assert_eq!(failure.kind, Kind::Configuration);
     }
-}
-
-/// # Panics
-/// Panics if printable secret bytes change, their exact limit fails, or Debug discloses them.
-#[test]
-fn machine_secrets_preserve_printable_ascii_and_the_exact_byte_limit() {
-    for secret in [
-        " SYNTHETIC_MACHINE_SECRET !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~ ".to_owned(),
-        " ".repeat(8192),
-    ] {
-        let credential = MachineCredential::new(
-            "synthetic-client".to_owned(),
-            Zeroizing::new(secret.clone()),
-        )
-        .expect("printable machine secret");
-        assert_eq!(credential.secret.as_str(), secret);
-        assert_eq!(format!("{credential:?}"), "machine credential [redacted]");
-    }
-}
-
-/// # Panics
-/// Panics if empty, oversized, control-bearing or non-ASCII secrets are accepted or disclosed.
-#[test]
-fn invalid_machine_secrets_fail_configuration_without_disclosure() {
     for secret in [
         "",
         "SYNTHETIC_PRIVATE_SECRET\t",
@@ -92,9 +76,10 @@ fn invalid_machine_secrets_fail_configuration_without_disclosure() {
 }
 
 /// # Panics
-/// Panics if future dates round below their deadline, or past dates add a delay.
+/// Panics if HTTP-date rounding, delay bounds, numeric units or invalid advice
+/// handling differ from the public retry contract.
 #[test]
-fn http_dates_round_up_to_milliseconds_without_retrying_early() {
+fn retry_after_bounds_numeric_and_http_date_delays() {
     for (nanoseconds, expected) in [
         (0, 2000),
         (1_250_000_000, 750),
@@ -117,12 +102,6 @@ fn http_dates_round_up_to_milliseconds_without_retrying_early() {
             "clock offset {nanoseconds} ns"
         );
     }
-}
-
-/// # Panics
-/// Panics if date delays above the public bound round into an accepted value.
-#[test]
-fn http_date_delay_bound_includes_the_fractional_remainder() {
     let date = "Tue, 19 Jan 2038 03:14:07 GMT";
     assert_eq!(retry_after_at(date, UNIX_EPOCH), Some(2_147_483_647_000));
     let after_epoch = UNIX_EPOCH
@@ -133,12 +112,6 @@ fn http_date_delay_bound_includes_the_fractional_remainder() {
         .checked_sub(Duration::from_nanos(1))
         .expect("synthetic clock");
     assert_eq!(retry_after_at(date, before_epoch), None);
-}
-
-/// # Panics
-/// Panics if numeric delays change units or invalid advice becomes a known delay.
-#[test]
-fn numeric_and_unknown_delays_keep_their_existing_meaning() {
     for (header, expected) in [
         ("0", Some(0)),
         ("00", Some(0)),

@@ -70,70 +70,11 @@ async fn call(fixture: &Fixture, authorization: &[HeaderValue]) -> TestResult<St
 #[tokio::test]
 /// # Errors
 ///
-/// Returns a fixture, header construction or request error.
-///
-/// Fails if valid scheme case or spacing is rejected, response privacy changes,
-/// or introspection and execution counts differ from three.
-///
-/// # Panics
-///
-/// Panics if the Tokio runtime cannot start.
-async fn valid_scheme_case_spacing_and_field_edges_preserve_token() -> TestResult<()> {
-    let fixture = Fixture::new().await?;
-    for value in [
-        format!("Bearer {TOKEN}"),
-        format!("bEaReR  {TOKEN}"),
-        format!("\t  BEARER    {TOKEN} \t"),
-    ] {
-        ensure_eq!(
-            call(&fixture, &[HeaderValue::from_str(&value)?]).await?,
-            StatusCode::OK
-        );
-    }
-    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 3);
-    ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 3);
-    Ok(())
-}
-
-#[tokio::test]
-/// # Errors
-///
-/// Returns a fixture, header construction or request error.
-///
-/// Fails if an invalid bearer character is accepted, upstream work starts, or
-/// response privacy and authentication challenge contracts change.
-///
-/// # Panics
-///
-/// Panics if the Tokio runtime cannot start.
-async fn malformed_token_characters_never_reach_introspection_or_execution() -> TestResult<()> {
-    for suffix in [
-        ":", ";", "!", "@", "#", "$", "%", "&", "'", "(", ")", "*", ",", "?", "[", "]", "\\", "\"",
-        "{", "}", "^", "`", "|", "=Z", "===Z", " Z", "\tZ",
-    ] {
-        let token = format!("SYNTHETIC_PRIVATE_BEARER{suffix}");
-        let fixture = Fixture::with_token(&token).await?;
-        ensure_eq!(
-            call(
-                &fixture,
-                &[HeaderValue::from_str(&format!("Bearer {token}"))?]
-            )
-            .await?,
-            StatusCode::BAD_REQUEST
-        );
-        ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 0);
-        ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
-    }
-    Ok(())
-}
-
-#[tokio::test]
-/// # Errors
-///
 /// Returns a fixture, header, request or telemetry snapshot/serialization error.
 ///
-/// Fails if malformed or duplicate credentials start upstream work, recovery
-/// fails, response contracts change, or credentials enter telemetry.
+/// Fails if malformed, invalid-character or duplicate credentials start upstream
+/// work, valid scheme casing or spacing fails recovery, response contracts
+/// change, or credentials enter telemetry.
 ///
 /// # Panics
 ///
@@ -163,6 +104,20 @@ async fn malformed_fields_and_duplicate_credentials_reject_without_backend_work(
             StatusCode::BAD_REQUEST
         );
     }
+    for suffix in [
+        ":", ";", "!", "@", "#", "$", "%", "&", "'", "(", ")", "*", ",", "?", "[", "]", "\\", "\"",
+        "{", "}", "^", "`", "|", "=Z", "===Z", " Z", "\tZ",
+    ] {
+        let token = format!("SYNTHETIC_PRIVATE_BEARER{suffix}");
+        ensure_eq!(
+            call(
+                &fixture,
+                &[HeaderValue::from_str(&format!("Bearer {token}"))?]
+            )
+            .await?,
+            StatusCode::BAD_REQUEST
+        );
+    }
     let oversized = format!("Bearer {}", "A".repeat(8193));
     ensure_eq!(
         call(&fixture, &[HeaderValue::from_str(&oversized)?]).await?,
@@ -185,16 +140,19 @@ async fn malformed_fields_and_duplicate_credentials_reject_without_backend_work(
     )?;
     ensure!(!observations.contains(TOKEN));
     ensure!(!observations.contains("synthetic"));
-    ensure_eq!(
-        call(
-            &fixture,
-            &[HeaderValue::from_str(&format!("Bearer {TOKEN}"))?]
-        )
-        .await?,
-        StatusCode::OK
-    );
-    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 1);
-    ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 1);
+    ensure!(!observations.contains("SYNTHETIC_PRIVATE"));
+    for value in [
+        format!("Bearer {TOKEN}"),
+        format!("bEaReR  {TOKEN}"),
+        format!("\t  BEARER    {TOKEN} \t"),
+    ] {
+        ensure_eq!(
+            call(&fixture, &[HeaderValue::from_str(&value)?]).await?,
+            StatusCode::OK
+        );
+    }
+    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 3);
+    ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 3);
     Ok(())
 }
 

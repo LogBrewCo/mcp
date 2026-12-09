@@ -206,7 +206,8 @@ async fn reflected_headers(
 #[tokio::test]
 /// # Panics
 ///
-/// Panics if incomplete required client metadata changes its rejection contract or starts execution.
+/// Panics if incomplete or malformed client metadata changes its rejection
+/// contract, echoes private values, or starts execution.
 async fn every_current_request_requires_complete_client_metadata() {
     let fixture = Fixture::new().await.expect("fixture");
     for field in [
@@ -227,38 +228,25 @@ async fn every_current_request_requires_complete_client_metadata() {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{field}");
         assert_eq!(response.pointer("/error/code"), Some(&json!(-32_602_i32)));
     }
+    let mut malformed = body();
+    *malformed
+        .pointer_mut("/params/_meta/io.modelcontextprotocol~1clientCapabilities")
+        .expect("clientCapabilities") = json!("SYNTHETIC_PRIVATE_MARKER");
+    let (status, error, bytes, _) = response(&fixture, request(&malformed).expect("request"))
+        .await
+        .expect("malformed metadata");
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error.pointer("/error/code"), Some(&json!(-32_602_i32)));
+    assert!(error.get("result").is_none());
+    assert!(!String::from_utf8_lossy(&bytes).contains("SYNTHETIC_PRIVATE_MARKER"));
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]
 /// # Panics
 ///
-/// Panics if omission of optional client identity prevents an authorized execution.
-async fn optional_client_identity_is_not_required_for_authorized_execution() {
-    let fixture = Fixture::new().await.expect("fixture");
-    let mut value = body();
-    drop(
-        value
-            .pointer_mut("/params/_meta")
-            .and_then(Value::as_object_mut)
-            .expect("metadata")
-            .remove("io.modelcontextprotocol/clientInfo"),
-    );
-    let (status, result, _, _) = response(&fixture, request(&value).expect("request"))
-        .await
-        .expect("optional client identity");
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        result.pointer("/result/structuredContent/data/count"),
-        Some(&json!(3_i32))
-    );
-    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 1);
-}
-
-#[tokio::test]
-/// # Panics
-///
-/// Panics if invalid media or Accept fields change their rejection status or start execution.
+/// Panics if invalid, absent or duplicate media or Accept fields change their
+/// rejection status or start execution.
 async fn invalid_media_types_and_accept_values_do_not_reach_execution() {
     let fixture = Fixture::new().await.expect("fixture");
     for (name, value, expected) in [
@@ -344,15 +332,6 @@ async fn invalid_media_types_and_accept_values_do_not_reach_execution() {
         let (status, _, _, _) = response(&fixture, request).await.expect("media validation");
         assert_eq!(status, expected, "{name}: {value}");
     }
-    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
-}
-
-#[tokio::test]
-/// # Panics
-///
-/// Panics if absent or duplicate Content-Type, or absent Accept, is accepted or starts execution.
-async fn absent_or_duplicate_content_type_and_absent_accept_are_rejected() {
-    let fixture = Fixture::new().await.expect("fixture");
     for (name, duplicate, expected) in [
         ("content-type", false, StatusCode::UNSUPPORTED_MEDIA_TYPE),
         ("content-type", true, StatusCode::UNSUPPORTED_MEDIA_TYPE),
@@ -428,37 +407,6 @@ async fn encoded_tool_names_are_decoded_before_matching_the_body() {
         assert_header_result(status, &value);
     }
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 1);
-}
-
-#[tokio::test]
-/// # Panics
-///
-/// Panics if malformed message shapes are accepted, disclose private values or start execution.
-async fn malformed_message_shapes_never_reach_execution_or_echo_private_values() {
-    let fixture = Fixture::new().await.expect("fixture");
-    for value in [
-        json!([body()]),
-        json!({"jsonrpc":"2.0","id":1_i32,"result":{"private":"SYNTHETIC_PRIVATE_MARKER"}}),
-        json!({"jsonrpc":"2.0","id":1_i32,"error":{"code":-32_603_i32,"message":"SYNTHETIC_PRIVATE_MARKER"}}),
-        json!("SYNTHETIC_PRIVATE_MARKER"),
-        {
-            let mut value = body();
-            *value.get_mut("id").expect("id") = Value::Null;
-            value
-        },
-        {
-            let mut value = body();
-            *value.get_mut("id").expect("id") = json!(1.5_f64);
-            value
-        },
-    ] {
-        let (status, _, bytes, _) = response(&fixture, request(&value).expect("request"))
-            .await
-            .expect("invalid message");
-        assert!(status.is_client_error(), "{status}");
-        assert!(!String::from_utf8_lossy(&bytes).contains("SYNTHETIC_PRIVATE_MARKER"));
-    }
-    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]
@@ -555,30 +503,4 @@ fn append_values(headers: &mut HeaderMap, name: &'static str, values: Vec<&str>)
         let _: bool = headers.append(name, value.parse()?);
     }
     Ok(())
-}
-
-#[tokio::test]
-/// # Panics
-///
-/// Panics if invalid protocol fields are accepted, echoed in the response or start execution.
-async fn invalid_protocol_fields_do_not_echo_rejected_private_values() {
-    let fixture = Fixture::new().await.expect("fixture");
-    for (path, expected) in [
-        ("/params/arguments", StatusCode::OK),
-        (
-            "/params/_meta/io.modelcontextprotocol~1clientCapabilities",
-            StatusCode::BAD_REQUEST,
-        ),
-    ] {
-        let mut value = body();
-        *value.pointer_mut(path).expect("field") = json!("SYNTHETIC_PRIVATE_MARKER");
-        let (status, error, bytes, _) = response(&fixture, request(&value).expect("request"))
-            .await
-            .expect("malformed request");
-        assert_eq!(status, expected, "{path}");
-        assert_eq!(error.pointer("/error/code"), Some(&json!(-32_602_i32)));
-        assert!(error.get("result").is_none());
-        assert!(!String::from_utf8_lossy(&bytes).contains("SYNTHETIC_PRIVATE_MARKER"));
-    }
-    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
 }

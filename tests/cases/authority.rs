@@ -84,10 +84,14 @@ fn backend_work(fixture: &Fixture, count: usize) {
 ///
 /// # Panics
 ///
-/// Panics if equivalent default HTTPS authorities are rejected, response privacy
-/// changes, or introspection and execution counts differ from five.
+/// Panics if malformed, mismatched, missing or duplicate hosts or URI
+/// authorities are accepted or start upstream work, if equivalent default
+/// HTTPS authorities are rejected, or if response privacy and execution
+/// counts change.
 async fn explicit_default_https_ports_match_the_configured_authority() -> TestResult<()> {
     let fixture = Fixture::new().await?;
+    assert_rejected_host_and_uri_authorities(&fixture).await?;
+    backend_work(&fixture, 0);
     for (uri, host, origin) in [
         ("/mcp", Some(b"resource.example:443".as_slice()), None),
         (
@@ -110,24 +114,23 @@ async fn explicit_default_https_ports_match_the_configured_authority() -> TestRe
             Some(b"resource.example:0443".as_slice()),
             Some(b"https://resource.example:0443".as_slice()),
         ),
+        ("https://resource.example/mcp", None, None),
+        (
+            "https://resource.example:443/mcp",
+            Some(b"resource.example".as_slice()),
+            None,
+        ),
     ] {
         check(&fixture, execution(uri, host, origin)?, StatusCode::OK).await?;
     }
-    backend_work(&fixture, 5);
+    backend_work(&fixture, 7);
     Ok(())
 }
 
-#[tokio::test]
 /// # Errors
 ///
-/// Returns a fixture, request construction or response-read error.
-///
-/// # Panics
-///
-/// Panics if malformed hosts are accepted or start upstream work, valid URI
-/// authority recovery fails, or response privacy and execution counts change.
-async fn malformed_host_cannot_hide_behind_a_valid_uri_authority() -> TestResult<()> {
-    let fixture = Fixture::new().await?;
+/// Returns a request construction or response-read error.
+async fn assert_rejected_host_and_uri_authorities(fixture: &Fixture) -> TestResult<()> {
     for host in [
         b"\xff".as_slice(),
         b"",
@@ -142,36 +145,14 @@ async fn malformed_host_cannot_hide_behind_a_valid_uri_authority() -> TestResult
             .uri("https://resource.example/.well-known/oauth-protected-resource/mcp")
             .header(header::HOST, HeaderValue::from_bytes(host)?)
             .body(Body::empty())?;
-        check(&fixture, metadata, StatusCode::FORBIDDEN).await?;
+        check(fixture, metadata, StatusCode::FORBIDDEN).await?;
         check(
-            &fixture,
+            fixture,
             execution("https://resource.example/mcp", Some(host), None)?,
             StatusCode::FORBIDDEN,
         )
         .await?;
-        backend_work(&fixture, 0);
     }
-    check(
-        &fixture,
-        execution("https://resource.example/mcp", None, None)?,
-        StatusCode::OK,
-    )
-    .await?;
-    backend_work(&fixture, 1);
-    Ok(())
-}
-
-#[tokio::test]
-/// # Errors
-///
-/// Returns a fixture, request construction or response-read error.
-///
-/// # Panics
-///
-/// Panics if mismatched, missing or duplicate authorities are accepted or start
-/// upstream work, valid recovery fails, or response privacy changes.
-async fn uri_and_host_must_each_match_without_accepting_a_foreign_port() -> TestResult<()> {
-    let fixture = Fixture::new().await?;
     for (uri, host) in [
         (
             "https://foreign.example/mcp",
@@ -191,7 +172,7 @@ async fn uri_and_host_must_each_match_without_accepting_a_foreign_port() -> Test
         ),
         ("/mcp", None),
     ] {
-        check(&fixture, execution(uri, host, None)?, StatusCode::FORBIDDEN).await?;
+        check(fixture, execution(uri, host, None)?, StatusCode::FORBIDDEN).await?;
     }
     let mut duplicate = execution(
         "https://resource.example/mcp",
@@ -201,20 +182,7 @@ async fn uri_and_host_must_each_match_without_accepting_a_foreign_port() -> Test
     let _: bool = duplicate
         .headers_mut()
         .append(header::HOST, HeaderValue::from_static("resource.example"));
-    check(&fixture, duplicate, StatusCode::FORBIDDEN).await?;
-    backend_work(&fixture, 0);
-    check(
-        &fixture,
-        execution(
-            "https://resource.example:443/mcp",
-            Some(b"resource.example"),
-            None,
-        )?,
-        StatusCode::OK,
-    )
-    .await?;
-    backend_work(&fixture, 1);
-    Ok(())
+    check(fixture, duplicate, StatusCode::FORBIDDEN).await
 }
 
 #[tokio::test]

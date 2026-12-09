@@ -2,14 +2,28 @@
 
 extern crate alloc;
 
-use alloc::collections::BTreeSet;
-use std::{fs, path::Path};
+use alloc::{collections::BTreeSet, sync::Arc};
+use std::{fs, path::Path, sync::OnceLock};
 
 use logbrew_mcp::{catalog::Catalog, error::Kind, protocol::INSTRUCTIONS};
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
 type TestResult<T> = Result<T, Box<dyn core::error::Error + Send + Sync>>;
+static SHIPPED: OnceLock<Arc<Catalog>> = OnceLock::new();
+
+/// Load the verified shipped catalog once for read-only contract assertions.
+///
+/// # Panics
+/// Panics if the shipped catalog or its pinned digest fails to load.
+fn shipped_catalog() -> &'static Catalog {
+    SHIPPED
+        .get_or_init(|| {
+            let bytes = read("catalog/operations.json").expect("catalog");
+            Catalog::load(&bytes, &pinned().expect("pin")).expect("pinned catalog")
+        })
+        .as_ref()
+}
 
 /// # Errors
 /// Returns an error if the shipped file cannot be read.
@@ -121,68 +135,12 @@ fn shipped_catalog_matches_its_pin_and_the_operation_reference() {
 #[test]
 /// # Panics
 ///
-/// Panics if a search lists a superseded operation version on its first page,
-/// does not list the newest version first, or if an unknown input field of the
-/// newest issue investigation goes unnamed.
-fn shipped_search_lists_newest_versions_and_names_unknown_fields() {
-    let bytes = read("catalog/operations.json").expect("catalog");
-    let catalog = Catalog::load(&bytes, &pinned().expect("pin")).expect("pinned catalog");
-    let operations = discovered(&catalog).expect("operations");
-    let newest = |family: &str| {
-        operations
-            .iter()
-            .filter_map(|operation| operation.get("id").and_then(Value::as_str))
-            .filter_map(|id| Some((id, id.strip_prefix(family)?.parse::<u64>().ok()?)))
-            .max_by_key(|&(_, version)| version)
-            .map(|(id, _)| id.to_owned())
-            .expect(family)
-    };
-    for (query, family) in [
-        ("issues list", "issues.list.v"),
-        ("issues investigate", "issues.investigate.v"),
-    ] {
-        let page = catalog.search(&json!({"query":query})).expect(query);
-        let ids: Vec<&str> = page
-            .get("operations")
-            .and_then(Value::as_array)
-            .expect("operations")
-            .iter()
-            .filter_map(|operation| operation.get("id").and_then(Value::as_str))
-            .collect();
-        let current = newest(family);
-        let listed: Vec<&str> = ids
-            .iter()
-            .copied()
-            .filter(|id| id.starts_with(family))
-            .collect();
-        assert_eq!(listed, [current.as_str()], "{query}");
-        if query == "issues list" {
-            assert_eq!(ids.first().copied(), Some(current.as_str()));
-        }
-    }
-    let investigation = newest("issues.investigate.v");
-    let issue = "00000000-0000-4000-8000-000000000001";
-    let arguments =
-        json!({"operation":investigation,"input":{"issue_id":issue,"project_id":issue}});
-    let input = arguments.get("input").expect("input");
-    assert!(catalog.input(&investigation, input).is_err());
-    let problems: Vec<(String, &str)> = catalog
-        .input_problems(&arguments)
-        .into_iter()
-        .map(|problem| (problem.field, problem.problem))
-        .collect();
-    assert_eq!(problems, [("/project_id".to_owned(), "unknown_field")]);
-}
-
-#[test]
-/// # Panics
-///
 /// Panics unless a search for an operation's ID, or for its tool name with `_`
-/// or spaces between words, lists that operation first, also when other
-/// summaries name its tool.
+/// or spaces between words, lists that operation first, and unless family
+/// queries list only the newest version on their first page.
 fn shipped_search_lists_the_named_operation_first() {
-    let bytes = read("catalog/operations.json").expect("catalog");
-    let catalog = Catalog::load(&bytes, &pinned().expect("pin")).expect("pinned catalog");
+    let catalog = shipped_catalog();
+    let operations = discovered(catalog).expect("operations");
     let first = |query: &str| {
         catalog
             .search(&json!({"query":query}))
@@ -191,7 +149,7 @@ fn shipped_search_lists_the_named_operation_first() {
             .and_then(Value::as_str)
             .map(str::to_owned)
     };
-    for operation in discovered(&catalog).expect("operations") {
+    for operation in &operations {
         let id = operation.get("id").and_then(Value::as_str).expect("id");
         assert_eq!(first(id).as_deref(), Some(id), "{id}");
     }
@@ -204,6 +162,35 @@ fn shipped_search_lists_the_named_operation_first() {
             );
         }
     }
+    for (query, family) in [
+        ("issues list", "issues.list.v"),
+        ("issues investigate", "issues.investigate.v"),
+    ] {
+        let current = operations
+            .iter()
+            .filter_map(|operation| operation.get("id").and_then(Value::as_str))
+            .filter_map(|id| Some((id, id.strip_prefix(family)?.parse::<u64>().ok()?)))
+            .max_by_key(|&(_, version)| version)
+            .map(|(id, _)| id)
+            .expect(family);
+        let page = catalog.search(&json!({"query":query})).expect(query);
+        let ids: Vec<&str> = page
+            .get("operations")
+            .and_then(Value::as_array)
+            .expect("operations")
+            .iter()
+            .filter_map(|operation| operation.get("id").and_then(Value::as_str))
+            .collect();
+        let listed: Vec<&str> = ids
+            .iter()
+            .copied()
+            .filter(|id| id.starts_with(family))
+            .collect();
+        assert_eq!(listed, [current], "{query}");
+        if query == "issues list" {
+            assert_eq!(ids.first().copied(), Some(current));
+        }
+    }
 }
 
 #[test]
@@ -212,9 +199,8 @@ fn shipped_search_lists_the_named_operation_first() {
 /// Panics if the default contract of an issue operation no longer fits a small
 /// tool result, or if `issues.list.v8` rows carry more than the triage fields.
 fn shipped_issue_contracts_fit_a_small_tool_result() {
-    let bytes = read("catalog/operations.json").expect("catalog");
-    let catalog = Catalog::load(&bytes, &pinned().expect("pin")).expect("pinned catalog");
-    for operation in discovered(&catalog).expect("operations") {
+    let catalog = shipped_catalog();
+    for operation in discovered(catalog).expect("operations") {
         let id = operation.get("id").and_then(Value::as_str).expect("id");
         if !id.starts_with("issues.") {
             continue;
@@ -254,9 +240,9 @@ fn shipped_issue_contracts_fit_a_small_tool_result() {
 /// Panics if shipped input contracts accept unknown fields, pinned contract
 /// fields, or path identifiers that could change the selected resource.
 fn shipped_input_contracts_reject_smuggled_fields() {
-    let bytes = read("catalog/operations.json").expect("catalog");
-    let catalog = Catalog::load(&bytes, &pinned().expect("pin")).expect("pinned catalog");
-    for operation in discovered(&catalog).expect("operations") {
+    let catalog = shipped_catalog();
+    let operations = discovered(catalog).expect("operations");
+    for operation in &operations {
         let id = operation.get("id").and_then(Value::as_str).expect("id");
         let failure = catalog
             .input(id, &json!({"unexpected_field":"x"}))
@@ -264,6 +250,36 @@ fn shipped_input_contracts_reject_smuggled_fields() {
         assert_eq!(failure.kind, Kind::InvalidInput, "{id}");
     }
     let log = "0b9f7c4e-2f2a-4a8e-9a65-2d2a7e8f1c11";
+    let investigation = operations
+        .iter()
+        .filter_map(|operation| operation.get("id").and_then(Value::as_str))
+        .filter_map(|id| {
+            Some((
+                id,
+                id.strip_prefix("issues.investigate.v")?
+                    .parse::<u64>()
+                    .ok()?,
+            ))
+        })
+        .max_by_key(|&(_, version)| version)
+        .map(|(id, _)| id)
+        .expect("issues.investigate");
+    let bad_investigation =
+        json!({"operation":investigation,"input":{"issue_id":log,"project_id":log}});
+    assert!(
+        catalog
+            .input(
+                investigation,
+                bad_investigation.get("input").expect("input")
+            )
+            .is_err()
+    );
+    let problems: Vec<(String, &str)> = catalog
+        .input_problems(&bad_investigation)
+        .into_iter()
+        .map(|problem| (problem.field, problem.problem))
+        .collect();
+    assert_eq!(problems, [("/project_id".to_owned(), "unknown_field")]);
     catalog
         .input("logs.investigate.v1", &json!({"log_id":log}))
         .expect("path identifier");
@@ -326,8 +342,7 @@ fn shipped_input_contracts_reject_smuggled_fields() {
 /// in a query string, a list `limit` outside the API's 1 to 500 range, or a
 /// list rejects a bounded `since` and `until` range.
 fn shipped_query_inputs_match_backend_validation() {
-    let bytes = read("catalog/operations.json").expect("catalog");
-    let catalog = Catalog::load(&bytes, &pinned().expect("pin")).expect("pinned catalog");
+    let catalog = shipped_catalog();
     for id in [
         "logs.list.v1",
         "issues.list.v1",
@@ -418,49 +433,34 @@ fn shipped_query_inputs_match_backend_validation() {
     catalog
         .input("issues.investigate.v18", &json!({"issue_id":issue}))
         .expect("affected subjects investigation");
+    assert_analysis_units_and_similar_events(catalog, issue);
 }
 
-#[test]
-/// # Panics
+/// Check analysis-unit enums and similar-event query inputs against the shipped catalog.
 ///
-/// Panics if retention or lifecycle refuses an analysis unit the API
-/// accepts, or accepts one the API refuses.
-fn shipped_analysis_units_match_backend_validation() {
-    let bytes = read("catalog/operations.json").expect("catalog");
-    let catalog = Catalog::load(&bytes, &pinned().expect("pin")).expect("pinned catalog");
-    let project = "0b9f7c4e-2f2a-4a8e-9a65-2d2a7e8f1c11";
+/// # Panics
+/// Panics if valid inputs are rejected or invalid inputs are accepted.
+fn assert_analysis_units_and_similar_events(catalog: &Catalog, id_value: &str) {
     for id in ["analytics.retention.v4", "analytics.lifecycle.v3"] {
         for unit in ["identified_user", "anonymous_subject"] {
             catalog
                 .input(
                     id,
-                    &json!({"project_id":project,"since":"30d","analysis_unit":unit}),
+                    &json!({"project_id":id_value,"since":"30d","analysis_unit":unit}),
                 )
                 .expect("analysis unit");
         }
         let failure = catalog
             .input(
                 id,
-                &json!({"project_id":project,"since":"30d","analysis_unit":"everyone"}),
+                &json!({"project_id":id_value,"since":"30d","analysis_unit":"everyone"}),
             )
             .expect_err("unknown analysis unit");
         assert_eq!(failure.kind, Kind::InvalidInput, "{id}");
     }
-}
-
-#[test]
-/// # Panics
-///
-/// Panics if similar events refuses an issue ID with or without a message
-/// pattern, or accepts a missing or malformed issue ID or a `null` pattern,
-/// which the API cannot read from a query string.
-fn shipped_similar_events_input_matches_backend_validation() {
-    let bytes = read("catalog/operations.json").expect("catalog");
-    let catalog = Catalog::load(&bytes, &pinned().expect("pin")).expect("pinned catalog");
-    let issue = "0b9f7c4e-2f2a-4a8e-9a65-2d2a7e8f1c11";
     for input in [
-        json!({"issue_id":issue}),
-        json!({"issue_id":issue,"pattern":"Order * failed: timeout after ?s"}),
+        json!({"issue_id":id_value}),
+        json!({"issue_id":id_value,"pattern":"Order * failed: timeout after ?s"}),
     ] {
         catalog
             .input("issues.similar_events.v1", &input)
@@ -469,7 +469,7 @@ fn shipped_similar_events_input_matches_backend_validation() {
     for input in [
         json!({}),
         json!({"issue_id":"../issues"}),
-        json!({"issue_id":issue,"pattern":null}),
+        json!({"issue_id":id_value,"pattern":null}),
     ] {
         let failure = catalog
             .input("issues.similar_events.v1", &input)
@@ -503,9 +503,8 @@ const WRITES: [(&str, bool, bool); 12] = [
 /// operation that changes data at once, or its output contract rejects a
 /// result the API returns.
 fn shipped_write_contracts_confirm_destructive_changes() {
-    let bytes = read("catalog/operations.json").expect("catalog");
-    let catalog = Catalog::load(&bytes, &pinned().expect("pin")).expect("pinned catalog");
-    let writes: Vec<Value> = discovered(&catalog)
+    let catalog = shipped_catalog();
+    let writes: Vec<Value> = discovered(catalog)
         .expect("operations")
         .into_iter()
         .filter(|operation| operation.pointer("/info/permission") == Some(&json!("write")))
@@ -553,8 +552,7 @@ fn shipped_write_contracts_confirm_destructive_changes() {
 /// operation sets, a confirmation where none is asked, or an idempotency key
 /// on an operation that cannot create twice.
 fn shipped_write_inputs_take_only_their_own_fields() {
-    let bytes = read("catalog/operations.json").expect("catalog");
-    let catalog = Catalog::load(&bytes, &pinned().expect("pin")).expect("pinned catalog");
+    let catalog = shipped_catalog();
     let issue = "0b9f7c4e-2f2a-4a8e-9a65-2d2a7e8f1c11";
     for (id, input) in [
         ("issues.resolve.v1", json!({"issue_id":issue})),
@@ -658,7 +656,7 @@ fn shipped_write_inputs_take_only_their_own_fields() {
 /// not list, or a field no shipped schema has: an agent would call a missing tool.
 fn instructions_name_only_shipped_tools_and_fields() {
     let bytes = read("catalog/operations.json").expect("catalog");
-    let catalog = Catalog::load(&bytes, &pinned().expect("pin")).expect("pinned catalog");
+    let catalog = shipped_catalog();
     let tools: BTreeSet<&str> = catalog.tools().map(|tool| tool.0).collect();
     let text = String::from_utf8(bytes).expect("UTF-8 catalog");
     let names: Vec<&str> = INSTRUCTIONS

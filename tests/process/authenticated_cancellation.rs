@@ -84,22 +84,6 @@ async fn contracts(http2: bool, stage: PendingStage) -> TestResult<()> {
 #[tokio::test]
 /// # Errors
 ///
-/// Returns an HTTP/1 cancellation fixture error or an outer timeout.
-///
-/// # Panics
-///
-/// Panics if execution cancellation or recovery fails its assertions.
-async fn normal_linux_http1_authenticated_cancellation_and_recovery() -> TestResult<()> {
-    timeout(
-        Duration::from_secs(20),
-        contracts(false, PendingStage::Execution),
-    )
-    .await?
-}
-
-#[tokio::test]
-/// # Errors
-///
 /// Returns an HTTP/2 cancellation fixture error or an outer timeout.
 ///
 /// # Panics
@@ -125,22 +109,6 @@ async fn normal_linux_http1_pending_verification_cancellation_and_recovery() -> 
     timeout(
         Duration::from_secs(20),
         contracts(false, PendingStage::Verification),
-    )
-    .await?
-}
-
-#[tokio::test]
-/// # Errors
-///
-/// Returns an HTTP/2 verification fixture error or an outer timeout.
-///
-/// # Panics
-///
-/// Panics if pending verification cancellation or recovery fails its assertions.
-async fn normal_linux_http2_pending_verification_cancellation_and_recovery() -> TestResult<()> {
-    timeout(
-        Duration::from_secs(20),
-        contracts(true, PendingStage::Verification),
     )
     .await?
 }

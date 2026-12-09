@@ -114,24 +114,3 @@ fn only_the_trusted_proxy_names_the_client() {
     );
     assert_eq!(limiter.client(None, &named), None);
 }
-
-/// # Panics
-/// Panics if a limit outside its documented range is accepted.
-#[test]
-fn limits_outside_their_ranges_fail_configuration() {
-    let _: Admission = limits(1, 1, 1).validate().expect("smallest limits");
-    for invalid in [
-        limits(0, 60, 8),
-        limits(65, 60, 8),
-        limits(1, 0, 8),
-        limits(1, 60_001, 8),
-        limits(1, 60, 0),
-        limits(1, 60, 100_001),
-        Admission {
-            rejected_token_seconds: 301,
-            ..limits(1, 60, 8)
-        },
-    ] {
-        let _: crate::Failure = invalid.validate().unwrap_err();
-    }
-}

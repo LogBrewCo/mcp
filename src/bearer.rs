@@ -56,7 +56,7 @@ pub fn valid(token: &str) -> bool {
 mod tests {
     use super::valid;
 
-    /// Accept the token68 alphabet and trailing padding without accepting other bytes.
+    /// Accept the token68 alphabet, trailing padding and exact byte limit only.
     ///
     /// # Panics
     /// Panics if any accepted or rejected credential form differs from the contract.
@@ -73,14 +73,6 @@ mod tests {
         for token in ["", "=", "===", "=A", "A=Z", "A==Z", " A", "A "] {
             assert!(!valid(token));
         }
-    }
-
-    /// Apply the encoded token-size limit to payload and padding together.
-    ///
-    /// # Panics
-    /// Panics if boundary-size tokens or valid short opaque tokens are misclassified.
-    #[test]
-    fn token_size_includes_padding_without_base64_decoding() {
         assert!(valid(&"A".repeat(8192)));
         assert!(valid(&format!("A{}", "=".repeat(8191))));
         assert!(!valid(&"A".repeat(8193)));

@@ -120,7 +120,7 @@ async fn tool_list_has_one_tool_per_newest_catalog_operation() -> TestResult<()>
         })
         .collect();
     ensure_eq!(listed, expected);
-    Ok(())
+    assert_listed_texts(tools)
 }
 
 #[tokio::test]
@@ -185,31 +185,12 @@ async fn operation_tool_answers_like_execute() -> TestResult<()> {
     Ok(())
 }
 
-#[tokio::test]
 /// # Errors
-///
-/// Returns a catalog, fixture, request or JSON error.
 ///
 /// Fails if a listed tool's description or an error message in its output
 /// schema names the unlisted `search` or `execute` tool, or names a tool that
 /// the list does not have.
-///
-/// # Panics
-///
-/// Panics if the Tokio runtime cannot start.
-async fn listed_texts_name_only_listed_tools() -> TestResult<()> {
-    let bytes = std::fs::read(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/catalog/operations.json"
-    ))?;
-    let fixture = Fixture::with_catalog(bytes).await?;
-    fixture.grant("read write")?;
-    let (status, reply) = fixture.request("tools/list", json!({}), TOKEN).await?;
-    ensure_eq!(status, StatusCode::OK);
-    let tools = reply
-        .pointer("/result/tools")
-        .and_then(Value::as_array)
-        .ok_or("tools")?;
+fn assert_listed_texts(tools: &[Value]) -> TestResult<()> {
     let listed: Vec<&str> = tools
         .iter()
         .filter_map(|tool| tool.get("name").and_then(Value::as_str))

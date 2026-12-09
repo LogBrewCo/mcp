@@ -105,19 +105,23 @@ async fn operation_identifiers_match_schema_bounds_and_remain_exact() {
         ),
     ]);
     let cases = [
-        (String::new(), false),
-        ("a".repeat(129), false),
-        ("\u{1f980}".repeat(129), false),
-        ("e\u{301}".repeat(65), false),
-        ("a".to_owned(), true),
-        ("a".repeat(128), true),
-        ("\u{1f980}".repeat(128), true),
-        ("e\u{301}".repeat(64), true),
-        (" logs.read.v1 ".to_owned(), true),
-        ("LOGS.READ.V1".to_owned(), true),
-        ("SYNTHETIC_PRIVATE_MARKER".to_owned(), true),
+        (json!(""), false),
+        (json!("a".repeat(129)), false),
+        (json!("\u{1f980}".repeat(129)), false),
+        (json!("e\u{301}".repeat(65)), false),
+        (json!(null), false),
+        (json!(true), false),
+        (json!(1_i32), false),
+        (json!({}), false),
+        (json!([]), false),
+        (json!("a"), true),
+        (json!("a".repeat(128)), true),
+        (json!("\u{1f980}".repeat(128)), true),
+        (json!("e\u{301}".repeat(64)), true),
+        (json!(" logs.read.v1 "), true),
+        (json!("LOGS.READ.V1"), true),
+        (json!("SYNTHETIC_PRIVATE_MARKER"), true),
     ]
-    .map(|(id, valid)| (json!(id), valid))
     .to_vec();
     for (name, operation, valid) in selections(cases) {
         let validator = validators.get(name).expect("tool schema");
@@ -148,34 +152,7 @@ async fn operation_identifiers_match_schema_bounds_and_remain_exact() {
         );
     }
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 1);
-    assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 24);
-}
-
-#[tokio::test]
-/// # Panics
-///
-/// Panics if a nonstring identifier passes a tool schema or reaches execution.
-async fn nonstring_operation_identifiers_are_input_errors() {
-    let fixture = Fixture::new().await.expect("fixture");
-    let validators = BTreeMap::from([
-        ("search", schema(&fixture, "search").expect("search schema")),
-        (
-            "execute",
-            schema(&fixture, "execute").expect("execute schema"),
-        ),
-    ]);
-    let cases = [json!(null), json!(true), json!(1_i32), json!({}), json!([])]
-        .map(|operation| (operation, false))
-        .to_vec();
-    for (name, operation, valid) in selections(cases) {
-        let validator = validators.get(name).expect("tool schema");
-        let input = arguments(name, &operation);
-        assert!(!validator.is_valid(&input));
-        let response = rejected(&fixture, name, input).await.expect("selection");
-        check_rejected(&response, valid);
-    }
-    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
-    assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 10);
+    assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 34);
 }
 
 #[tokio::test]

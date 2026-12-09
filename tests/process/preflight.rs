@@ -18,7 +18,7 @@ use crate::checks::{ensure, ensure_eq};
 async fn version_reports_the_package_without_loading_configuration() -> TestResult<()> {
     let directory = Directory::new()?;
     let mut process = Process(
-        Process::command()?
+        Process::command()
             .arg("--version")
             .current_dir(&directory.0)
             .env("LOGBREW_MCP_CONFIG", "SYNTHETIC_PRIVATE_VALUE")
@@ -48,7 +48,7 @@ async fn version_reports_the_package_without_loading_configuration() -> TestResu
 /// # Errors
 /// Returns an error if the test executable cannot be started.
 fn check(config: &Path) -> std::io::Result<Process> {
-    Process::command()?
+    Process::command()
         .arg("--check-config")
         .arg(config)
         .spawn()
@@ -179,7 +179,7 @@ async fn invalid_arguments_exit_without_starting_the_service() -> TestResult<()>
         vec![path, check_config],
         vec![OsStr::new("--unknown-option"), path],
     ] {
-        let mut process = Process(Process::command()?.args(arguments).spawn()?);
+        let mut process = Process(Process::command().args(arguments).spawn()?);
         ensure_eq!(process.wait().await?.code(), Some(1_i32));
         drop(TcpListener::bind(fixture.address)?);
     }

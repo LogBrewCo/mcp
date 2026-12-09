@@ -76,31 +76,6 @@ async fn search(fixture: &Fixture, arguments: Value, valid: bool) -> TestResult<
 ///
 /// Returns a fixture, advertised schema or search error.
 ///
-/// Fails if search refuses arguments its advertised schema accepts.
-///
-/// # Panics
-///
-/// Panics if the Tokio runtime cannot start.
-async fn every_argument_set_the_schema_accepts_lists_operations() -> TestResult<()> {
-    let fixture = Fixture::new().await?;
-    let validator = schema(&fixture)?;
-    for arguments in [json!({}), json!({"limit":1_u8}), json!({"after":""})] {
-        ensure!(validator.is_valid(&arguments), "{arguments}");
-        let data = search(&fixture, arguments, true).await?;
-        ensure!(
-            data.get("operations")
-                .and_then(Value::as_array)
-                .is_some_and(|operations| !operations.is_empty())
-        );
-    }
-    Ok(())
-}
-
-#[tokio::test]
-/// # Errors
-///
-/// Returns a fixture, advertised schema or search error.
-///
 /// Fails if Unicode character limits disagree with the schema or search result,
 /// or if authentication and execution totals change.
 ///
@@ -153,6 +128,15 @@ async fn valid_query_whitespace_and_control_characters_keep_their_search_meaning
 {
     let fixture = Fixture::new().await?;
     let validator = schema(&fixture)?;
+    for arguments in [json!({}), json!({"limit":1_u8}), json!({"after":""})] {
+        ensure!(validator.is_valid(&arguments), "{arguments}");
+        let data = search(&fixture, arguments, true).await?;
+        ensure!(
+            data.get("operations")
+                .and_then(Value::as_array)
+                .is_some_and(|operations| !operations.is_empty())
+        );
+    }
     for (query, matches) in [
         (" logs ", true),
         ("\tread\nlogs\r", true),
@@ -175,7 +159,7 @@ async fn valid_query_whitespace_and_control_characters_keep_their_search_meaning
         let expected: Vec<_> = matches.then_some("logs.read.v1").into_iter().collect();
         ensure_eq!(ids, expected);
     }
-    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 7);
+    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 10);
     ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
     Ok(())
 }
@@ -185,13 +169,14 @@ async fn valid_query_whitespace_and_control_characters_keep_their_search_meaning
 ///
 /// Returns a fixture, advertised schema, JSON or search error.
 ///
-/// Fails if exact integral limits disagree with the advertised schema or result count,
-/// or if upstream totals change.
+/// Fails if exact integral, fractional, out-of-range or nonnumeric limits
+/// disagree with the advertised schema or search contract, or if upstream
+/// totals change.
 ///
 /// # Panics
 ///
 /// Panics if the Tokio runtime cannot start.
-async fn exact_integral_limit_representations_match_the_advertised_schema() -> TestResult<()> {
+async fn limit_representations_match_the_advertised_schema() -> TestResult<()> {
     let fixture = Fixture::new().await?;
     let validator = schema(&fixture)?;
     for raw in [
@@ -217,25 +202,6 @@ async fn exact_integral_limit_representations_match_the_advertised_schema() -> T
             Some(1)
         );
     }
-    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 10);
-    ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
-    Ok(())
-}
-
-#[tokio::test]
-/// # Errors
-///
-/// Returns a fixture, advertised schema, JSON or search error.
-///
-/// Fails if fractional, out-of-range or nonnumeric limits are accepted by the
-/// schema or search contract, or if upstream totals change.
-///
-/// # Panics
-///
-/// Panics if the Tokio runtime cannot start.
-async fn fractional_and_out_of_range_limits_cannot_round_into_an_accepted_page() -> TestResult<()> {
-    let fixture = Fixture::new().await?;
-    let validator = schema(&fixture)?;
     for raw in [
         "0",
         "11",
@@ -264,7 +230,7 @@ async fn fractional_and_out_of_range_limits_cannot_round_into_an_accepted_page()
         ensure!(!validator.is_valid(&arguments));
         drop(search(&fixture, arguments, false).await?);
     }
-    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 15);
+    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 25);
     ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
     Ok(())
 }

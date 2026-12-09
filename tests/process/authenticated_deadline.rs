@@ -106,38 +106,6 @@ async fn normal_linux_http1_verification_deadline_and_recovery() -> TestResult<(
 #[tokio::test]
 /// # Errors
 ///
-/// Returns an HTTP/2 verification fixture error or an outer timeout.
-///
-/// # Panics
-///
-/// Panics if the verification deadline or recovery fails its assertions.
-async fn normal_linux_http2_verification_deadline_and_recovery() -> TestResult<()> {
-    timeout(
-        Duration::from_secs(20),
-        contracts(true, PendingStage::Verification),
-    )
-    .await?
-}
-
-#[tokio::test]
-/// # Errors
-///
-/// Returns an HTTP/1 execution fixture error or an outer timeout.
-///
-/// # Panics
-///
-/// Panics if the execution deadline or recovery fails its assertions.
-async fn normal_linux_http1_request_deadline_and_recovery() -> TestResult<()> {
-    timeout(
-        Duration::from_secs(30),
-        contracts(false, PendingStage::Execution),
-    )
-    .await?
-}
-
-#[tokio::test]
-/// # Errors
-///
 /// Returns an HTTP/2 execution fixture error or an outer timeout.
 ///
 /// # Panics

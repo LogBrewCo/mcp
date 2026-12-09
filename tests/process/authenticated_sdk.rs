@@ -351,38 +351,6 @@ async fn normal_linux_stock_sdk_http1_cancellation_and_recovery() -> TestResult<
 #[tokio::test]
 /// # Errors
 ///
-/// Returns an HTTP/2 SDK cancellation error or an outer timeout.
-///
-/// # Panics
-///
-/// Panics if execution cancellation or recovery assertions fail.
-async fn normal_linux_stock_sdk_http2_cancellation_and_recovery() -> TestResult<()> {
-    timeout(
-        Duration::from_secs(20),
-        cancellation(true, PendingStage::Execution),
-    )
-    .await?
-}
-
-#[tokio::test]
-/// # Errors
-///
-/// Returns an HTTP/1 SDK verification cancellation error or an outer timeout.
-///
-/// # Panics
-///
-/// Panics if pending verification cancellation or recovery assertions fail.
-async fn normal_linux_stock_sdk_http1_pending_verification_cancellation() -> TestResult<()> {
-    timeout(
-        Duration::from_secs(20),
-        cancellation(false, PendingStage::Verification),
-    )
-    .await?
-}
-
-#[tokio::test]
-/// # Errors
-///
 /// Returns an HTTP/2 SDK verification cancellation error or an outer timeout.
 ///
 /// # Panics

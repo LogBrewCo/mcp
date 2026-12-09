@@ -77,6 +77,30 @@ async fn initial_challenge_asks_for_read_and_write_and_metadata_lists_both_scope
         json!({"resource":"https://resource.example/mcp","authorization_servers":[issuer],
             "bearer_methods_supported":["header"],"scopes_supported":["read","write"]})
     );
+    for (method, path) in [
+        ("POST", "/.well-known/oauth-protected-resource/mcp"),
+        (
+            "GET",
+            "/.well-known/oauth-protected-resource/mcp?private=synthetic",
+        ),
+    ] {
+        let disallowed = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("Host", "resource.example")
+            .body(Body::empty())
+            .expect("disallowed metadata request");
+        assert_eq!(
+            fixture
+                .router()
+                .clone()
+                .oneshot(disallowed)
+                .await
+                .expect("disallowed metadata response")
+                .status(),
+            StatusCode::METHOD_NOT_ALLOWED
+        );
+    }
     assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 0);
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
 }

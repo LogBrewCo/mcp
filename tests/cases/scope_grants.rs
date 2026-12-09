@@ -17,13 +17,26 @@ async fn scope_grants_require_complete_case_sensitive_tokens() {
     let base = fixture.authority().expect("issuer claims");
     let params = json!({"name":"execute",
         "arguments":{"operation":"logs.read.v1","input":{}}});
-    for scope in [
-        "read",
-        "read extra:scope",
-        "extra:scope read",
-        "extra:scope read another:scope",
-        "read read",
-    ] {
+    // RFC 6749 section 3.3: %x21 / %x23-5B / %x5D-7E, plus exact 8192-byte token.
+    let alphabet = concat!(
+        "!#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[",
+        "]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+    );
+    let boundary = "s".repeat(8192);
+    let allowed = [
+        "read".to_owned(),
+        "read extra:scope".to_owned(),
+        "extra:scope read".to_owned(),
+        "extra:scope read another:scope".to_owned(),
+        "read read".to_owned(),
+        format!("read {alphabet}"),
+        format!("{alphabet} read another:scope"),
+        format!("{alphabet} read"),
+        format!("read {boundary}"),
+        format!("{boundary} read another:scope"),
+        format!("{boundary} read"),
+    ];
+    for scope in &allowed {
         let mut claims = base.clone();
         *claims.get_mut("scope").expect("scope claim") = json!(scope);
         fixture
@@ -39,7 +52,7 @@ async fn scope_grants_require_complete_case_sensitive_tokens() {
             Some(&json!(3_i32))
         );
     }
-    let mut executions = 5;
+    let mut executions = allowed.len();
     for scope in [
         "reader",
         "prefix:read",
@@ -72,11 +85,11 @@ async fn scope_grants_require_complete_case_sensitive_tokens() {
                 .0,
             StatusCode::OK
         );
-        executions += 1;
+        executions = executions.checked_add(1).expect("execution count");
         assert_eq!(fixture.state().calls().load(Ordering::SeqCst), executions);
     }
-    assert_eq!(executions, 12);
-    assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 19);
+    assert_eq!(executions, 18);
+    assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 25);
     let observations =
         serde_json::to_string(&fixture.telemetry().snapshot().expect("observations"))
             .expect("telemetry JSON");
@@ -140,59 +153,4 @@ async fn malformed_scope_lists_cannot_be_rescued_by_complete_tokens() {
     );
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 1);
     assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 16);
-}
-
-#[tokio::test]
-/// # Panics
-///
-/// Panics if `read` beside RFC scope punctuation or an exact-limit token is
-/// rejected, its position changes access, or a grant does not start one execution.
-async fn read_beside_rfc_scope_characters_and_exact_token_byte_limit_allows_execution() {
-    // RFC 6749 section 3.3: %x21 / %x23-5B / %x5D-7E.
-    let alphabet = concat!(
-        "!#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[",
-        "]^_`abcdefghijklmnopqrstuvwxyz{|}~"
-    );
-    for extra in [alphabet.to_owned(), "s".repeat(8192)] {
-        assert_scope_positions(&extra)
-            .await
-            .expect("scope positions");
-    }
-}
-
-/// # Errors
-///
-/// Returns fixture, claim or request errors without replacing their diagnostics.
-///
-/// # Panics
-///
-/// Panics if a permitted token fails in any position or execution totals change.
-async fn assert_scope_positions(extra: &str) -> super::TestResult<()> {
-    let fixture = Fixture::new().await?;
-    let base = fixture.authority()?;
-    for scope in [
-        format!("read {extra}"),
-        format!("{extra} read another:scope"),
-        format!("{extra} read"),
-    ] {
-        let mut claims = base.clone();
-        *claims.get_mut("scope").ok_or("scope claim")? = json!(scope);
-        fixture.introspection_reply(StatusCode::OK, claims.to_string(), HeaderMap::new())?;
-        let (status, result) = fixture
-            .request(
-                "tools/call",
-                json!({"name":"execute",
-                        "arguments":{"operation":"logs.read.v1","input":{}}}),
-                TOKEN,
-            )
-            .await?;
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(
-            result.pointer("/result/structuredContent/data/count"),
-            Some(&json!(3_i32))
-        );
-    }
-    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 3);
-    assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 3);
-    Ok(())
 }

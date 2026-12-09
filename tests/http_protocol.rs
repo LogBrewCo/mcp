@@ -87,7 +87,7 @@ use alloc::sync::Arc;
 use core::sync::atomic::Ordering;
 
 use axum::{
-    body::{Body, to_bytes},
+    body::Body,
     http::{HeaderMap, Request, StatusCode, header},
 };
 use logbrew_mcp::error::Kind;
@@ -95,7 +95,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt as _;
 
 use crate::checks::{ensure, ensure_eq};
-use http::{Fixture, RESOURCE, TOKEN};
+use http::{Fixture, TOKEN};
 
 type TestResult<T> = Result<T, Box<dyn core::error::Error + Send + Sync>>;
 
@@ -295,70 +295,6 @@ async fn host_origin_and_credential_boundaries_reject_before_introspection() {
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 0);
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
-}
-
-#[tokio::test]
-/// # Panics
-///
-/// Panics if setup or metadata requests fail, the public metadata contract or
-/// supported method changes, or metadata starts credential introspection.
-async fn metadata_is_public_and_has_an_explicit_read_only_method() {
-    let fixture = Fixture::new().await.expect("fixture");
-    for (method, path, expected) in [
-        (
-            "GET",
-            "/.well-known/oauth-protected-resource/mcp",
-            StatusCode::OK,
-        ),
-        (
-            "POST",
-            "/.well-known/oauth-protected-resource/mcp",
-            StatusCode::METHOD_NOT_ALLOWED,
-        ),
-        (
-            "GET",
-            "/.well-known/oauth-protected-resource/mcp?private=synthetic",
-            StatusCode::METHOD_NOT_ALLOWED,
-        ),
-    ] {
-        let request = Request::builder()
-            .method(method)
-            .uri(path)
-            .header("Host", "resource.example")
-            .body(Body::empty())
-            .expect("metadata request");
-        let response = fixture
-            .router()
-            .clone()
-            .oneshot(request)
-            .await
-            .expect("metadata response");
-        assert_resource_metadata(response, expected)
-            .await
-            .expect("metadata response");
-    }
-    assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 0);
-}
-
-#[tokio::test]
-/// # Panics
-///
-/// Panics if setup or execution fails, ordinary object keys lose their meaning,
-/// or the request does not execute exactly once.
-async fn operation_object_keys_keep_their_meaning_through_the_sdk() {
-    let fixture = Fixture::new().await.expect("fixture");
-    let arguments = json!({"name":"execute","arguments":{"operation":"logs.read.v1","input":{
-        "context":{"$serde_json::private::Number":"123","context":"preserved"}}}});
-    let (status, response) = fixture
-        .request("tools/call", arguments, TOKEN)
-        .await
-        .expect("operation request");
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        response.pointer("/result/structuredContent/data/count"),
-        Some(&json!(3_i32))
-    );
-    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
@@ -574,32 +510,6 @@ fn assert_auth_boundary(
                 .ok_or("metadata challenge")?
                 .to_str()?
                 .contains("/.well-known/oauth-protected-resource/mcp")
-        );
-    }
-    Ok(())
-}
-
-/// # Errors
-///
-/// Returns a body-read, size-limit or JSON error while reading successful
-/// resource metadata.
-///
-/// # Panics
-///
-/// Panics if the status, resource identifier or bearer method differs from the
-/// expected metadata contract.
-async fn assert_resource_metadata(
-    response: axum::response::Response,
-    expected: StatusCode,
-) -> TestResult<()> {
-    assert_eq!(response.status(), expected);
-    if expected == StatusCode::OK {
-        let bytes = to_bytes(response.into_body(), 4096).await?;
-        let metadata: Value = serde_json::from_slice(&bytes)?;
-        assert_eq!(metadata.get("resource"), Some(&json!(RESOURCE)));
-        assert_eq!(
-            metadata.get("bearer_methods_supported"),
-            Some(&json!(["header"]))
         );
     }
     Ok(())

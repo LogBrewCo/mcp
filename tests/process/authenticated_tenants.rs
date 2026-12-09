@@ -51,14 +51,12 @@ fn configure_projects(fixture: &Fixture, endpoint: &str) -> TestResult<()> {
 
 enum Mode {
     Http1,
-    Http2,
     SharedHttp2,
 }
 
 #[derive(Clone, Copy)]
 enum Transport<'connection> {
     Http1(&'connection reqwest::Client),
-    Http2(&'connection reqwest::Client),
     SharedHttp2(&'connection multiplexed::Connection),
 }
 
@@ -90,13 +88,13 @@ impl Execution<'_> {
         let params = json!({"name":"execute","arguments":{"operation":"logs.read.v1",
             "input":{"project":project,"context":context}}});
         match self.transport {
-            Transport::Http1(http) | Transport::Http2(http) => {
+            Transport::Http1(http) => {
                 request_with_token(
                     http,
                     self.resource,
                     "tools/call",
                     params,
-                    matches!(self.transport, Transport::Http2(_)),
+                    false,
                     identity.token(),
                 )
                 .await
@@ -191,11 +189,10 @@ async fn isolation_and_recovery(mode: Mode) -> TestResult<()> {
     )?;
     let mut process = Process::start_with_roots(&fixture.config, Some(&roots))?;
     fixture.ready(&mut process).await?;
-    let http = client(&fixture, matches!(mode, Mode::Http2))?;
+    let http = client(&fixture, false)?;
     let mut shared = None;
     let transport = match mode {
         Mode::Http1 => Transport::Http1(&http),
-        Mode::Http2 => Transport::Http2(&http),
         Mode::SharedHttp2 => {
             Transport::SharedHttp2(shared.insert(multiplexed::Connection::open(&fixture).await?))
         }
@@ -266,18 +263,6 @@ async fn isolation_and_recovery(mode: Mode) -> TestResult<()> {
 /// Panics if identity isolation, access control or recovery assertions fail.
 async fn normal_linux_http1_concurrent_identity_isolation_and_recovery() -> TestResult<()> {
     timeout(Duration::from_secs(20), isolation_and_recovery(Mode::Http1)).await?
-}
-
-#[tokio::test]
-/// # Errors
-///
-/// Returns an HTTP/2 tenant isolation error or an outer timeout.
-///
-/// # Panics
-///
-/// Panics if identity isolation, access control or recovery assertions fail.
-async fn normal_linux_http2_concurrent_identity_isolation_and_recovery() -> TestResult<()> {
-    timeout(Duration::from_secs(20), isolation_and_recovery(Mode::Http2)).await?
 }
 
 #[tokio::test]

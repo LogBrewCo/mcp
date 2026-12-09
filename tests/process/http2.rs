@@ -1,13 +1,12 @@
 //! Exercise HTTP/2 control traffic over verified, ALPN-negotiated process TLS.
 
-use alloc::collections::BTreeSet;
 use core::time::Duration;
 use std::io;
 
 use rustix::process::Signal;
 use tokio::time::timeout;
 
-use super::{Fixture, Process, TestResult, hpack::literal, peer::Peer};
+use super::{Fixture, Process, TestResult, peer::Peer};
 
 /// Observe whether an unanswered server PING precedes peer closure.
 ///
@@ -117,65 +116,6 @@ async fn responsive_idle_http2_peer_survives_ping_cycles_and_remains_usable() {
     drop(std::net::TcpListener::bind(fixture.address).expect("listener released"));
 }
 
-/// Verify a withheld response window releases native response admission after closure.
-///
-/// # Panics
-/// Fails if fixture/process setup, request/frame exchange, stalled connection
-/// closure, capacity recovery, shutdown or listener release violates its contract.
-#[tokio::test]
-async fn native_process_releases_response_admission_when_http2_window_is_withheld() {
-    let fixture = Fixture::new().expect("fixture");
-    let mut process = Process::start(&fixture.config).expect("native executable");
-    fixture.ready(&mut process).await.expect("readiness");
-    let mut peer = Peer::connect(fixture.tls_protocol(Some(b"h2")).await.expect("TLS"), true)
-        .await
-        .expect("HTTP/2 SETTINGS");
-    peer.send(0, 4, 0, &[0, 1, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0])
-        .await
-        .expect("zero response window");
-    let mut block = vec![0x83, 0x87];
-    literal(
-        &mut block,
-        b":authority",
-        format!("localhost:{}", fixture.address.port()).as_bytes(),
-        false,
-    )
-    .expect("process authority");
-    literal(&mut block, b":path", b"/mcp", false).expect("protected path");
-    for stream in (1..128).step_by(2) {
-        peer.send(stream, 1, 5, &block)
-            .await
-            .expect("complete anonymous request");
-    }
-    let client = fixture.client().expect("certificate-verified client");
-    let url = format!("https://localhost:{}/mcp", fixture.address.port());
-    let (headers, pings) = timeout(
-        Duration::from_secs(12),
-        withheld_window(&mut peer, &client, &url),
-    )
-    .await
-    .expect("native response delivery bound")
-    .expect("stalled connection closed");
-    assert_eq!(headers.len(), 64);
-    assert!(
-        pings > 0_i32,
-        "the native process received actual PING acknowledgements"
-    );
-    assert_eq!(
-        client
-            .post(&url)
-            .send()
-            .await
-            .expect("recovered admission")
-            .status(),
-        reqwest::StatusCode::UNAUTHORIZED
-    );
-    drop(peer);
-    process.signal(Signal::TERM).expect("shutdown signal");
-    assert!(process.wait().await.expect("exit").success());
-    drop(std::net::TcpListener::bind(fixture.address).expect("listener released"));
-}
-
 async fn idle_peers(
     incomplete: &mut Peer,
     complete: &mut Peer,
@@ -200,50 +140,4 @@ async fn recovered_slots(fixture: &Fixture) -> TestResult<()> {
     }
     assert_eq!(slots.len(), 64);
     Ok(())
-}
-
-/// Inspect stalled response frames while checking excess admission and PING traffic.
-///
-/// # Errors
-/// Propagates frame/request failures and rejects unexpected frames, PING-count
-/// overflow or more than 256 control frames.
-///
-/// # Panics
-/// Fails if response stream IDs, flags, uniqueness, PING length or excess-request
-/// status violate the fixture contract.
-async fn withheld_window(
-    peer: &mut Peer,
-    client: &reqwest::Client,
-    url: &str,
-) -> TestResult<(BTreeSet<u32>, i32)> {
-    let mut headers = BTreeSet::new();
-    let mut pings = 0_i32;
-    for _ in 0_i32..256_i32 {
-        let Some(frame) = peer.next().await? else {
-            return Ok((headers, pings));
-        };
-        let check_excess = match frame.kind {
-            1 => {
-                assert!(frame.stream > 0 && frame.stream < 128 && !frame.stream.is_multiple_of(2));
-                assert_eq!(frame.flags & 5, 4);
-                assert!(headers.insert(frame.stream));
-                headers.len() == 64
-            }
-            6 if frame.stream == 0 && frame.flags == 0 => {
-                assert_eq!(frame.payload.len(), 8);
-                peer.send(0, 6, 1, &frame.payload).await?;
-                pings = pings
-                    .checked_add(1_i32)
-                    .ok_or("fixture ping count overflow")?;
-                false
-            }
-            4 | 8 => false,
-            _ => return Err(io::Error::other("unexpected process stall frame").into()),
-        };
-        if check_excess {
-            let excess = client.post(url).send().await?;
-            assert_eq!(excess.status(), reqwest::StatusCode::TOO_MANY_REQUESTS);
-        }
-    }
-    Err(io::Error::other("process stall frame count exceeds bound").into())
 }

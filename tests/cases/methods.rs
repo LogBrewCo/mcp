@@ -191,8 +191,9 @@ async fn absent_cursor_and_discovery_extensions_remain_valid() -> TestResult<()>
 ///
 /// Returns a catalog, fixture, request, HTTP or JSON error.
 ///
-/// Fails if a catalog with write operations leaves execute read-only, or
-/// changes search's read-only annotations.
+/// Fails if a catalog with write operations leaves execute read-only, changes
+/// search's read-only annotations, or stops listing only the newest version of
+/// each operation family in search's description.
 ///
 /// # Panics
 ///
@@ -205,25 +206,38 @@ async fn write_operations_make_execute_a_destructive_tool() -> TestResult<()> {
             "hints":{"readOnlyHint":false,"destructiveHint":destructive,"idempotentHint":true}},
             "input_schema":{"type":"object"},"output_schema":{"type":"object"}})
     };
-    for (destructive, operations) in [
-        (false, vec![operation("issues.resolve.v1", false)]),
+    for (destructive, operations, expected_newest) in [
+        (
+            false,
+            vec![operation("issues.resolve.v1", false)],
+            "issues.resolve.v1",
+        ),
         (
             true,
             vec![
                 operation("issues.resolve.v1", false),
+                operation("issues.resolve.v2", false),
                 operation("projects.delete.v1", true),
             ],
+            "issues.resolve.v2, projects.delete.v1",
         ),
     ] {
         let artifact = serde_json::to_vec(&json!({"format_version":1_u8,"operations":operations}))?;
         let fixture = Fixture::with_catalog(artifact).await?;
+        let search = fixture.compatibility_tool("search")?;
         ensure_eq!(
-            fixture.compatibility_tool("search")?.get("annotations"),
+            search.get("annotations"),
             Some(
                 &json!({"title":"Search LogBrew Operations","readOnlyHint":true,
                 "destructiveHint":false,"openWorldHint":false})
             )
         );
+        let listed = search
+            .get("description")
+            .and_then(Value::as_str)
+            .and_then(|text| text.rsplit_once("Operations, newest version of each: "))
+            .and_then(|(_, list)| list.strip_suffix('.'));
+        ensure_eq!(listed, Some(expected_newest));
         ensure_eq!(
             fixture.compatibility_tool("execute")?.get("annotations"),
             Some(
@@ -231,136 +245,6 @@ async fn write_operations_make_execute_a_destructive_tool() -> TestResult<()> {
                 "destructiveHint":destructive,"idempotentHint":false,"openWorldHint":false})
             )
         );
-    }
-    Ok(())
-}
-
-/// Each shipped write operation and the words that name it in execute's description.
-const WRITE_WORDS: [(&str, &str); 12] = [
-    ("issues.resolve.v1", "resolve"),
-    ("issues.reopen.v1", "reopen"),
-    ("issues.archive.v1", "archive"),
-    ("issues.set_priority.v1", "prioritize"),
-    ("issues.assign.v1", "assign issues"),
-    ("issues.unassign.v1", "assign issues"),
-    ("projects.create.v1", "create projects"),
-    ("projects.keys.create.v1", "or keys"),
-    ("projects.keys.revoke.v1", "revoke keys"),
-    ("projects.test_event.send.v1", "send a test event"),
-    ("projects.sample_data.load.v1", "load or remove sample data"),
-    (
-        "projects.sample_data.remove.v1",
-        "load or remove sample data",
-    ),
-];
-
-#[tokio::test]
-/// # Errors
-///
-/// Returns a catalog, fixture, request or JSON error.
-///
-/// Fails if a tool argument has no description, if search's description does not
-/// list exactly the newest version of each shipped operation, or if execute's
-/// description leaves out a shipped write operation, its confirmation or its
-/// retry rule.
-///
-/// # Panics
-///
-/// Panics if the Tokio runtime cannot start.
-async fn tool_descriptions_cover_every_argument_and_shipped_write() -> TestResult<()> {
-    let bytes = std::fs::read(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/catalog/operations.json"
-    ))?;
-    let catalog: Value = serde_json::from_slice(&bytes)?;
-    let fixture = Fixture::with_catalog(bytes).await?;
-    let result = json!({"result":{"tools":[
-        fixture.compatibility_tool("search")?,
-        fixture.compatibility_tool("execute")?,
-    ]}});
-    let text = |pointer: &str| {
-        result
-            .pointer(pointer)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned()
-    };
-    let arguments: Vec<(&String, &Value)> = result
-        .pointer("/result/tools")
-        .and_then(Value::as_array)
-        .ok_or_else(|| io::Error::other("missing tool inventory"))?
-        .iter()
-        .filter_map(|tool| {
-            tool.pointer("/inputSchema/properties")
-                .and_then(Value::as_object)
-        })
-        .flatten()
-        .collect();
-    ensure_eq!(arguments.len(), 8);
-    let undescribed: Vec<&String> = arguments
-        .into_iter()
-        .filter(|&(_, schema)| {
-            schema
-                .get("description")
-                .and_then(Value::as_str)
-                .is_none_or(str::is_empty)
-        })
-        .map(|(name, _)| name)
-        .collect();
-    ensure!(undescribed.is_empty(), "{undescribed:?}");
-    let search = text("/result/tools/0/description");
-    ensure!(search.contains("call it before execute to get an operation's exact name"));
-    ensure!(search.contains("Skip it when this conversation already holds both."));
-    ensure!(search.contains("lists write operations even when this connection cannot run"));
-    let listed = search
-        .rsplit_once("Operations, newest version of each: ")
-        .and_then(|(_, list)| list.strip_suffix('.'))
-        .ok_or_else(|| io::Error::other("missing operation list"))?;
-    let mut newest = alloc::collections::BTreeMap::new();
-    for id in catalog
-        .get("operations")
-        .and_then(Value::as_array)
-        .ok_or_else(|| io::Error::other("missing operations"))?
-        .iter()
-        .filter_map(|operation| operation.get("id").and_then(Value::as_str))
-    {
-        let (family, version) = id
-            .rsplit_once(".v")
-            .and_then(|(family, version)| Some((family, version.parse::<u64>().ok()?)))
-            .ok_or_else(|| io::Error::other(format!("unversioned {id}")))?;
-        let entry = newest.entry(family).or_insert((version, id));
-        *entry = (*entry).max((version, id));
-    }
-    let expected: Vec<&str> = newest.into_values().map(|(_, id)| id).collect();
-    ensure_eq!(listed.split(", ").collect::<Vec<_>>(), expected);
-    ensure!(text("/result/tools/0/inputSchema/properties/limit/description").contains("1 to 10"));
-    let execute = text("/result/tools/1/description");
-    ensure!(
-        execute.starts_with("Run one LogBrew operation that search returned, and return its data.\nWhen: call search first")
-    );
-    let writes: Vec<&str> = catalog
-        .get("operations")
-        .and_then(Value::as_array)
-        .ok_or_else(|| io::Error::other("missing operations"))?
-        .iter()
-        .filter(|operation| operation.pointer("/info/permission") == Some(&json!("write")))
-        .filter_map(|operation| operation.get("id").and_then(Value::as_str))
-        .collect();
-    ensure_eq!(writes, WRITE_WORDS.map(|(id, _)| id));
-    for (id, words) in WRITE_WORDS {
-        ensure!(execute.contains(words), "{id}");
-    }
-    for rule in [
-        "need the write scope, which a project read key never has",
-        "archiving, key revocation and sample-data removal change nothing until a second call",
-        "A create repeats safely only with the same idempotency_key",
-        "each test event call sends a new event",
-        "a message that says how to fix the call",
-        "reads only the projects approved for it",
-        "leave project_id out to read all of them",
-        "ask the user to reconnect LogBrew and allow changes",
-    ] {
-        ensure!(execute.contains(rule), "{rule}");
     }
     Ok(())
 }

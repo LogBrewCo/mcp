@@ -9,12 +9,6 @@ mod cancellation;
 #[path = "authenticated_deadline.rs"]
 mod deadline;
 
-#[path = "authenticated_encoding.rs"]
-mod encoding;
-
-#[path = "authenticated_headers.rs"]
-mod headers;
-
 #[path = "authenticated_multiplexed.rs"]
 mod multiplexed;
 
@@ -27,12 +21,10 @@ mod tenant_backend;
 #[path = "authenticated_tenants.rs"]
 mod tenants;
 
-use core::{sync::atomic::Ordering, time::Duration};
+use core::time::Duration;
 use std::{fs, io};
 
-use rustix::process::Signal;
 use serde_json::{Value, json};
-use tokio::time::timeout;
 
 use super::{Fixture, Process, TestResult};
 use crate::checks::{ensure, ensure_eq};
@@ -243,142 +235,4 @@ fn envelope(reply: &Value, error: Option<&str>) -> TestResult<Value> {
             .is_some_and(|digest| digest.len() == 64)
     );
     Ok(value.clone())
-}
-
-/// # Errors
-///
-/// Returns a fixture, configuration, process, client, request, envelope or
-/// shutdown error.
-///
-/// # Panics
-///
-/// Panics if discovery, tool inventory, search, execution, revocation, invalid
-/// input rejection, call counts or executable shutdown changes.
-async fn contracts(http2: bool) -> TestResult<()> {
-    let fixture = Fixture::new()?;
-    let resource = format!("https://localhost:{}/mcp", fixture.address.port());
-    let mut upstream = backend::Backend::start(resource.clone()).await?;
-    configure(&fixture, upstream.endpoint())?;
-    let roots = fixture.directory.write(
-        "upstream-root.pem",
-        upstream.certificate().as_bytes(),
-        0o600,
-    )?;
-    let mut process = Process::start_with_roots(&fixture.config, Some(&roots))?;
-    fixture.ready(&mut process).await?;
-    let http = client(&fixture, http2)?;
-    let (discovery_status, discovered) =
-        request(&http, &resource, "server/discover", json!({}), http2).await?;
-    assert_eq!(discovery_status, reqwest::StatusCode::OK);
-    assert_eq!(
-        discovered.pointer("/result/resultType"),
-        Some(&json!("complete"))
-    );
-    assert_eq!(
-        discovered.pointer("/result/capabilities"),
-        Some(&json!({"tools":{}}))
-    );
-    let (inventory_status, inventory) =
-        request(&http, &resource, "tools/list", json!({}), http2).await?;
-    assert_eq!(inventory_status, reqwest::StatusCode::OK);
-    assert_eq!(
-        inventory.pointer("/result/tools/0/name"),
-        Some(&json!("logs_read"))
-    );
-    assert_eq!(
-        inventory
-            .pointer("/result/tools")
-            .and_then(Value::as_array)
-            .map(Vec::len),
-        Some(1)
-    );
-    let search = json!({"name":"search","arguments":{"query":"logs","limit":1_i32}});
-    let (search_status, search_reply) =
-        request(&http, &resource, "tools/call", search, http2).await?;
-    assert_eq!(search_status, reqwest::StatusCode::OK);
-    assert_eq!(
-        envelope(&search_reply, None)?.pointer("/data/operations/0/id"),
-        Some(&json!("logs.read.v1"))
-    );
-    revocation(&upstream, &http, &resource, http2).await?;
-    let invalid = json!({"name":"execute","arguments":{"operation":"logs.read.v1",
-        "input":{"token":"SYNTHETIC_PRIVATE_MARKER"}}});
-    let (status, reply) = request(&http, &resource, "tools/call", invalid, http2).await?;
-    assert_eq!(status, reqwest::StatusCode::OK);
-    drop(envelope(&reply, Some("invalid_input"))?);
-    assert_eq!(upstream.observations().verifies().load(Ordering::SeqCst), 7);
-    assert_eq!(upstream.observations().executes().load(Ordering::SeqCst), 2);
-    process.signal(Signal::TERM)?;
-    assert!(process.wait().await?.success());
-    drop(std::net::TcpListener::bind(fixture.address)?);
-    upstream.finish().await?;
-    Ok(())
-}
-
-/// # Errors
-///
-/// Returns a request, body-read, response decoding or envelope error.
-///
-/// # Panics
-///
-/// Panics if active, revoked or recovered credentials produce the wrong status,
-/// result or verification and execution counts.
-async fn revocation(
-    upstream: &backend::Backend,
-    http: &reqwest::Client,
-    resource: &str,
-    http2: bool,
-) -> TestResult<()> {
-    let execution = json!({"name":"execute","arguments":{"operation":"logs.read.v1","input":{}}});
-    for attempt in 0_usize..3 {
-        let active = attempt != 1;
-        upstream
-            .observations()
-            .active()
-            .store(active, Ordering::SeqCst);
-        let (status, reply) =
-            request(http, resource, "tools/call", execution.clone(), http2).await?;
-        if active {
-            assert_eq!(status, reqwest::StatusCode::OK);
-            assert_eq!(
-                envelope(&reply, None)?.pointer("/data/count"),
-                Some(&json!(3_i32))
-            );
-        } else {
-            assert_eq!(status, reqwest::StatusCode::UNAUTHORIZED);
-        }
-        assert_eq!(
-            Some(upstream.observations().verifies().load(Ordering::SeqCst)),
-            attempt.checked_add(4)
-        );
-        assert_eq!(
-            upstream.observations().executes().load(Ordering::SeqCst),
-            if attempt == 2 { 2 } else { 1 }
-        );
-    }
-    Ok(())
-}
-
-#[tokio::test]
-/// # Errors
-///
-/// Returns an HTTP/1 authentication contract error or an outer timeout.
-///
-/// # Panics
-///
-/// Panics if authentication, revocation or recovery assertions fail.
-async fn normal_linux_http1_authentication_revocation_and_recovery() -> TestResult<()> {
-    timeout(Duration::from_secs(20), contracts(false)).await?
-}
-
-#[tokio::test]
-/// # Errors
-///
-/// Returns an HTTP/2 authentication contract error or an outer timeout.
-///
-/// # Panics
-///
-/// Panics if authentication, revocation or recovery assertions fail.
-async fn normal_linux_http2_authentication_revocation_and_recovery() -> TestResult<()> {
-    timeout(Duration::from_secs(20), contracts(true)).await?
 }

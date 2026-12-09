@@ -502,26 +502,26 @@ fn configuration_fields() -> serde_json::Value {
         "certificate_file":"/synthetic/certificate","private_key_file":"/synthetic/key"})
 }
 
-#[test]
-/// # Panics
+/// Check that telemetry export requires both endpoint and key file together.
 ///
-/// Panics if a telemetry endpoint is accepted without its key file or the
-/// reverse, or if a complete pair is rejected or changed.
-fn telemetry_export_needs_an_endpoint_and_a_key_file_together() {
-    let fields = configuration_fields();
+/// # Panics
+/// Panics if configuration encoding fails or telemetry pairing rules change.
+fn assert_telemetry_export_pair(fields: &serde_json::Value) {
     let decode = |value: &serde_json::Value| {
         Config::decode(&serde_json::to_vec(value).expect("configuration"))
     };
-    let config = decode(&fields).expect("no telemetry export");
-    assert_eq!(config.telemetry_endpoint, None);
     let mut exported = fields.clone();
     for (field, value) in [
         ("telemetry_endpoint", "https://ingest.example/v1/events"),
         ("telemetry_key_file", "/synthetic/ingest-key"),
     ] {
         let mut alone = fields.clone();
-        let object = alone.as_object_mut().expect("object");
-        drop(object.insert(field.to_owned(), json!(value)));
+        drop(
+            alone
+                .as_object_mut()
+                .expect("object")
+                .insert(field.to_owned(), json!(value)),
+        );
         let _: logbrew_mcp::Failure = decode(&alone).unwrap_err();
         drop(
             exported
@@ -530,9 +530,11 @@ fn telemetry_export_needs_an_endpoint_and_a_key_file_together() {
                 .insert(field.to_owned(), json!(value)),
         );
     }
-    let exported = decode(&exported).expect("telemetry export");
     assert_eq!(
-        exported.telemetry_key_file.as_deref(),
+        decode(&exported)
+            .expect("telemetry export")
+            .telemetry_key_file
+            .as_deref(),
         Some("/synthetic/ingest-key")
     );
 }
@@ -541,10 +543,10 @@ fn telemetry_export_needs_an_endpoint_and_a_key_file_together() {
 /// # Panics
 ///
 /// Panics if fixture encoding fails or version 6 stops requiring one service
-/// login, secret-file references and bounded admission limits, or accepts other
-/// versions, superseded fields such as `client_allowlist_file`, inline secrets,
-/// duplicate fields, or a resource list that is empty, holds a non-string or
-/// empty entry, or is the single `resource` string of version 5.
+/// login, secret-file references, paired telemetry export fields and bounded
+/// admission limits, or accepts other versions, superseded fields such as
+/// `client_allowlist_file`, inline secrets, duplicate fields, or an invalid
+/// resource list.
 fn configuration_requires_one_service_login_and_secret_file_references() {
     let fields = configuration_fields();
     let decode = |value: &serde_json::Value| {
@@ -554,6 +556,8 @@ fn configuration_requires_one_service_login_and_secret_file_references() {
     let _: (core::net::SocketAddr, [u8; 32]) = config.address_digest().unwrap();
     assert!(!format!("{config:?}").contains("synthetic"));
     assert_eq!(config.service_secret_file, "/synthetic/service");
+    assert_eq!(config.telemetry_endpoint, None);
+    assert_telemetry_export_pair(&fields);
     for version in ["1", "2", "3", "4", "5", "7"] {
         let mut changed = fields.clone();
         *changed.get_mut("version").expect("version") = json!(version);
@@ -609,16 +613,39 @@ fn configuration_requires_one_service_login_and_secret_file_references() {
         Config::decode(b"{\"version\":\"6\",\"version\":\"6\"}").unwrap_err();
     assert_eq!(config.admission.burst, 16);
     assert_eq!(config.admission.trusted_proxy, None);
+    assert_admission_limits(&fields);
+}
+
+/// Check admission limit ranges and required fields.
+///
+/// # Panics
+/// Panics if configuration encoding fails or bounded admission limits change.
+fn assert_admission_limits(fields: &serde_json::Value) {
+    let decode = |value: &serde_json::Value| {
+        Config::decode(&serde_json::to_vec(value).expect("configuration"))
+    };
     let limits = json!({"burst":16_u32,"per_minute":600_u32,"tracked_clients":1_024_u32,"rejected_token_seconds":30_u32});
-    let mut proxied = fields.clone();
-    *proxied.pointer_mut("/admission").expect("admission") = json!({"burst":1_u32,"per_minute":1_u32,"tracked_clients":1_u32,"rejected_token_seconds":0_u32,"trusted_proxy":"127.0.0.1"});
-    assert!(
-        decode(&proxied)
-            .expect("proxied")
-            .admission
-            .trusted_proxy
-            .is_some()
-    );
+    for (admission, has_proxy) in [
+        (
+            json!({"burst":1_u32,"per_minute":1_u32,"tracked_clients":1_u32,"rejected_token_seconds":0_u32,"trusted_proxy":"127.0.0.1"}),
+            true,
+        ),
+        (
+            json!({"burst":64_u32,"per_minute":60_000_u32,"tracked_clients":100_000_u32,"rejected_token_seconds":300_u32}),
+            false,
+        ),
+    ] {
+        let mut bounded = fields.clone();
+        *bounded.pointer_mut("/admission").expect("admission") = admission;
+        assert_eq!(
+            decode(&bounded)
+                .expect("bounded limits")
+                .admission
+                .trusted_proxy
+                .is_some(),
+            has_proxy
+        );
+    }
     let mut missing = fields.clone();
     drop(missing.as_object_mut().expect("object").remove("admission"));
     let _: logbrew_mcp::Failure = decode(&missing).unwrap_err();
@@ -626,7 +653,9 @@ fn configuration_requires_one_service_login_and_secret_file_references() {
         ("burst", json!(0_i32)),
         ("burst", json!(65_i32)),
         ("per_minute", json!(0_i32)),
+        ("per_minute", json!(60_001_i32)),
         ("tracked_clients", json!(0_i32)),
+        ("tracked_clients", json!(100_001_i32)),
         ("rejected_token_seconds", json!(301_i32)),
         ("trusted_proxy", json!("proxy.example")),
         ("burst", json!("16")),

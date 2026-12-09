@@ -500,10 +500,14 @@ Provenance is null when a request fails before catalog handling or a result
 cannot be encoded within its limit. Raw artifact integrity remains a separate
 startup check against the configured SHA-256.
 
-All tools advertise the same result schema. It distinguishes successful data
-from errors, requires valid catalog provenance for success, and constrains error
-codes, matching recovery actions, and retry delays. Local tests validate that
-schema and reject inconsistent envelopes.
+All tools return the same `data`/`error`/`provenance` result envelope. The
+unlisted `search` and `execute` tools advertise that envelope as their
+`outputSchema`; listed operation tools omit `outputSchema` and compact their
+input schemas so `tools/list` stays small in an agent's context. The shared
+envelope schema distinguishes successful data from errors, requires valid
+catalog provenance for success, and constrains error codes, matching recovery
+actions, and retry delays. Local tests validate that schema and reject
+inconsistent envelopes.
 
 Errors include `code`,
 `next_action`, `message`, and `retry_after_ms`. An input error of an operation

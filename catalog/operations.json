@@ -9,12 +9,13 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect one log by log_id from logs_list: its message, severity, attributes, its trace, nearby logs, and linked issues, actions, and metrics. Use it to see what happened around one log line; to find log lines, use logs_list."
+        "summary": "Inspect one log by log_id (logs_list): message, severity, attributes, trace, nearby logs, linked issues, actions, and metrics. To browse logs, use logs_list."
       },
       "input_schema": {
         "additionalProperties": false,
         "properties": {
           "log_id": {
+            "description": "Log ID from logs_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           }
@@ -2295,7 +2296,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect one trace by trace_id from traces_list, an issue, or a log: its spans, the first error and slowest path, and linked logs, issues, and actions. For one span's timing against its peers, use spans_investigate."
+        "summary": "Inspect one trace by trace_id (traces_list, issue, or log): spans, first error, slowest path, linked logs, issues, and actions. For one span against peers, use spans_investigate."
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2303,19 +2304,20 @@
         "description": "Query parameters for one versioned trace investigation.",
         "properties": {
           "environment": {
-            "description": "Optional environment filter.",
+            "description": "Environment.",
             "type": "string"
           },
           "project_id": {
-            "description": "Optional project filter.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "release": {
-            "description": "Optional release filter.",
+            "description": "Release.",
             "type": "string"
           },
           "trace_id": {
+            "description": "Trace ID from traces_list, an issue, or a log.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           }
@@ -4438,11 +4440,12 @@
         "description": "Optional version and occurrence selector for one grouped issue investigation.",
         "properties": {
           "issue_id": {
+            "description": "Issue ID from issues_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           },
           "occurrence_id": {
-            "description": "Exact retained occurrence to select for schema version 2 and later.",
+            "description": "Specific occurrence ID.",
             "format": "uuid",
             "type": "string"
           },
@@ -4452,7 +4455,7 @@
                 "$ref": "#/$defs/IssueInvestigationOccurrenceSelectionMode"
               }
             ],
-            "description": "First, latest, or recommended occurrence selection for schema version 2 and later."
+            "description": "Occurrence (default recommended)."
           }
         },
         "required": [
@@ -8719,11 +8722,12 @@
         "description": "Optional version and occurrence selector for one grouped issue investigation.",
         "properties": {
           "issue_id": {
+            "description": "Issue ID from issues_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           },
           "occurrence_id": {
-            "description": "Exact retained occurrence to select for schema version 2 and later.",
+            "description": "Specific occurrence ID.",
             "format": "uuid",
             "type": "string"
           },
@@ -8733,7 +8737,7 @@
                 "$ref": "#/$defs/IssueInvestigationOccurrenceSelectionMode"
               }
             ],
-            "description": "First, latest, or recommended occurrence selection for schema version 2 and later."
+            "description": "Occurrence (default recommended)."
           }
         },
         "required": [
@@ -13000,11 +13004,12 @@
         "description": "Optional version and occurrence selector for one grouped issue investigation.",
         "properties": {
           "issue_id": {
+            "description": "Issue ID from issues_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           },
           "occurrence_id": {
-            "description": "Exact retained occurrence to select for schema version 2 and later.",
+            "description": "Specific occurrence ID.",
             "format": "uuid",
             "type": "string"
           },
@@ -13014,7 +13019,7 @@
                 "$ref": "#/$defs/IssueInvestigationOccurrenceSelectionMode"
               }
             ],
-            "description": "First, latest, or recommended occurrence selection for schema version 2 and later."
+            "description": "Occurrence (default recommended)."
           }
         },
         "required": [
@@ -17281,11 +17286,12 @@
         "description": "Optional version and occurrence selector for one grouped issue investigation.",
         "properties": {
           "issue_id": {
+            "description": "Issue ID from issues_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           },
           "occurrence_id": {
-            "description": "Exact retained occurrence to select for schema version 2 and later.",
+            "description": "Specific occurrence ID.",
             "format": "uuid",
             "type": "string"
           },
@@ -17295,7 +17301,7 @@
                 "$ref": "#/$defs/IssueInvestigationOccurrenceSelectionMode"
               }
             ],
-            "description": "First, latest, or recommended occurrence selection for schema version 2 and later."
+            "description": "Occurrence (default recommended)."
           }
         },
         "required": [
@@ -21562,11 +21568,12 @@
         "description": "Optional version and occurrence selector for one grouped issue investigation.",
         "properties": {
           "issue_id": {
+            "description": "Issue ID from issues_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           },
           "occurrence_id": {
-            "description": "Exact retained occurrence to select for schema version 2 and later.",
+            "description": "Specific occurrence ID.",
             "format": "uuid",
             "type": "string"
           },
@@ -21576,7 +21583,7 @@
                 "$ref": "#/$defs/IssueInvestigationOccurrenceSelectionMode"
               }
             ],
-            "description": "First, latest, or recommended occurrence selection for schema version 2 and later."
+            "description": "Occurrence (default recommended)."
           }
         },
         "required": [
@@ -25813,7 +25820,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect one issue by issue_id from issues_list to find its cause: the selected occurrence with its stack trace and breadcrumbs, related issues, in-app frames linked to the deployed source, suspect commits, affected users and sessions, and evidence to reproduce and fix it. It picks the most useful occurrence unless selection asks for the first or latest one, or occurrence_id names one. Use it for one issue; for one log, trace, or span, use logs_investigate, traces_investigate, or spans_investigate. It reads only projects that this connection may read."
+        "summary": "Inspect an issue by issue_id (issues_list) for cause: selected occurrence (most useful by default, or selection or occurrence_id), stack trace, breadcrumbs, related issues, source links, suspect commits, and affected users. For one log, trace, or span, use logs_investigate, traces_investigate, or spans_investigate."
       },
       "input_schema": {
         "$defs": {
@@ -25843,11 +25850,12 @@
         "description": "Optional version and occurrence selector for one grouped issue investigation.",
         "properties": {
           "issue_id": {
+            "description": "Issue ID from issues_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           },
           "occurrence_id": {
-            "description": "Exact retained occurrence to select for schema version 2 and later.",
+            "description": "Specific occurrence ID.",
             "format": "uuid",
             "type": "string"
           },
@@ -25857,7 +25865,7 @@
                 "$ref": "#/$defs/IssueInvestigationOccurrenceSelectionMode"
               }
             ],
-            "description": "First, latest, or recommended occurrence selection for schema version 2 and later."
+            "description": "Occurrence (default recommended)."
           }
         },
         "required": [
@@ -30094,12 +30102,13 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect one recorded product action by action_id from actions_list: its properties, its trace, nearby logs, and linked issues and metrics."
+        "summary": "Inspect one product action by action_id (actions_list): properties, trace, nearby logs, linked issues and metrics. To browse actions, use actions_list."
       },
       "input_schema": {
         "additionalProperties": false,
         "properties": {
           "action_id": {
+            "description": "Action ID from actions_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           }
@@ -32452,7 +32461,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Explain one metric by name: what it measures, its captured description, its latest sample and series, and linked exemplars and deployments. For values over time only, use metrics_series."
+        "summary": "Explain one metric by name: meaning, description, latest sample and series, exemplars, and deployments. For bucketed values only, use metrics_series."
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -32460,47 +32469,47 @@
         "description": "Metric-series scope plus an optional investigation response version.",
         "properties": {
           "environment": {
-            "description": "Optional exact environment filter.",
+            "description": "Environment.",
             "type": "string"
           },
           "group_by": {
-            "description": "Optional fixed low-cardinality grouping dimension.",
+            "description": "Grouping dimension.",
             "type": "string"
           },
           "interval": {
-            "description": "Optional bounded bucket interval.",
+            "description": "Bucket interval.",
             "type": "string"
           },
           "name": {
-            "description": "Required exact metric name.",
+            "description": "Metric name.",
             "type": "string"
           },
           "project_id": {
-            "description": "Required project scope, represented as optional for actionable validation.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "release": {
-            "description": "Optional exact release filter.",
+            "description": "Release.",
             "type": "string"
           },
           "series_limit": {
-            "description": "Optional maximum distinct series returned.",
+            "description": "Max distinct series.",
             "format": "uint8",
             "maximum": 20,
             "minimum": 1,
             "type": "integer"
           },
           "service_name": {
-            "description": "Optional exact service filter.",
+            "description": "Service name.",
             "type": "string"
           },
           "since": {
-            "description": "Required inclusive lower bound, as a compact duration or RFC 3339 timestamp.",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive RFC 3339 upper bound.",
+            "description": "End RFC 3339.",
             "type": "string"
           }
         },
@@ -34547,7 +34556,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect one span to see why one step of a request was slow or failed: its duration against peer spans of the same name, its error, and linked issues and logs. Send trace_id and span_id with the project_id, environment, and release stored on the span; traces_investigate returns all 5. Use it for one step; for the whole request, use traces_investigate."
+        "summary": "Inspect one span by trace_id, span_id, project_id, environment, and release (traces_investigate): peer latency, error, linked issues and logs. For the full request, use traces_investigate."
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -34555,23 +34564,25 @@
         "description": "Required exact deployment scope for one exact-span investigation.",
         "properties": {
           "environment": {
-            "description": "Exact deployment environment stored with the span.",
+            "description": "Span environment.",
             "type": "string"
           },
           "project_id": {
-            "description": "Tenant-owned project containing the span.",
+            "description": "Span project ID.",
             "format": "uuid",
             "type": "string"
           },
           "release": {
-            "description": "Exact application release stored with the span.",
+            "description": "Span release.",
             "type": "string"
           },
           "span_id": {
+            "description": "Span ID from traces_investigate.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           },
           "trace_id": {
+            "description": "Trace ID from traces_investigate.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           }
@@ -37172,7 +37183,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect one release of one service, by project_id, environment, service_name, and release from releases_list: deployment comparisons, its signals, SDK coverage, and captured release markers."
+        "summary": "Inspect one service release by project_id, environment, service_name, and release (releases_list): deploy comparisons, signals, SDK coverage, and markers."
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -37180,20 +37191,20 @@
         "description": "Exact identity required to investigate one observed service release.",
         "properties": {
           "environment": {
-            "description": "Exact deployment environment.",
+            "description": "Environment.",
             "type": "string"
           },
           "project_id": {
-            "description": "Owned project identifier.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "release": {
-            "description": "Exact application release.",
+            "description": "Release.",
             "type": "string"
           },
           "service_name": {
-            "description": "Exact logical service name.",
+            "description": "Service name.",
             "type": "string"
           }
         },
@@ -39062,7 +39073,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List application log lines, newest first. Filter by project_id, since and until, severity, service_name, release, environment, trace_id, attribute_filters, or text in the message. For the next page, send cursor_time and cursor_id from next_cursor. For product events that users triggered, use actions_list."
+        "summary": "List application log lines, newest first. Page with next_cursor. For user product events, use actions_list."
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -39070,72 +39081,72 @@
         "description": "Query parameters for log listing.",
         "properties": {
           "attribute_filters": {
-            "description": "Optional JSON array of up to four typed scalar attribute predicates.",
+            "description": "JSON array of up to 4 attribute filters.",
             "type": "string"
           },
           "cursor_id": {
-            "description": "Exclusive cursor row ID returned by a prior cursor page.",
+            "description": "Cursor ID (next_cursor).",
             "format": "uuid",
             "type": "string"
           },
           "cursor_time": {
-            "description": "Exclusive cursor timestamp returned by a prior cursor page.",
+            "description": "Cursor time (next_cursor).",
             "type": "string"
           },
           "environment": {
-            "description": "Optional environment filter.",
+            "description": "Environment.",
             "type": "string"
           },
           "level": {
-            "description": "Optional log severity filter kept for compatibility with earlier clients.",
+            "description": "Legacy severity alias.",
             "type": "string"
           },
           "limit": {
-            "description": "Maximum number of rows to return.",
+            "description": "Max rows.",
             "format": "int64",
             "maximum": 500,
             "minimum": 1,
             "type": "integer"
           },
           "project_id": {
-            "description": "Optional project filter.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "project_ids": {
-            "description": "Optional comma-separated set of two to fifty project IDs.",
+            "description": "2 to 50 comma-separated project IDs.",
             "type": "string"
           },
           "release": {
-            "description": "Optional release filter.",
+            "description": "Release.",
             "type": "string"
           },
           "search": {
-            "description": "Optional substring search.",
+            "description": "Message text filter.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional logical service-name filter.",
+            "description": "Service name.",
             "type": "string"
           },
           "severity": {
-            "description": "Optional log severity filter using the canonical product vocabulary.",
+            "description": "Log severity.",
             "type": "string"
           },
           "since": {
-            "description": "Optional lower time bound (positive compact duration such as `24h`/`7d`, or RFC3339).",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "status": {
-            "description": "Rule visibility: `active` (default), `ignored`, or `all`.",
+            "description": "active (default), ignored, or all.",
             "type": "string"
           },
           "trace_id": {
-            "description": "Optional trace ID filter.",
+            "description": "Trace ID.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive upper time bound as an RFC3339 timestamp; must be later than `since`.",
+            "description": "End RFC 3339, after since.",
             "type": "string"
           }
         },
@@ -39406,64 +39417,64 @@
         "description": "Query parameters for issue listing.",
         "properties": {
           "assignee": {
-            "description": "Optional assignee filter: `me`, `none`, a user ID, `team:<team_id>`, or `my_teams` for\nissues assigned to any team you belong to.",
+            "description": "me, none, user ID, team:<id>, or my_teams.",
             "type": "string"
           },
           "cursor_id": {
-            "description": "Exclusive cursor issue ID returned by a prior cursor page.",
+            "description": "Cursor ID (next_cursor).",
             "format": "uuid",
             "type": "string"
           },
           "cursor_time": {
-            "description": "Exclusive cursor timestamp returned by a prior cursor page.",
+            "description": "Cursor time (next_cursor).",
             "type": "string"
           },
           "environment": {
-            "description": "Optional environment filter: issues with an occurrence in this environment. Their counts,\ntimes, and latest occurrence cover only the matching occurrences.",
+            "description": "Environment; counts and latest cover matches.",
             "type": "string"
           },
           "limit": {
-            "description": "Maximum number of rows to return.",
+            "description": "Max rows.",
             "format": "int64",
             "maximum": 500,
             "minimum": 1,
             "type": "integer"
           },
           "priority": {
-            "description": "Optional effective issue priority filter: `high`, `medium`, or `low`.",
+            "description": "high, medium, or low.",
             "type": "string"
           },
           "project_id": {
-            "description": "Optional project filter.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "project_ids": {
-            "description": "Optional comma-separated set of two to fifty project IDs.",
+            "description": "2 to 50 comma-separated project IDs.",
             "type": "string"
           },
           "release": {
-            "description": "Optional release filter: issues with an occurrence in this release. Their counts, times,\nand latest occurrence cover only the matching occurrences.",
+            "description": "Release; counts and latest cover matches.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional logical service-name filter: issues with an occurrence in this service. Their\ncounts, times, and latest occurrence cover only the matching occurrences.",
+            "description": "Service; counts and latest cover matches.",
             "type": "string"
           },
           "severity": {
-            "description": "Optional effective issue severity filter.",
+            "description": "Issue severity.",
             "type": "string"
           },
           "since": {
-            "description": "Optional lower time bound (positive compact duration such as `24h`/`7d`, or RFC3339).",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "status": {
-            "description": "Optional issue status filter: `unresolved`, `resolved`, or `archived` (`ignored` is the\nsame state).",
+            "description": "unresolved, resolved, or archived.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive upper time bound as an RFC3339 timestamp; must be later than `since`.",
+            "description": "End RFC 3339, after since.",
             "type": "string"
           }
         },
@@ -40022,64 +40033,64 @@
         "description": "Query parameters for issue listing.",
         "properties": {
           "assignee": {
-            "description": "Optional assignee filter: `me`, `none`, a user ID, `team:<team_id>`, or `my_teams` for\nissues assigned to any team you belong to.",
+            "description": "me, none, user ID, team:<id>, or my_teams.",
             "type": "string"
           },
           "cursor_id": {
-            "description": "Exclusive cursor issue ID returned by a prior cursor page.",
+            "description": "Cursor ID (next_cursor).",
             "format": "uuid",
             "type": "string"
           },
           "cursor_time": {
-            "description": "Exclusive cursor timestamp returned by a prior cursor page.",
+            "description": "Cursor time (next_cursor).",
             "type": "string"
           },
           "environment": {
-            "description": "Optional environment filter: issues with an occurrence in this environment. Their counts,\ntimes, and latest occurrence cover only the matching occurrences.",
+            "description": "Environment; counts and latest cover matches.",
             "type": "string"
           },
           "limit": {
-            "description": "Maximum number of rows to return.",
+            "description": "Max rows.",
             "format": "int64",
             "maximum": 500,
             "minimum": 1,
             "type": "integer"
           },
           "priority": {
-            "description": "Optional effective issue priority filter: `high`, `medium`, or `low`.",
+            "description": "high, medium, or low.",
             "type": "string"
           },
           "project_id": {
-            "description": "Optional project filter.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "project_ids": {
-            "description": "Optional comma-separated set of two to fifty project IDs.",
+            "description": "2 to 50 comma-separated project IDs.",
             "type": "string"
           },
           "release": {
-            "description": "Optional release filter: issues with an occurrence in this release. Their counts, times,\nand latest occurrence cover only the matching occurrences.",
+            "description": "Release; counts and latest cover matches.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional logical service-name filter: issues with an occurrence in this service. Their\ncounts, times, and latest occurrence cover only the matching occurrences.",
+            "description": "Service; counts and latest cover matches.",
             "type": "string"
           },
           "severity": {
-            "description": "Optional effective issue severity filter.",
+            "description": "Issue severity.",
             "type": "string"
           },
           "since": {
-            "description": "Optional lower time bound (positive compact duration such as `24h`/`7d`, or RFC3339).",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "status": {
-            "description": "Optional issue status filter: `unresolved`, `resolved`, or `archived` (`ignored` is the\nsame state).",
+            "description": "unresolved, resolved, or archived.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive upper time bound as an RFC3339 timestamp; must be later than `since`.",
+            "description": "End RFC 3339, after since.",
             "type": "string"
           }
         },
@@ -40683,64 +40694,64 @@
         "description": "Query parameters for issue listing.",
         "properties": {
           "assignee": {
-            "description": "Optional assignee filter: `me`, `none`, a user ID, `team:<team_id>`, or `my_teams` for\nissues assigned to any team you belong to.",
+            "description": "me, none, user ID, team:<id>, or my_teams.",
             "type": "string"
           },
           "cursor_id": {
-            "description": "Exclusive cursor issue ID returned by a prior cursor page.",
+            "description": "Cursor ID (next_cursor).",
             "format": "uuid",
             "type": "string"
           },
           "cursor_time": {
-            "description": "Exclusive cursor timestamp returned by a prior cursor page.",
+            "description": "Cursor time (next_cursor).",
             "type": "string"
           },
           "environment": {
-            "description": "Optional environment filter: issues with an occurrence in this environment. Their counts,\ntimes, and latest occurrence cover only the matching occurrences.",
+            "description": "Environment; counts and latest cover matches.",
             "type": "string"
           },
           "limit": {
-            "description": "Maximum number of rows to return.",
+            "description": "Max rows.",
             "format": "int64",
             "maximum": 500,
             "minimum": 1,
             "type": "integer"
           },
           "priority": {
-            "description": "Optional effective issue priority filter: `high`, `medium`, or `low`.",
+            "description": "high, medium, or low.",
             "type": "string"
           },
           "project_id": {
-            "description": "Optional project filter.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "project_ids": {
-            "description": "Optional comma-separated set of two to fifty project IDs.",
+            "description": "2 to 50 comma-separated project IDs.",
             "type": "string"
           },
           "release": {
-            "description": "Optional release filter: issues with an occurrence in this release. Their counts, times,\nand latest occurrence cover only the matching occurrences.",
+            "description": "Release; counts and latest cover matches.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional logical service-name filter: issues with an occurrence in this service. Their\ncounts, times, and latest occurrence cover only the matching occurrences.",
+            "description": "Service; counts and latest cover matches.",
             "type": "string"
           },
           "severity": {
-            "description": "Optional effective issue severity filter.",
+            "description": "Issue severity.",
             "type": "string"
           },
           "since": {
-            "description": "Optional lower time bound (positive compact duration such as `24h`/`7d`, or RFC3339).",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "status": {
-            "description": "Optional issue status filter: `unresolved`, `resolved`, or `archived` (`ignored` is the\nsame state).",
+            "description": "unresolved, resolved, or archived.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive upper time bound as an RFC3339 timestamp; must be later than `since`.",
+            "description": "End RFC 3339, after since.",
             "type": "string"
           }
         },
@@ -41383,64 +41394,64 @@
         "description": "Query parameters for issue listing.",
         "properties": {
           "assignee": {
-            "description": "Optional assignee filter: `me`, `none`, a user ID, `team:<team_id>`, or `my_teams` for\nissues assigned to any team you belong to.",
+            "description": "me, none, user ID, team:<id>, or my_teams.",
             "type": "string"
           },
           "cursor_id": {
-            "description": "Exclusive cursor issue ID returned by a prior cursor page.",
+            "description": "Cursor ID (next_cursor).",
             "format": "uuid",
             "type": "string"
           },
           "cursor_time": {
-            "description": "Exclusive cursor timestamp returned by a prior cursor page.",
+            "description": "Cursor time (next_cursor).",
             "type": "string"
           },
           "environment": {
-            "description": "Optional environment filter: issues with an occurrence in this environment. Their counts,\ntimes, and latest occurrence cover only the matching occurrences.",
+            "description": "Environment; counts and latest cover matches.",
             "type": "string"
           },
           "limit": {
-            "description": "Maximum number of rows to return.",
+            "description": "Max rows.",
             "format": "int64",
             "maximum": 500,
             "minimum": 1,
             "type": "integer"
           },
           "priority": {
-            "description": "Optional effective issue priority filter: `high`, `medium`, or `low`.",
+            "description": "high, medium, or low.",
             "type": "string"
           },
           "project_id": {
-            "description": "Optional project filter.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "project_ids": {
-            "description": "Optional comma-separated set of two to fifty project IDs.",
+            "description": "2 to 50 comma-separated project IDs.",
             "type": "string"
           },
           "release": {
-            "description": "Optional release filter: issues with an occurrence in this release. Their counts, times,\nand latest occurrence cover only the matching occurrences.",
+            "description": "Release; counts and latest cover matches.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional logical service-name filter: issues with an occurrence in this service. Their\ncounts, times, and latest occurrence cover only the matching occurrences.",
+            "description": "Service; counts and latest cover matches.",
             "type": "string"
           },
           "severity": {
-            "description": "Optional effective issue severity filter.",
+            "description": "Issue severity.",
             "type": "string"
           },
           "since": {
-            "description": "Optional lower time bound (positive compact duration such as `24h`/`7d`, or RFC3339).",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "status": {
-            "description": "Optional issue status filter: `unresolved`, `resolved`, or `archived` (`ignored` is the\nsame state).",
+            "description": "unresolved, resolved, or archived.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive upper time bound as an RFC3339 timestamp; must be later than `since`.",
+            "description": "End RFC 3339, after since.",
             "type": "string"
           }
         },
@@ -42140,64 +42151,64 @@
         "description": "Query parameters for issue listing.",
         "properties": {
           "assignee": {
-            "description": "Optional assignee filter: `me`, `none`, a user ID, `team:<team_id>`, or `my_teams` for\nissues assigned to any team you belong to.",
+            "description": "me, none, user ID, team:<id>, or my_teams.",
             "type": "string"
           },
           "cursor_id": {
-            "description": "Exclusive cursor issue ID returned by a prior cursor page.",
+            "description": "Cursor ID (next_cursor).",
             "format": "uuid",
             "type": "string"
           },
           "cursor_time": {
-            "description": "Exclusive cursor timestamp returned by a prior cursor page.",
+            "description": "Cursor time (next_cursor).",
             "type": "string"
           },
           "environment": {
-            "description": "Optional environment filter: issues with an occurrence in this environment. Their counts,\ntimes, and latest occurrence cover only the matching occurrences.",
+            "description": "Environment; counts and latest cover matches.",
             "type": "string"
           },
           "limit": {
-            "description": "Maximum number of rows to return.",
+            "description": "Max rows.",
             "format": "int64",
             "maximum": 500,
             "minimum": 1,
             "type": "integer"
           },
           "priority": {
-            "description": "Optional effective issue priority filter: `high`, `medium`, or `low`.",
+            "description": "high, medium, or low.",
             "type": "string"
           },
           "project_id": {
-            "description": "Optional project filter.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "project_ids": {
-            "description": "Optional comma-separated set of two to fifty project IDs.",
+            "description": "2 to 50 comma-separated project IDs.",
             "type": "string"
           },
           "release": {
-            "description": "Optional release filter: issues with an occurrence in this release. Their counts, times,\nand latest occurrence cover only the matching occurrences.",
+            "description": "Release; counts and latest cover matches.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional logical service-name filter: issues with an occurrence in this service. Their\ncounts, times, and latest occurrence cover only the matching occurrences.",
+            "description": "Service; counts and latest cover matches.",
             "type": "string"
           },
           "severity": {
-            "description": "Optional effective issue severity filter.",
+            "description": "Issue severity.",
             "type": "string"
           },
           "since": {
-            "description": "Optional lower time bound (positive compact duration such as `24h`/`7d`, or RFC3339).",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "status": {
-            "description": "Optional issue status filter: `unresolved`, `resolved`, or `archived` (`ignored` is the\nsame state).",
+            "description": "unresolved, resolved, or archived.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive upper time bound as an RFC3339 timestamp; must be later than `since`.",
+            "description": "End RFC 3339, after since.",
             "type": "string"
           }
         },
@@ -42971,64 +42982,64 @@
         "description": "Query parameters for issue listing.",
         "properties": {
           "assignee": {
-            "description": "Optional assignee filter: `me`, `none`, a user ID, `team:<team_id>`, or `my_teams` for\nissues assigned to any team you belong to.",
+            "description": "me, none, user ID, team:<id>, or my_teams.",
             "type": "string"
           },
           "cursor_id": {
-            "description": "Exclusive cursor issue ID returned by a prior cursor page.",
+            "description": "Cursor ID (next_cursor).",
             "format": "uuid",
             "type": "string"
           },
           "cursor_time": {
-            "description": "Exclusive cursor timestamp returned by a prior cursor page.",
+            "description": "Cursor time (next_cursor).",
             "type": "string"
           },
           "environment": {
-            "description": "Optional environment filter: issues with an occurrence in this environment. Their counts,\ntimes, and latest occurrence cover only the matching occurrences.",
+            "description": "Environment; counts and latest cover matches.",
             "type": "string"
           },
           "limit": {
-            "description": "Maximum number of rows to return.",
+            "description": "Max rows.",
             "format": "int64",
             "maximum": 500,
             "minimum": 1,
             "type": "integer"
           },
           "priority": {
-            "description": "Optional effective issue priority filter: `high`, `medium`, or `low`.",
+            "description": "high, medium, or low.",
             "type": "string"
           },
           "project_id": {
-            "description": "Optional project filter.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "project_ids": {
-            "description": "Optional comma-separated set of two to fifty project IDs.",
+            "description": "2 to 50 comma-separated project IDs.",
             "type": "string"
           },
           "release": {
-            "description": "Optional release filter: issues with an occurrence in this release. Their counts, times,\nand latest occurrence cover only the matching occurrences.",
+            "description": "Release; counts and latest cover matches.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional logical service-name filter: issues with an occurrence in this service. Their\ncounts, times, and latest occurrence cover only the matching occurrences.",
+            "description": "Service; counts and latest cover matches.",
             "type": "string"
           },
           "severity": {
-            "description": "Optional effective issue severity filter.",
+            "description": "Issue severity.",
             "type": "string"
           },
           "since": {
-            "description": "Optional lower time bound (positive compact duration such as `24h`/`7d`, or RFC3339).",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "status": {
-            "description": "Optional issue status filter: `unresolved`, `resolved`, or `archived` (`ignored` is the\nsame state).",
+            "description": "unresolved, resolved, or archived.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive upper time bound as an RFC3339 timestamp; must be later than `since`.",
+            "description": "End RFC 3339, after since.",
             "type": "string"
           }
         },
@@ -44119,7 +44130,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Find grouped issues as compact triage rows: ID, project, title, effective severity, status, priority, occurrence count, and last seen time. Filter by project_id, status, priority, severity, assignee, release, environment, service_name, or since and until. For the next page, send cursor_time and cursor_id from next_cursor. Open one issue with issues_investigate."
+        "summary": "List grouped issues as compact triage rows (ID, project, title, severity, status, priority, count, last seen). Page with next_cursor. Inspect one with issues_investigate."
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -44127,64 +44138,64 @@
         "description": "Query parameters for issue listing.",
         "properties": {
           "assignee": {
-            "description": "Optional assignee filter: `me`, `none`, a user ID, `team:<team_id>`, or `my_teams` for\nissues assigned to any team you belong to.",
+            "description": "me, none, user ID, team:<id>, or my_teams.",
             "type": "string"
           },
           "cursor_id": {
-            "description": "Exclusive cursor issue ID returned by a prior cursor page.",
+            "description": "Cursor ID (next_cursor).",
             "format": "uuid",
             "type": "string"
           },
           "cursor_time": {
-            "description": "Exclusive cursor timestamp returned by a prior cursor page.",
+            "description": "Cursor time (next_cursor).",
             "type": "string"
           },
           "environment": {
-            "description": "Optional environment filter: issues with an occurrence in this environment. Their counts,\ntimes, and latest occurrence cover only the matching occurrences.",
+            "description": "Environment; counts and latest cover matches.",
             "type": "string"
           },
           "limit": {
-            "description": "Maximum number of rows to return.",
+            "description": "Max rows.",
             "format": "int64",
             "maximum": 500,
             "minimum": 1,
             "type": "integer"
           },
           "priority": {
-            "description": "Optional effective issue priority filter: `high`, `medium`, or `low`.",
+            "description": "high, medium, or low.",
             "type": "string"
           },
           "project_id": {
-            "description": "Optional project filter.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "project_ids": {
-            "description": "Optional comma-separated set of two to fifty project IDs.",
+            "description": "2 to 50 comma-separated project IDs.",
             "type": "string"
           },
           "release": {
-            "description": "Optional release filter: issues with an occurrence in this release. Their counts, times,\nand latest occurrence cover only the matching occurrences.",
+            "description": "Release; counts and latest cover matches.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional logical service-name filter: issues with an occurrence in this service. Their\ncounts, times, and latest occurrence cover only the matching occurrences.",
+            "description": "Service; counts and latest cover matches.",
             "type": "string"
           },
           "severity": {
-            "description": "Optional effective issue severity filter.",
+            "description": "Issue severity.",
             "type": "string"
           },
           "since": {
-            "description": "Optional lower time bound (positive compact duration such as `24h`/`7d`, or RFC3339).",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "status": {
-            "description": "Optional issue status filter: `unresolved`, `resolved`, or `archived` (`ignored` is the\nsame state).",
+            "description": "unresolved, resolved, or archived.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive upper time bound as an RFC3339 timestamp; must be later than `since`.",
+            "description": "End RFC 3339, after since.",
             "type": "string"
           }
         },
@@ -44393,6 +44404,7 @@
         "additionalProperties": false,
         "properties": {
           "issue_id": {
+            "description": "Issue ID from issues_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           }
@@ -44613,7 +44625,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Find who owns one issue, by issue_id from issues_list: the ownership rules and CODEOWNERS lines that match it, the teams they name, the people who recently triaged it, and a suggested assignee, which is null when nobody matches. Use it before issues_assign to pick an assignee; to read a project's full rules, use issues_ownership."
+        "summary": "Find owners for an issue by issue_id (issues_list): matching rules, CODEOWNERS, teams, recent triagers, and suggested assignee. Use before issues_assign; for project rules, use issues_ownership."
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -44621,6 +44633,7 @@
         "description": "Response version for an issue's suggested owners.",
         "properties": {
           "issue_id": {
+            "description": "Issue ID from issues_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           }
@@ -44918,20 +44931,21 @@
         "description": "Page selection for an issue's activity.",
         "properties": {
           "cursor_id": {
-            "description": "Exclusive cursor ID from a previous page's `next_cursor`.",
+            "description": "Cursor ID (next_cursor).",
             "format": "uuid",
             "type": "string"
           },
           "cursor_time": {
-            "description": "Exclusive cursor time from a previous page's `next_cursor`.",
+            "description": "Cursor time (next_cursor).",
             "type": "string"
           },
           "issue_id": {
+            "description": "Issue ID from issues_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           },
           "limit": {
-            "description": "Most entries to return; defaults to 50.",
+            "description": "Max entries (default 50).",
             "format": "int64",
             "maximum": 200,
             "minimum": 1,
@@ -45162,20 +45176,21 @@
         "description": "Page selection for an issue's activity.",
         "properties": {
           "cursor_id": {
-            "description": "Exclusive cursor ID from a previous page's `next_cursor`.",
+            "description": "Cursor ID (next_cursor).",
             "format": "uuid",
             "type": "string"
           },
           "cursor_time": {
-            "description": "Exclusive cursor time from a previous page's `next_cursor`.",
+            "description": "Cursor time (next_cursor).",
             "type": "string"
           },
           "issue_id": {
+            "description": "Issue ID from issues_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           },
           "limit": {
-            "description": "Most entries to return; defaults to 50.",
+            "description": "Max entries (default 50).",
             "format": "int64",
             "maximum": 200,
             "minimum": 1,
@@ -45434,7 +45449,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Read one issue's history by issue_id, newest first: status, priority, and assignee changes with who made them and the team of each team assignment, each archive's reopen condition, automatic reopens, and when the issue was first seen. A page holds 50 entries unless limit says otherwise; for the next page, send cursor_time and cursor_id from next_cursor. For the issue's events and cause, use issues_investigate."
+        "summary": "Read an issue's history by issue_id (issues_list), newest first: status, priority, assignee, archive rules, and first seen. Page with next_cursor. For cause, use issues_investigate."
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -45442,20 +45457,21 @@
         "description": "Page selection for an issue's activity.",
         "properties": {
           "cursor_id": {
-            "description": "Exclusive cursor ID from a previous page's `next_cursor`.",
+            "description": "Cursor ID (next_cursor).",
             "format": "uuid",
             "type": "string"
           },
           "cursor_time": {
-            "description": "Exclusive cursor time from a previous page's `next_cursor`.",
+            "description": "Cursor time (next_cursor).",
             "type": "string"
           },
           "issue_id": {
+            "description": "Issue ID from issues_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           },
           "limit": {
-            "description": "Most entries to return; defaults to 50.",
+            "description": "Max entries (default 50).",
             "format": "int64",
             "maximum": 200,
             "minimum": 1,
@@ -45788,7 +45804,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Read the ownership rules and CODEOWNERS text that one project uses to suggest issue owners, by project_id from projects_list, and each owner in them that names nobody who can read the project. Use it to review the rules; to see who owns one issue, use issues_owners. It only reads: people change the rules in the LogBrew dashboard. Both texts are empty when the project has none."
+        "summary": "Read a project's ownership rules, CODEOWNERS text, and unresolved owners by project_id (projects_list). Read-only (edit in dashboard). For one issue, use issues_owners."
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -45796,7 +45812,7 @@
         "description": "Project whose ownership to read.",
         "properties": {
           "project_id": {
-            "description": "Project ID.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           }
@@ -45859,7 +45875,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Preview an inbound filter for one issue, by issue_id from issues_list. It proposes a message pattern with each ID, UUID, hash, and number as *, and counts the project's error events and logs of the last 7 days that the pattern matches: what a filter with that pattern would drop. Send pattern to count your own pattern instead, where * matches any text, ? matches one character, and case does not matter. It only counts and creates no filter."
+        "summary": "Preview an inbound filter for an issue by issue_id (issues_list): proposes a wildcard pattern and counts matching errors and logs from the last 7 days. Read-only; creates no filter."
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -45867,12 +45883,13 @@
         "description": "Message pattern to count in place of the proposed one.",
         "properties": {
           "issue_id": {
+            "description": "Issue ID from issues_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           },
           "pattern": {
             "default": null,
-            "description": "Message pattern to count, 1 to 200 characters: `*` matches any text, `?` one character,\nand case does not matter. The proposed pattern when absent.",
+            "description": "Pattern (* any, ? one, case-insensitive); omit for proposed.",
             "type": "string"
           }
         },
@@ -45949,7 +45966,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List traces, newest first, each with its root span, duration, services, releases, and error span count. Filter by project_id, since and until, service_name, release, environment, status (error or ok), or min_duration_ms. For the next page, send cursor_time and cursor_trace_id from next_cursor. Open one trace with traces_investigate."
+        "summary": "List traces, newest first, with root span, duration, services, releases, and error span count. Page with next_cursor. Inspect one with traces_investigate."
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -45957,56 +45974,56 @@
         "description": "Query parameters for recent trace overviews.",
         "properties": {
           "cursor_time": {
-            "description": "Exclusive cursor timestamp returned by a prior cursor page.",
+            "description": "Cursor time (next_cursor).",
             "type": "string"
           },
           "cursor_trace_id": {
-            "description": "Exclusive trace ID returned by a prior cursor page.",
+            "description": "Cursor trace ID.",
             "type": "string"
           },
           "environment": {
-            "description": "Optional environment filter.",
+            "description": "Environment.",
             "type": "string"
           },
           "limit": {
-            "description": "Maximum number of traces returned.",
+            "description": "Max traces.",
             "format": "int64",
             "maximum": 500,
             "minimum": 1,
             "type": "integer"
           },
           "min_duration_ms": {
-            "description": "Optional minimum end-to-end duration in milliseconds.",
+            "description": "Min duration (ms).",
             "format": "int64",
             "type": "integer"
           },
           "project_id": {
-            "description": "Optional project filter.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "project_ids": {
-            "description": "Optional comma-separated set of two to fifty project IDs.",
+            "description": "2 to 50 comma-separated project IDs.",
             "type": "string"
           },
           "release": {
-            "description": "Optional release filter.",
+            "description": "Release.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional service participating anywhere in the trace.",
+            "description": "Service in trace.",
             "type": "string"
           },
           "since": {
-            "description": "Optional lower time bound (positive compact duration such as `24h`/`7d`, or RFC3339).",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "status": {
-            "description": "Optional trace health filter (`error` or `ok`).",
+            "description": "error or ok.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive upper time bound as an RFC3339 timestamp; must be later than `since`.",
+            "description": "End RFC 3339, after since.",
             "type": "string"
           }
         },
@@ -46285,7 +46302,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List recorded product actions, such as page views, taps, and custom events, newest first. Filter by project_id, since and until, name, distinct_id, session_id, service_name, release, or environment. For the next page, send cursor_time and cursor_id from next_cursor. For application log lines, use logs_list."
+        "summary": "List recorded product actions (page views, taps, custom events), newest first. Page with next_cursor. For application logs, use logs_list."
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -46293,60 +46310,60 @@
         "description": "Query parameters for action listing.",
         "properties": {
           "cursor_id": {
-            "description": "Exclusive cursor action ID returned by a prior cursor page.",
+            "description": "Cursor ID (next_cursor).",
             "format": "uuid",
             "type": "string"
           },
           "cursor_time": {
-            "description": "Exclusive cursor timestamp returned by a prior cursor page.",
+            "description": "Cursor time (next_cursor).",
             "type": "string"
           },
           "distinct_id": {
-            "description": "Optional actor filter.",
+            "description": "Actor or distinct ID.",
             "type": "string"
           },
           "environment": {
-            "description": "Optional environment filter.",
+            "description": "Environment.",
             "type": "string"
           },
           "limit": {
-            "description": "Maximum number of rows to return.",
+            "description": "Max rows.",
             "format": "int64",
             "maximum": 500,
             "minimum": 1,
             "type": "integer"
           },
           "name": {
-            "description": "Optional action name filter.",
+            "description": "Action name.",
             "type": "string"
           },
           "project_id": {
-            "description": "Optional project filter.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "project_ids": {
-            "description": "Optional comma-separated set of two to fifty project IDs.",
+            "description": "2 to 50 comma-separated project IDs.",
             "type": "string"
           },
           "release": {
-            "description": "Optional release filter.",
+            "description": "Release.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional logical service-name filter.",
+            "description": "Service name.",
             "type": "string"
           },
           "session_id": {
-            "description": "Optional exact session filter, such as an example session from product analytics.",
+            "description": "Session ID (from analytics).",
             "type": "string"
           },
           "since": {
-            "description": "Optional lower time bound (positive compact duration such as `24h`/`7d`, or RFC3339).",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive upper time bound as an RFC3339 timestamp; must be later than `since`.",
+            "description": "End RFC 3339, after since.",
             "type": "string"
           }
         },
@@ -46555,7 +46572,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List single metric samples, newest first, without aggregating them. Filter by project_id, name, since and until, service_name, release, or environment. For the next page, send cursor_time and cursor_id from next_cursor. For totals or averages over time, use metrics_series."
+        "summary": "List raw metric samples, newest first, without aggregation. Page with next_cursor. For aggregated series, use metrics_series."
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -46563,52 +46580,52 @@
         "description": "Query parameters for public SDK metric reads.",
         "properties": {
           "cursor_id": {
-            "description": "Stable metric ID returned by the previous cursor page.",
+            "description": "Cursor ID (next_cursor).",
             "format": "uuid",
             "type": "string"
           },
           "cursor_time": {
-            "description": "Timestamp returned by the previous cursor page.",
+            "description": "Cursor time (next_cursor).",
             "type": "string"
           },
           "environment": {
-            "description": "Optional environment filter.",
+            "description": "Environment.",
             "type": "string"
           },
           "limit": {
-            "description": "Maximum number of rows returned.",
+            "description": "Max rows.",
             "format": "int64",
             "maximum": 500,
             "minimum": 1,
             "type": "integer"
           },
           "name": {
-            "description": "Optional metric-name filter.",
+            "description": "Metric name.",
             "type": "string"
           },
           "project_id": {
-            "description": "Optional project filter.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "project_ids": {
-            "description": "Optional comma-separated set of two to fifty project IDs.",
+            "description": "2 to 50 comma-separated project IDs.",
             "type": "string"
           },
           "release": {
-            "description": "Optional release filter.",
+            "description": "Release.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional logical service-name filter.",
+            "description": "Service name.",
             "type": "string"
           },
           "since": {
-            "description": "Optional lower time bound (positive compact duration such as `24h`/`7d`, or RFC3339).",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive upper time bound as an RFC3339 timestamp; must be later than `since`.",
+            "description": "End RFC 3339, after since.",
             "type": "string"
           }
         },
@@ -46784,7 +46801,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List releases per project, environment, and service, newest first, with their event counts and reported health. Filter by project_id, since and until, release, service_name, or environment. For the next page, send the cursor fields from next_cursor. Open one release with releases_investigate."
+        "summary": "List releases per project, environment, and service, newest first, with counts and health. Page with next_cursor. Inspect one with releases_investigate."
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -46792,60 +46809,60 @@
         "description": "Query parameters for release listing.",
         "properties": {
           "cursor_environment": {
-            "description": "Environment returned by a prior release page.",
+            "description": "Cursor environment.",
             "type": "string"
           },
           "cursor_project_id": {
-            "description": "Project ID returned by a prior release page.",
+            "description": "Cursor project ID.",
             "format": "uuid",
             "type": "string"
           },
           "cursor_release": {
-            "description": "Release value returned by a prior release page.",
+            "description": "Cursor release.",
             "type": "string"
           },
           "cursor_service_name": {
-            "description": "Service name returned by a prior release page.",
+            "description": "Cursor service.",
             "type": "string"
           },
           "cursor_time": {
-            "description": "Last-seen timestamp returned by a prior release page.",
+            "description": "Cursor time (next_cursor).",
             "type": "string"
           },
           "environment": {
-            "description": "Optional environment filter.",
+            "description": "Environment.",
             "type": "string"
           },
           "limit": {
-            "description": "Maximum number of rows to return.",
+            "description": "Max rows.",
             "format": "int64",
             "maximum": 500,
             "minimum": 1,
             "type": "integer"
           },
           "project_id": {
-            "description": "Optional project filter.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "project_ids": {
-            "description": "Optional comma-separated set of two to fifty project IDs.",
+            "description": "2 to 50 comma-separated project IDs.",
             "type": "string"
           },
           "release": {
-            "description": "Optional release filter.",
+            "description": "Release.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional logical service-name filter.",
+            "description": "Service name.",
             "type": "string"
           },
           "since": {
-            "description": "Optional lower time bound (positive compact duration such as `24h`/`7d`, or RFC3339).",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive upper time bound as an RFC3339 timestamp; must be later than `since`.",
+            "description": "End RFC 3339, after since.",
             "type": "string"
           }
         },
@@ -47152,7 +47169,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Read one metric as time buckets for one project: project_id, the metric name, and since are required. Optionally group by service_name, release, or environment, and set the bucket interval. Each series states how it was aggregated and what coverage limits apply. For what a metric means, use metrics_investigate."
+        "summary": "Read one metric as aggregated time buckets with aggregation semantics and coverage limits. For metric meaning and exemplars, use metrics_investigate."
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -47160,47 +47177,47 @@
         "description": "Query parameters for one project's metric time series.",
         "properties": {
           "environment": {
-            "description": "Optional exact environment filter.",
+            "description": "Environment.",
             "type": "string"
           },
           "group_by": {
-            "description": "Optional fixed low-cardinality dimension (`none`, `service_name`, `release`, or\n`environment`).",
+            "description": "Group by: none, service_name, release, environment.",
             "type": "string"
           },
           "interval": {
-            "description": "Optional bucket interval (`auto`, `1m`, `5m`, `15m`, `1h`, `6h`, or `1d`).",
+            "description": "Bucket: auto, 1m, 5m, 15m, 1h, 6h, 1d.",
             "type": "string"
           },
           "name": {
-            "description": "Required exact metric name.",
+            "description": "Metric name.",
             "type": "string"
           },
           "project_id": {
-            "description": "Required project scope, represented as optional so validation can return actionable\nguidance.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "release": {
-            "description": "Optional exact release filter.",
+            "description": "Release.",
             "type": "string"
           },
           "series_limit": {
-            "description": "Optional maximum number of distinct series returned.",
+            "description": "Max distinct series.",
             "format": "uint8",
             "maximum": 20,
             "minimum": 1,
             "type": "integer"
           },
           "service_name": {
-            "description": "Optional exact service filter.",
+            "description": "Service name.",
             "type": "string"
           },
           "since": {
-            "description": "Required inclusive lower bound, as a compact duration or RFC 3339 timestamp.",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive RFC 3339 upper bound; defaults to the request time.",
+            "description": "End RFC 3339 (default now).",
             "type": "string"
           }
         },
@@ -47695,7 +47712,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Count one project's issues, logs, traces, actions, and metrics in time buckets over one window: project_id and since are required. Each signal has its total, peak, and coverage limits, so you can see when traffic or errors rose or fell. Use it first to find when something changed, then open that signal with issues_list, logs_list, traces_list, actions_list, or metrics_series."
+        "summary": "Count issues, logs, traces, actions, and metrics in time buckets with totals, peaks, and coverage limits. Use first to spot spikes, then open issues_list, logs_list, traces_list, actions_list, or metrics_series."
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -47703,32 +47720,32 @@
         "description": "Query parameters for one project's aligned signal-volume summary.",
         "properties": {
           "environment": {
-            "description": "Optional exact environment filter applied to every included signal.",
+            "description": "Environment across signals.",
             "type": "string"
           },
           "interval": {
-            "description": "Optional bucket interval (`auto`, `1m`, `5m`, `15m`, `1h`, `6h`, or `1d`).",
+            "description": "Bucket: auto, 1m, 5m, 15m, 1h, 6h, 1d.",
             "type": "string"
           },
           "project_id": {
-            "description": "Required owned project.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "release": {
-            "description": "Optional exact release filter applied to every included signal.",
+            "description": "Release across signals.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional exact service filter applied to every included signal.",
+            "description": "Service across signals.",
             "type": "string"
           },
           "since": {
-            "description": "Required inclusive lower bound, as a compact duration or RFC 3339 timestamp.",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive RFC 3339 upper bound; defaults to the request time.",
+            "description": "End RFC 3339 (default now).",
             "type": "string"
           }
         },
@@ -48250,39 +48267,39 @@
         "description": "Query parameters for one project's product-analytics overview.",
         "properties": {
           "environment": {
-            "description": "Optional exact environment filter.",
+            "description": "Environment.",
             "type": "string"
           },
           "interval": {
-            "description": "Optional bucket interval (`auto`, `1m`, `5m`, `15m`, `1h`, `6h`, or `1d`).",
+            "description": "Bucket: auto, 1m, 5m, 15m, 1h, 6h, 1d.",
             "type": "string"
           },
           "project_id": {
-            "description": "Required project scope, optional only for actionable validation.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "release": {
-            "description": "Optional exact release filter.",
+            "description": "Release.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional exact service filter.",
+            "description": "Service name.",
             "type": "string"
           },
           "since": {
-            "description": "Required inclusive lower bound, as a duration or RFC 3339 timestamp.",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "top_limit": {
-            "description": "Optional maximum top action, surface, and exact classified event names returned per list.",
+            "description": "Max top names per list.",
             "format": "uint8",
             "maximum": 20,
             "minimum": 1,
             "type": "integer"
           },
           "until": {
-            "description": "Optional exclusive RFC 3339 upper bound; defaults to request time.",
+            "description": "End RFC 3339 (default now).",
             "type": "string"
           }
         },
@@ -49553,7 +49570,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Answer what users do and where traffic comes from: top page views, screens, and interactions with session counts, the change from the previous period, the sample size, and example session IDs linked to their actions and traces. For sessions per traffic source or other property value, use analytics_properties; for the steps around one page or event, use analytics_paths."
+        "summary": "Show top page views, screens, and interactions with session counts, prior-period change, and examples. For traffic sources or properties, use analytics_properties; for flows, use analytics_paths."
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -49561,39 +49578,39 @@
         "description": "Query parameters for one project's product-analytics overview.",
         "properties": {
           "environment": {
-            "description": "Optional exact environment filter.",
+            "description": "Environment.",
             "type": "string"
           },
           "interval": {
-            "description": "Optional bucket interval (`auto`, `1m`, `5m`, `15m`, `1h`, `6h`, or `1d`).",
+            "description": "Bucket: auto, 1m, 5m, 15m, 1h, 6h, 1d.",
             "type": "string"
           },
           "project_id": {
-            "description": "Required project scope, optional only for actionable validation.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "release": {
-            "description": "Optional exact release filter.",
+            "description": "Release.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional exact service filter.",
+            "description": "Service name.",
             "type": "string"
           },
           "since": {
-            "description": "Required inclusive lower bound, as a duration or RFC 3339 timestamp.",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "top_limit": {
-            "description": "Optional maximum top action, surface, and exact classified event names returned per list.",
+            "description": "Max top names per list.",
             "format": "uint8",
             "maximum": 20,
             "minimum": 1,
             "type": "integer"
           },
           "until": {
-            "description": "Optional exclusive RFC 3339 upper bound; defaults to request time.",
+            "description": "End RFC 3339 (default now).",
             "type": "string"
           }
         },
@@ -50872,35 +50889,35 @@
         "description": "Query parameters for one owned project's analytics property catalog.",
         "properties": {
           "environment": {
-            "description": "Optional exact environment filter.",
+            "description": "Environment.",
             "type": "string"
           },
           "limit": {
-            "description": "Maximum returned property keys; defaults to 20 and cannot exceed 50.",
+            "description": "Max keys (1 to 50, default 20).",
             "format": "uint8",
             "maximum": 50,
             "minimum": 1,
             "type": "integer"
           },
           "project_id": {
-            "description": "Required project scope, optional only for actionable validation.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "release": {
-            "description": "Optional exact release filter.",
+            "description": "Release.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional exact service filter.",
+            "description": "Service name.",
             "type": "string"
           },
           "since": {
-            "description": "Required inclusive lower bound, as a duration or RFC 3339 timestamp.",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive RFC 3339 upper bound; defaults to request time.",
+            "description": "End RFC 3339 (default now).",
             "type": "string"
           }
         },
@@ -51547,7 +51564,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Answer traffic source and attribution questions: captured property keys with their top values, sessions per value, the change from the previous period, and example sessions. The browser SDK captures tag.utm_source, tag.utm_medium, tag.utm_campaign, and tag.referrer_domain on every event automatically. For top pages, screens, and interactions, use analytics_overview."
+        "summary": "Show property keys, top values, sessions per value, change, and examples (browser SDKs capture tag.utm_* and tag.referrer_domain). For top events, use analytics_overview."
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -51555,35 +51572,35 @@
         "description": "Query parameters for one owned project's analytics property catalog.",
         "properties": {
           "environment": {
-            "description": "Optional exact environment filter.",
+            "description": "Environment.",
             "type": "string"
           },
           "limit": {
-            "description": "Maximum returned property keys; defaults to 20 and cannot exceed 50.",
+            "description": "Max keys (1 to 50, default 20).",
             "format": "uint8",
             "maximum": 50,
             "minimum": 1,
             "type": "integer"
           },
           "project_id": {
-            "description": "Required project scope, optional only for actionable validation.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "release": {
-            "description": "Optional exact release filter.",
+            "description": "Release.",
             "type": "string"
           },
           "service_name": {
-            "description": "Optional exact service filter.",
+            "description": "Service name.",
             "type": "string"
           },
           "since": {
-            "description": "Required inclusive lower bound, as a duration or RFC 3339 timestamp.",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive RFC 3339 upper bound; defaults to request time.",
+            "description": "End RFC 3339 (default now).",
             "type": "string"
           }
         },
@@ -52259,12 +52276,12 @@
             "description": "One exact classified product-event selector.",
             "properties": {
               "event_name": {
-                "description": "Stable route template, screen name, or bounded action name.",
+                "description": "Route, screen, or action name.",
                 "type": "string"
               },
               "kind": {
                 "$ref": "#/$defs/SdkProductAnalyticsEventKind",
-                "description": "Supported classified event kind."
+                "description": "Event kind."
               }
             },
             "required": [
@@ -52307,17 +52324,17 @@
                 "type": "null"
               }
             ],
-            "description": "Unit used for ordering and counting; defaults to explicit sessions."
+            "description": "Counting unit (default session)."
           },
           "breakdown_property": {
-            "description": "Optional safe property key, such as `tag.utm_source`, that splits units by its first\ncaptured value; version 2 only.",
+            "description": "Property key (tag.utm_source) to split by.",
             "type": [
               "string",
               "null"
             ]
           },
           "conversion_window_seconds": {
-            "description": "Maximum seconds allowed between the first and final matched steps.",
+            "description": "Max seconds first to last step.",
             "format": "uint32",
             "minimum": 0,
             "type": [
@@ -52326,44 +52343,44 @@
             ]
           },
           "environment": {
-            "description": "Optional exact environment filter.",
+            "description": "Environment.",
             "type": [
               "string",
               "null"
             ]
           },
           "project_id": {
-            "description": "Required project scope, optional only for actionable validation.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "release": {
-            "description": "Optional exact release filter.",
+            "description": "Release.",
             "type": [
               "string",
               "null"
             ]
           },
           "service_name": {
-            "description": "Optional exact service filter.",
+            "description": "Service name.",
             "type": [
               "string",
               "null"
             ]
           },
           "since": {
-            "description": "Required inclusive lower bound, as a duration or RFC 3339 timestamp.",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "steps": {
-            "description": "Two through eight exact ordered steps.",
+            "description": "2 to 8 ordered steps.",
             "items": {
               "$ref": "#/$defs/SdkProductAnalyticsEventRequest"
             },
             "type": "array"
           },
           "until": {
-            "description": "Optional exclusive RFC 3339 upper bound; defaults to request time.",
+            "description": "End RFC 3339 (default now).",
             "type": [
               "string",
               "null"
@@ -53012,7 +53029,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Measure conversion through 2 to 8 ordered steps in one project, such as a pricing page view and then a signup interaction: the units that reached and stopped at each step, the change from the previous period, and example units at every step. Each step is a kind (page_view, screen_view, or interaction) and an event_name. Set breakdown_property, such as tag.utm_source, to split by a property, and conversion_window_seconds to limit the time from the first to the last step. For one outcome across segments, use analytics_segments_compare."
+        "summary": "Measure conversion across 2 to 8 ordered steps with prior-period change, optional breakdown_property split, and example units. For segments on one outcome, use analytics_segments_compare."
       },
       "input_schema": {
         "$defs": {
@@ -53041,12 +53058,12 @@
             "description": "One exact classified product-event selector.",
             "properties": {
               "event_name": {
-                "description": "Stable route template, screen name, or bounded action name.",
+                "description": "Route, screen, or action name.",
                 "type": "string"
               },
               "kind": {
                 "$ref": "#/$defs/SdkProductAnalyticsEventKind",
-                "description": "Supported classified event kind."
+                "description": "Event kind."
               }
             },
             "required": [
@@ -53089,17 +53106,17 @@
                 "type": "null"
               }
             ],
-            "description": "Unit used for ordering and counting; defaults to explicit sessions."
+            "description": "Counting unit (default session)."
           },
           "breakdown_property": {
-            "description": "Optional safe property key, such as `tag.utm_source`, that splits units by its first\ncaptured value; version 2 only.",
+            "description": "Property key (tag.utm_source) to split by.",
             "type": [
               "string",
               "null"
             ]
           },
           "conversion_window_seconds": {
-            "description": "Maximum seconds allowed between the first and final matched steps.",
+            "description": "Max seconds first to last step.",
             "format": "uint32",
             "minimum": 0,
             "type": [
@@ -53108,44 +53125,44 @@
             ]
           },
           "environment": {
-            "description": "Optional exact environment filter.",
+            "description": "Environment.",
             "type": [
               "string",
               "null"
             ]
           },
           "project_id": {
-            "description": "Required project scope, optional only for actionable validation.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "release": {
-            "description": "Optional exact release filter.",
+            "description": "Release.",
             "type": [
               "string",
               "null"
             ]
           },
           "service_name": {
-            "description": "Optional exact service filter.",
+            "description": "Service name.",
             "type": [
               "string",
               "null"
             ]
           },
           "since": {
-            "description": "Required inclusive lower bound, as a duration or RFC 3339 timestamp.",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "steps": {
-            "description": "Two through eight exact ordered steps.",
+            "description": "2 to 8 ordered steps.",
             "items": {
               "$ref": "#/$defs/SdkProductAnalyticsEventRequest"
             },
             "type": "array"
           },
           "until": {
-            "description": "Optional exclusive RFC 3339 upper bound; defaults to request time.",
+            "description": "End RFC 3339 (default now).",
             "type": [
               "string",
               "null"
@@ -53823,12 +53840,12 @@
             "description": "One exact classified product-event selector.",
             "properties": {
               "event_name": {
-                "description": "Stable route template, screen name, or bounded action name.",
+                "description": "Route, screen, or action name.",
                 "type": "string"
               },
               "kind": {
                 "$ref": "#/$defs/SdkProductAnalyticsEventKind",
-                "description": "Supported classified event kind."
+                "description": "Event kind."
               }
             },
             "required": [
@@ -53896,10 +53913,10 @@
                 "type": "null"
               }
             ],
-            "description": "Version 3 only: subject kind to classify, `identified_user` (default) or\n`anonymous_subject`; the two are never merged."
+            "description": "Subject kind (default identified_user)."
           },
           "environment": {
-            "description": "Optional exact environment filter.",
+            "description": "Environment.",
             "type": [
               "string",
               "null"
@@ -53914,10 +53931,10 @@
                 "type": "null"
               }
             ],
-            "description": "Exact classified event whose subject lifecycle is measured."
+            "description": "Event; omit for all activity."
           },
           "history_period_count": {
-            "description": "Complete fixed periods observed before `since`; defaults to two.",
+            "description": "Prior periods (default 2).",
             "format": "uint8",
             "maximum": 255,
             "minimum": 0,
@@ -53935,33 +53952,33 @@
                 "type": "null"
               }
             ],
-            "description": "Fixed lifecycle period; defaults according to the selected analysis range."
+            "description": "Period width (default from range)."
           },
           "project_id": {
-            "description": "Required project scope, optional only for actionable validation.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "release": {
-            "description": "Optional exact release filter.",
+            "description": "Release.",
             "type": [
               "string",
               "null"
             ]
           },
           "service_name": {
-            "description": "Optional exact service filter.",
+            "description": "Service name.",
             "type": [
               "string",
               "null"
             ]
           },
           "since": {
-            "description": "Required inclusive lower bound, as a duration or RFC 3339 timestamp.",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive RFC 3339 upper bound; defaults to request time.",
+            "description": "End RFC 3339 (default now).",
             "type": [
               "string",
               "null"
@@ -54683,12 +54700,12 @@
             "description": "One exact classified product-event selector.",
             "properties": {
               "event_name": {
-                "description": "Stable route template, screen name, or bounded action name.",
+                "description": "Route, screen, or action name.",
                 "type": "string"
               },
               "kind": {
                 "$ref": "#/$defs/SdkProductAnalyticsEventKind",
-                "description": "Supported classified event kind."
+                "description": "Event kind."
               }
             },
             "required": [
@@ -54756,10 +54773,10 @@
                 "type": "null"
               }
             ],
-            "description": "Version 3 only: subject kind to classify, `identified_user` (default) or\n`anonymous_subject`; the two are never merged."
+            "description": "Subject kind (default identified_user)."
           },
           "environment": {
-            "description": "Optional exact environment filter.",
+            "description": "Environment.",
             "type": [
               "string",
               "null"
@@ -54774,10 +54791,10 @@
                 "type": "null"
               }
             ],
-            "description": "Exact classified event whose subject lifecycle is measured."
+            "description": "Event; omit for all activity."
           },
           "history_period_count": {
-            "description": "Complete fixed periods observed before `since`; defaults to two.",
+            "description": "Prior periods (default 2).",
             "format": "uint8",
             "maximum": 255,
             "minimum": 0,
@@ -54795,33 +54812,33 @@
                 "type": "null"
               }
             ],
-            "description": "Fixed lifecycle period; defaults according to the selected analysis range."
+            "description": "Period width (default from range)."
           },
           "project_id": {
-            "description": "Required project scope, optional only for actionable validation.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "release": {
-            "description": "Optional exact release filter.",
+            "description": "Release.",
             "type": [
               "string",
               "null"
             ]
           },
           "service_name": {
-            "description": "Optional exact service filter.",
+            "description": "Service name.",
             "type": [
               "string",
               "null"
             ]
           },
           "since": {
-            "description": "Required inclusive lower bound, as a duration or RFC 3339 timestamp.",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive RFC 3339 upper bound; defaults to request time.",
+            "description": "End RFC 3339 (default now).",
             "type": [
               "string",
               "null"
@@ -55514,7 +55531,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Sort the users or anonymous browsers of one project into new, returning, resurrected, and dormant for each period, for one event or all activity, with event counts by subject kind. analysis_unit is identified_user (the default) or anonymous_subject, and the two are never merged. history_period_count sets how many earlier periods decide who is new (default 2). Use it for growth and churn; for the return rate of a cohort, use analytics_retention."
+        "summary": "Classify users or anonymous browsers into new, returning, resurrected, and dormant per period; subject kinds never merge. For cohort return rates, use analytics_retention."
       },
       "input_schema": {
         "$defs": {
@@ -55543,12 +55560,12 @@
             "description": "One exact classified product-event selector.",
             "properties": {
               "event_name": {
-                "description": "Stable route template, screen name, or bounded action name.",
+                "description": "Route, screen, or action name.",
                 "type": "string"
               },
               "kind": {
                 "$ref": "#/$defs/SdkProductAnalyticsEventKind",
-                "description": "Supported classified event kind."
+                "description": "Event kind."
               }
             },
             "required": [
@@ -55616,10 +55633,10 @@
                 "type": "null"
               }
             ],
-            "description": "Version 3 only: subject kind to classify, `identified_user` (default) or\n`anonymous_subject`; the two are never merged."
+            "description": "Subject kind (default identified_user)."
           },
           "environment": {
-            "description": "Optional exact environment filter.",
+            "description": "Environment.",
             "type": [
               "string",
               "null"
@@ -55634,10 +55651,10 @@
                 "type": "null"
               }
             ],
-            "description": "Exact classified event whose subject lifecycle is measured."
+            "description": "Event; omit for all activity."
           },
           "history_period_count": {
-            "description": "Complete fixed periods observed before `since`; defaults to two.",
+            "description": "Prior periods (default 2).",
             "format": "uint8",
             "maximum": 255,
             "minimum": 0,
@@ -55655,33 +55672,33 @@
                 "type": "null"
               }
             ],
-            "description": "Fixed lifecycle period; defaults according to the selected analysis range."
+            "description": "Period width (default from range)."
           },
           "project_id": {
-            "description": "Required project scope, optional only for actionable validation.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "release": {
-            "description": "Optional exact release filter.",
+            "description": "Release.",
             "type": [
               "string",
               "null"
             ]
           },
           "service_name": {
-            "description": "Optional exact service filter.",
+            "description": "Service name.",
             "type": [
               "string",
               "null"
             ]
           },
           "since": {
-            "description": "Required inclusive lower bound, as a duration or RFC 3339 timestamp.",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive RFC 3339 upper bound; defaults to request time.",
+            "description": "End RFC 3339 (default now).",
             "type": [
               "string",
               "null"
@@ -56403,12 +56420,12 @@
             "description": "One exact classified product-event selector.",
             "properties": {
               "event_name": {
-                "description": "Stable route template, screen name, or bounded action name.",
+                "description": "Route, screen, or action name.",
                 "type": "string"
               },
               "kind": {
                 "$ref": "#/$defs/SdkProductAnalyticsEventKind",
-                "description": "Supported classified event kind."
+                "description": "Event kind."
               }
             },
             "required": [
@@ -56437,11 +56454,11 @@
             "description": "One exact privacy-safe analytics property predicate.",
             "properties": {
               "key": {
-                "description": "Stable standard-context key or `tag.`-prefixed custom key.",
+                "description": "Standard or tag.* key.",
                 "type": "string"
               },
               "value": {
-                "description": "Exact bounded string value.",
+                "description": "Exact value.",
                 "type": "string"
               }
             },
@@ -56458,17 +56475,17 @@
         "properties": {
           "anchor": {
             "$ref": "#/$defs/SdkProductAnalyticsEventRequest",
-            "description": "Exact classified event anchoring each session path."
+            "description": "Anchor event."
           },
           "collapse_repeated": {
-            "description": "Whether immediately repeated identical events collapse to one node.",
+            "description": "Collapse adjacent duplicates.",
             "type": [
               "boolean",
               "null"
             ]
           },
           "depth": {
-            "description": "Maximum adjacent named events on the selected side of the anchor.",
+            "description": "Max steps from anchor.",
             "format": "uint8",
             "maximum": 255,
             "minimum": 0,
@@ -56479,17 +56496,17 @@
           },
           "direction": {
             "$ref": "#/$defs/SdkProductAnalyticsPathDirection",
-            "description": "Whether to inspect named events following or preceding the anchor."
+            "description": "Direction from anchor."
           },
           "environment": {
-            "description": "Optional exact environment filter.",
+            "description": "Environment.",
             "type": [
               "string",
               "null"
             ]
           },
           "path_limit": {
-            "description": "Maximum highest-volume path aggregates returned.",
+            "description": "Max top paths.",
             "format": "uint8",
             "maximum": 20,
             "minimum": 1,
@@ -56499,37 +56516,37 @@
             ]
           },
           "project_id": {
-            "description": "Required project scope, optional only for actionable validation.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "property_filters": {
-            "description": "Zero through four exact safe predicates applied only to the anchor event.",
+            "description": "0 to 4 anchor property filters (AND).",
             "items": {
               "$ref": "#/$defs/SdkProductAnalyticsSegmentPropertyFilterRequest"
             },
             "type": "array"
           },
           "release": {
-            "description": "Optional exact release filter.",
+            "description": "Release.",
             "type": [
               "string",
               "null"
             ]
           },
           "service_name": {
-            "description": "Optional exact service filter.",
+            "description": "Service name.",
             "type": [
               "string",
               "null"
             ]
           },
           "since": {
-            "description": "Required inclusive lower bound, as a duration or RFC 3339 timestamp.",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive RFC 3339 upper bound; defaults to request time.",
+            "description": "End RFC 3339 (default now).",
             "type": [
               "string",
               "null"
@@ -57376,7 +57393,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Answer what users do before or after one page view or event: bounded session paths with session counts, the change from the previous period, and example sessions. For top pages, screens, and interactions overall, use analytics_overview."
+        "summary": "Show session paths before or after an anchor event with counts, prior-period change, and examples. For top events overall, use analytics_overview."
       },
       "input_schema": {
         "$defs": {
@@ -57405,12 +57422,12 @@
             "description": "One exact classified product-event selector.",
             "properties": {
               "event_name": {
-                "description": "Stable route template, screen name, or bounded action name.",
+                "description": "Route, screen, or action name.",
                 "type": "string"
               },
               "kind": {
                 "$ref": "#/$defs/SdkProductAnalyticsEventKind",
-                "description": "Supported classified event kind."
+                "description": "Event kind."
               }
             },
             "required": [
@@ -57439,11 +57456,11 @@
             "description": "One exact privacy-safe analytics property predicate.",
             "properties": {
               "key": {
-                "description": "Stable standard-context key or `tag.`-prefixed custom key.",
+                "description": "Standard or tag.* key.",
                 "type": "string"
               },
               "value": {
-                "description": "Exact bounded string value.",
+                "description": "Exact value.",
                 "type": "string"
               }
             },
@@ -57460,17 +57477,17 @@
         "properties": {
           "anchor": {
             "$ref": "#/$defs/SdkProductAnalyticsEventRequest",
-            "description": "Exact classified event anchoring each session path."
+            "description": "Anchor event."
           },
           "collapse_repeated": {
-            "description": "Whether immediately repeated identical events collapse to one node.",
+            "description": "Collapse adjacent duplicates.",
             "type": [
               "boolean",
               "null"
             ]
           },
           "depth": {
-            "description": "Maximum adjacent named events on the selected side of the anchor.",
+            "description": "Max steps from anchor.",
             "format": "uint8",
             "maximum": 255,
             "minimum": 0,
@@ -57481,17 +57498,17 @@
           },
           "direction": {
             "$ref": "#/$defs/SdkProductAnalyticsPathDirection",
-            "description": "Whether to inspect named events following or preceding the anchor."
+            "description": "Direction from anchor."
           },
           "environment": {
-            "description": "Optional exact environment filter.",
+            "description": "Environment.",
             "type": [
               "string",
               "null"
             ]
           },
           "path_limit": {
-            "description": "Maximum highest-volume path aggregates returned.",
+            "description": "Max top paths.",
             "format": "uint8",
             "maximum": 20,
             "minimum": 1,
@@ -57501,37 +57518,37 @@
             ]
           },
           "project_id": {
-            "description": "Required project scope, optional only for actionable validation.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "property_filters": {
-            "description": "Zero through four exact safe predicates applied only to the anchor event.",
+            "description": "0 to 4 anchor property filters (AND).",
             "items": {
               "$ref": "#/$defs/SdkProductAnalyticsSegmentPropertyFilterRequest"
             },
             "type": "array"
           },
           "release": {
-            "description": "Optional exact release filter.",
+            "description": "Release.",
             "type": [
               "string",
               "null"
             ]
           },
           "service_name": {
-            "description": "Optional exact service filter.",
+            "description": "Service name.",
             "type": [
               "string",
               "null"
             ]
           },
           "since": {
-            "description": "Required inclusive lower bound, as a duration or RFC 3339 timestamp.",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "until": {
-            "description": "Optional exclusive RFC 3339 upper bound; defaults to request time.",
+            "description": "End RFC 3339 (default now).",
             "type": [
               "string",
               "null"
@@ -58407,12 +58424,12 @@
             "description": "One exact classified product-event selector.",
             "properties": {
               "event_name": {
-                "description": "Stable route template, screen name, or bounded action name.",
+                "description": "Route, screen, or action name.",
                 "type": "string"
               },
               "kind": {
                 "$ref": "#/$defs/SdkProductAnalyticsEventKind",
-                "description": "Supported classified event kind."
+                "description": "Event kind."
               }
             },
             "required": [
@@ -58505,7 +58522,7 @@
                 "type": "null"
               }
             ],
-            "description": "Version 4 only: subject kind to measure, `identified_user` (default) or\n`anonymous_subject`; the two are never merged."
+            "description": "Subject kind (default identified_user)."
           },
           "cohort_mode": {
             "anyOf": [
@@ -58516,10 +58533,10 @@
                 "type": "null"
               }
             ],
-            "description": "Anchor mode; version 1 supports first-in-range cohorts only."
+            "description": "Cohort anchor mode."
           },
           "environment": {
-            "description": "Optional exact environment filter.",
+            "description": "Environment.",
             "type": [
               "string",
               "null"
@@ -58534,10 +58551,10 @@
                 "type": "null"
               }
             ],
-            "description": "Fixed retention period width; defaults according to the selected query range."
+            "description": "Period width (default from range)."
           },
           "interval_count": {
-            "description": "Number of zero-based periods to evaluate; defaults to ten.",
+            "description": "Periods (default 10).",
             "format": "uint8",
             "maximum": 255,
             "minimum": 0,
@@ -58555,15 +58572,15 @@
                 "type": "null"
               }
             ],
-            "description": "Exact-period or rolling retention; defaults to exact-period retention."
+            "description": "Exact or rolling (default return_on)."
           },
           "project_id": {
-            "description": "Required project scope, optional only for actionable validation.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "release": {
-            "description": "Optional exact release filter.",
+            "description": "Release.",
             "type": [
               "string",
               "null"
@@ -58578,17 +58595,17 @@
                 "type": "null"
               }
             ],
-            "description": "Exact event that qualifies a return after the anchor."
+            "description": "Return event."
           },
           "service_name": {
-            "description": "Optional exact service filter.",
+            "description": "Service name.",
             "type": [
               "string",
               "null"
             ]
           },
           "since": {
-            "description": "Required inclusive lower bound, as a duration or RFC 3339 timestamp.",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "start_event": {
@@ -58600,10 +58617,10 @@
                 "type": "null"
               }
             ],
-            "description": "Exact event that anchors each subject."
+            "description": "Cohort start event."
           },
           "until": {
-            "description": "Optional exclusive RFC 3339 upper bound; defaults to request time.",
+            "description": "End RFC 3339 (default now).",
             "type": [
               "string",
               "null"
@@ -59621,12 +59638,12 @@
             "description": "One exact classified product-event selector.",
             "properties": {
               "event_name": {
-                "description": "Stable route template, screen name, or bounded action name.",
+                "description": "Route, screen, or action name.",
                 "type": "string"
               },
               "kind": {
                 "$ref": "#/$defs/SdkProductAnalyticsEventKind",
-                "description": "Supported classified event kind."
+                "description": "Event kind."
               }
             },
             "required": [
@@ -59719,7 +59736,7 @@
                 "type": "null"
               }
             ],
-            "description": "Version 4 only: subject kind to measure, `identified_user` (default) or\n`anonymous_subject`; the two are never merged."
+            "description": "Subject kind (default identified_user)."
           },
           "cohort_mode": {
             "anyOf": [
@@ -59730,10 +59747,10 @@
                 "type": "null"
               }
             ],
-            "description": "Anchor mode; version 1 supports first-in-range cohorts only."
+            "description": "Cohort anchor mode."
           },
           "environment": {
-            "description": "Optional exact environment filter.",
+            "description": "Environment.",
             "type": [
               "string",
               "null"
@@ -59748,10 +59765,10 @@
                 "type": "null"
               }
             ],
-            "description": "Fixed retention period width; defaults according to the selected query range."
+            "description": "Period width (default from range)."
           },
           "interval_count": {
-            "description": "Number of zero-based periods to evaluate; defaults to ten.",
+            "description": "Periods (default 10).",
             "format": "uint8",
             "maximum": 255,
             "minimum": 0,
@@ -59769,15 +59786,15 @@
                 "type": "null"
               }
             ],
-            "description": "Exact-period or rolling retention; defaults to exact-period retention."
+            "description": "Exact or rolling (default return_on)."
           },
           "project_id": {
-            "description": "Required project scope, optional only for actionable validation.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "release": {
-            "description": "Optional exact release filter.",
+            "description": "Release.",
             "type": [
               "string",
               "null"
@@ -59792,17 +59809,17 @@
                 "type": "null"
               }
             ],
-            "description": "Exact event that qualifies a return after the anchor."
+            "description": "Return event."
           },
           "service_name": {
-            "description": "Optional exact service filter.",
+            "description": "Service name.",
             "type": [
               "string",
               "null"
             ]
           },
           "since": {
-            "description": "Required inclusive lower bound, as a duration or RFC 3339 timestamp.",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "start_event": {
@@ -59814,10 +59831,10 @@
                 "type": "null"
               }
             ],
-            "description": "Exact event that anchors each subject."
+            "description": "Cohort start event."
           },
           "until": {
-            "description": "Optional exclusive RFC 3339 upper bound; defaults to request time.",
+            "description": "End RFC 3339 (default now).",
             "type": [
               "string",
               "null"
@@ -60835,12 +60852,12 @@
             "description": "One exact classified product-event selector.",
             "properties": {
               "event_name": {
-                "description": "Stable route template, screen name, or bounded action name.",
+                "description": "Route, screen, or action name.",
                 "type": "string"
               },
               "kind": {
                 "$ref": "#/$defs/SdkProductAnalyticsEventKind",
-                "description": "Supported classified event kind."
+                "description": "Event kind."
               }
             },
             "required": [
@@ -60933,7 +60950,7 @@
                 "type": "null"
               }
             ],
-            "description": "Version 4 only: subject kind to measure, `identified_user` (default) or\n`anonymous_subject`; the two are never merged."
+            "description": "Subject kind (default identified_user)."
           },
           "cohort_mode": {
             "anyOf": [
@@ -60944,10 +60961,10 @@
                 "type": "null"
               }
             ],
-            "description": "Anchor mode; version 1 supports first-in-range cohorts only."
+            "description": "Cohort anchor mode."
           },
           "environment": {
-            "description": "Optional exact environment filter.",
+            "description": "Environment.",
             "type": [
               "string",
               "null"
@@ -60962,10 +60979,10 @@
                 "type": "null"
               }
             ],
-            "description": "Fixed retention period width; defaults according to the selected query range."
+            "description": "Period width (default from range)."
           },
           "interval_count": {
-            "description": "Number of zero-based periods to evaluate; defaults to ten.",
+            "description": "Periods (default 10).",
             "format": "uint8",
             "maximum": 255,
             "minimum": 0,
@@ -60983,15 +61000,15 @@
                 "type": "null"
               }
             ],
-            "description": "Exact-period or rolling retention; defaults to exact-period retention."
+            "description": "Exact or rolling (default return_on)."
           },
           "project_id": {
-            "description": "Required project scope, optional only for actionable validation.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "release": {
-            "description": "Optional exact release filter.",
+            "description": "Release.",
             "type": [
               "string",
               "null"
@@ -61006,17 +61023,17 @@
                 "type": "null"
               }
             ],
-            "description": "Exact event that qualifies a return after the anchor."
+            "description": "Return event."
           },
           "service_name": {
-            "description": "Optional exact service filter.",
+            "description": "Service name.",
             "type": [
               "string",
               "null"
             ]
           },
           "since": {
-            "description": "Required inclusive lower bound, as a duration or RFC 3339 timestamp.",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "start_event": {
@@ -61028,10 +61045,10 @@
                 "type": "null"
               }
             ],
-            "description": "Exact event that anchors each subject."
+            "description": "Cohort start event."
           },
           "until": {
-            "description": "Optional exclusive RFC 3339 upper bound; defaults to request time.",
+            "description": "End RFC 3339 (default now).",
             "type": [
               "string",
               "null"
@@ -62020,7 +62037,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Measure whether users or anonymous browsers of one project come back: cohorts by all activity, or from start_event to return_event, over interval_count periods (default 10), with the change from the previous period and examples linked to their actions and traces. mode picks exact-period or rolling retention. Use it for return rates; for new, returning, and dormant counts per period, use analytics_lifecycle."
+        "summary": "Measure cohort return rates for users or anonymous browsers across all activity or start_event to return_event, with change and examples. For growth and churn counts, use analytics_lifecycle."
       },
       "input_schema": {
         "$defs": {
@@ -62049,12 +62066,12 @@
             "description": "One exact classified product-event selector.",
             "properties": {
               "event_name": {
-                "description": "Stable route template, screen name, or bounded action name.",
+                "description": "Route, screen, or action name.",
                 "type": "string"
               },
               "kind": {
                 "$ref": "#/$defs/SdkProductAnalyticsEventKind",
-                "description": "Supported classified event kind."
+                "description": "Event kind."
               }
             },
             "required": [
@@ -62147,7 +62164,7 @@
                 "type": "null"
               }
             ],
-            "description": "Version 4 only: subject kind to measure, `identified_user` (default) or\n`anonymous_subject`; the two are never merged."
+            "description": "Subject kind (default identified_user)."
           },
           "cohort_mode": {
             "anyOf": [
@@ -62158,10 +62175,10 @@
                 "type": "null"
               }
             ],
-            "description": "Anchor mode; version 1 supports first-in-range cohorts only."
+            "description": "Cohort anchor mode."
           },
           "environment": {
-            "description": "Optional exact environment filter.",
+            "description": "Environment.",
             "type": [
               "string",
               "null"
@@ -62176,10 +62193,10 @@
                 "type": "null"
               }
             ],
-            "description": "Fixed retention period width; defaults according to the selected query range."
+            "description": "Period width (default from range)."
           },
           "interval_count": {
-            "description": "Number of zero-based periods to evaluate; defaults to ten.",
+            "description": "Periods (default 10).",
             "format": "uint8",
             "maximum": 255,
             "minimum": 0,
@@ -62197,15 +62214,15 @@
                 "type": "null"
               }
             ],
-            "description": "Exact-period or rolling retention; defaults to exact-period retention."
+            "description": "Exact or rolling (default return_on)."
           },
           "project_id": {
-            "description": "Required project scope, optional only for actionable validation.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": "string"
           },
           "release": {
-            "description": "Optional exact release filter.",
+            "description": "Release.",
             "type": [
               "string",
               "null"
@@ -62220,17 +62237,17 @@
                 "type": "null"
               }
             ],
-            "description": "Exact event that qualifies a return after the anchor."
+            "description": "Return event."
           },
           "service_name": {
-            "description": "Optional exact service filter.",
+            "description": "Service name.",
             "type": [
               "string",
               "null"
             ]
           },
           "since": {
-            "description": "Required inclusive lower bound, as a duration or RFC 3339 timestamp.",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": "string"
           },
           "start_event": {
@@ -62242,10 +62259,10 @@
                 "type": "null"
               }
             ],
-            "description": "Exact event that anchors each subject."
+            "description": "Cohort start event."
           },
           "until": {
-            "description": "Optional exclusive RFC 3339 upper bound; defaults to request time.",
+            "description": "End RFC 3339 (default now).",
             "type": [
               "string",
               "null"
@@ -63263,12 +63280,12 @@
             "description": "One exact classified product-event selector.",
             "properties": {
               "event_name": {
-                "description": "Stable route template, screen name, or bounded action name.",
+                "description": "Route, screen, or action name.",
                 "type": "string"
               },
               "kind": {
                 "$ref": "#/$defs/SdkProductAnalyticsEventKind",
-                "description": "Supported classified event kind."
+                "description": "Event kind."
               }
             },
             "required": [
@@ -63282,11 +63299,11 @@
             "description": "One exact privacy-safe analytics property predicate.",
             "properties": {
               "key": {
-                "description": "Stable standard-context key or `tag.`-prefixed custom key.",
+                "description": "Standard or tag.* key.",
                 "type": "string"
               },
               "value": {
-                "description": "Exact bounded string value.",
+                "description": "Exact value.",
                 "type": "string"
               }
             },
@@ -63301,36 +63318,36 @@
             "description": "One named exact context segment.",
             "properties": {
               "environment": {
-                "description": "Optional exact environment filter.",
+                "description": "Environment.",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "key": {
-                "description": "Stable machine-safe key unique inside the request.",
+                "description": "Unique segment key.",
                 "type": "string"
               },
               "label": {
-                "description": "Short human-readable label.",
+                "description": "Segment label.",
                 "type": "string"
               },
               "property_filters": {
-                "description": "Zero through four exact safe property predicates combined with logical AND.",
+                "description": "0 to 4 property filters (AND).",
                 "items": {
                   "$ref": "#/$defs/SdkProductAnalyticsSegmentPropertyFilterRequest"
                 },
                 "type": "array"
               },
               "release": {
-                "description": "Optional exact release filter.",
+                "description": "Release.",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "service_name": {
-                "description": "Optional exact service filter.",
+                "description": "Service name.",
                 "type": [
                   "string",
                   "null"
@@ -63377,17 +63394,17 @@
                 "type": "null"
               }
             ],
-            "description": "Unit used for eligibility and reach; defaults to explicit sessions."
+            "description": "Counting unit (default session)."
           },
           "interval": {
-            "description": "Optional bucket interval (`auto`, `1m`, `5m`, `15m`, `1h`, `6h`, or `1d`).",
+            "description": "Bucket: auto, 1m, 5m, 15m, 1h, 6h, 1d.",
             "type": [
               "string",
               "null"
             ]
           },
           "project_id": {
-            "description": "Required project scope, optional only so validation can provide recovery guidance.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": [
               "string",
@@ -63395,14 +63412,14 @@
             ]
           },
           "segments": {
-            "description": "Two through four named context segments; the first is the descriptive baseline.",
+            "description": "2 to 4 segments; first is baseline.",
             "items": {
               "$ref": "#/$defs/SdkProductAnalyticsSegmentRequest"
             },
             "type": "array"
           },
           "since": {
-            "description": "Required inclusive lower bound, as a compact duration or RFC 3339 timestamp.",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": [
               "string",
               "null"
@@ -63410,10 +63427,10 @@
           },
           "target": {
             "$ref": "#/$defs/SdkProductAnalyticsEventRequest",
-            "description": "Exact outcome measured inside every segment."
+            "description": "Outcome event."
           },
           "until": {
-            "description": "Optional exclusive RFC 3339 upper bound; defaults to request time.",
+            "description": "End RFC 3339 (default now).",
             "type": [
               "string",
               "null"
@@ -64406,7 +64423,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Compare how often one outcome happens across 2 to 4 segments of one project, such as traffic sources, releases, or environments: each segment's conversion with its change from the previous period, sample size, confidence, and example units. The first segment is the baseline. Use it to compare groups on one outcome; for ordered steps, use analytics_funnel, and for the top values of a property, use analytics_properties."
+        "summary": "Compare one outcome across 2 to 4 segments (first is baseline) with change, sample size, confidence, and examples. For ordered steps, use analytics_funnel; for property values, use analytics_properties."
       },
       "input_schema": {
         "$defs": {
@@ -64435,12 +64452,12 @@
             "description": "One exact classified product-event selector.",
             "properties": {
               "event_name": {
-                "description": "Stable route template, screen name, or bounded action name.",
+                "description": "Route, screen, or action name.",
                 "type": "string"
               },
               "kind": {
                 "$ref": "#/$defs/SdkProductAnalyticsEventKind",
-                "description": "Supported classified event kind."
+                "description": "Event kind."
               }
             },
             "required": [
@@ -64454,11 +64471,11 @@
             "description": "One exact privacy-safe analytics property predicate.",
             "properties": {
               "key": {
-                "description": "Stable standard-context key or `tag.`-prefixed custom key.",
+                "description": "Standard or tag.* key.",
                 "type": "string"
               },
               "value": {
-                "description": "Exact bounded string value.",
+                "description": "Exact value.",
                 "type": "string"
               }
             },
@@ -64473,36 +64490,36 @@
             "description": "One named exact context segment.",
             "properties": {
               "environment": {
-                "description": "Optional exact environment filter.",
+                "description": "Environment.",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "key": {
-                "description": "Stable machine-safe key unique inside the request.",
+                "description": "Unique segment key.",
                 "type": "string"
               },
               "label": {
-                "description": "Short human-readable label.",
+                "description": "Segment label.",
                 "type": "string"
               },
               "property_filters": {
-                "description": "Zero through four exact safe property predicates combined with logical AND.",
+                "description": "0 to 4 property filters (AND).",
                 "items": {
                   "$ref": "#/$defs/SdkProductAnalyticsSegmentPropertyFilterRequest"
                 },
                 "type": "array"
               },
               "release": {
-                "description": "Optional exact release filter.",
+                "description": "Release.",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "service_name": {
-                "description": "Optional exact service filter.",
+                "description": "Service name.",
                 "type": [
                   "string",
                   "null"
@@ -64549,17 +64566,17 @@
                 "type": "null"
               }
             ],
-            "description": "Unit used for eligibility and reach; defaults to explicit sessions."
+            "description": "Counting unit (default session)."
           },
           "interval": {
-            "description": "Optional bucket interval (`auto`, `1m`, `5m`, `15m`, `1h`, `6h`, or `1d`).",
+            "description": "Bucket: auto, 1m, 5m, 15m, 1h, 6h, 1d.",
             "type": [
               "string",
               "null"
             ]
           },
           "project_id": {
-            "description": "Required project scope, optional only so validation can provide recovery guidance.",
+            "description": "Project ID (projects_list).",
             "format": "uuid",
             "type": [
               "string",
@@ -64567,14 +64584,14 @@
             ]
           },
           "segments": {
-            "description": "Two through four named context segments; the first is the descriptive baseline.",
+            "description": "2 to 4 segments; first is baseline.",
             "items": {
               "$ref": "#/$defs/SdkProductAnalyticsSegmentRequest"
             },
             "type": "array"
           },
           "since": {
-            "description": "Required inclusive lower bound, as a compact duration or RFC 3339 timestamp.",
+            "description": "Start: 24h, 7d, or RFC 3339.",
             "type": [
               "string",
               "null"
@@ -64582,10 +64599,10 @@
           },
           "target": {
             "$ref": "#/$defs/SdkProductAnalyticsEventRequest",
-            "description": "Exact outcome measured inside every segment."
+            "description": "Outcome event."
           },
           "until": {
-            "description": "Optional exclusive RFC 3339 upper bound; defaults to request time.",
+            "description": "End RFC 3339 (default now).",
             "type": [
               "string",
               "null"
@@ -65578,7 +65595,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List the projects this connection can read, with each project's ID, name, creation time, setup status, and latest release and environment. Call it first, because most tools need a project_id from it. It takes no input and lists only the projects approved for this connection. To make a new project, use projects_create."
+        "summary": "List projects this connection can read (project_id, name, setup status, latest release and environment). Call first for a project_id. To create one, use projects_create."
       },
       "input_schema": {
         "additionalProperties": false,
@@ -65835,12 +65852,13 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Check whether one project holds sample data, by project_id from projects_list, with the count of sample issue events, logs, trace spans, and actions. Use it before projects_sample_data_load or projects_sample_data_remove, or to tell sample events from real ones. It only reads, and it counts no real events."
+        "summary": "Check whether a project holds sample data by project_id (projects_list), with sample counts per signal. Read-only; ignores real events. Use before projects_sample_data_load or projects_sample_data_remove."
       },
       "input_schema": {
         "additionalProperties": false,
         "properties": {
           "project_id": {
+            "description": "Project ID from projects_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           }
@@ -65913,13 +65931,14 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Mark one issue resolved, by issue_id from issues_list, once its fix has shipped. Its next event reopens it as a regression within about a minute. Needs the write scope and an account that may manage the project, and resolving it again gives the same result. Returns the changed issue. To set aside an issue you will not fix, use issues_archive; to undo, use issues_reopen.",
+        "summary": "Resolve an issue by issue_id (issues_list) after a fix ships; a later event reopens it as a regression within a minute. Needs write scope; idempotent. Use issues_archive to set aside, issues_reopen to undo.",
         "title": "Resolve Issue"
       },
       "input_schema": {
         "additionalProperties": false,
         "properties": {
           "issue_id": {
+            "description": "Issue ID from issues_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           }
@@ -66645,13 +66664,14 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Mark one resolved or archived issue unresolved again, by issue_id. Use it when a fix did not work or an archived issue needs attention. Returns the changed issue.",
+        "summary": "Reopen a resolved or archived issue by issue_id (issues_list). Needs write scope; idempotent.",
         "title": "Reopen Issue"
       },
       "input_schema": {
         "additionalProperties": false,
         "properties": {
           "issue_id": {
+            "description": "Issue ID from issues_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           }
@@ -67377,7 +67397,7 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Archive one issue, by issue_id from issues_list, to set it aside until a condition reopens it: archive.until is forever, escalating, time (with a duration such as 7d), events, or users (with a count). The first call changes nothing and returns a confirmation; send it with the same input within 5 minutes to archive the issue. Needs the write scope. Use issues_resolve when the problem is fixed, and issues_reopen to undo.",
+        "summary": "Archive an issue by issue_id (issues_list) until reopened or an archive rule triggers. First call returns a confirmation token; resend within 5m. Needs write scope. Use issues_resolve if fixed, issues_reopen to undo.",
         "title": "Archive Issue"
       },
       "input_schema": {
@@ -67385,17 +67405,21 @@
         "properties": {
           "archive": {
             "additionalProperties": false,
+            "description": "Auto-reopen rule; omit to stay archived.",
             "properties": {
               "count": {
+                "description": "Events or users for until=events or users.",
                 "maximum": 1000000,
                 "minimum": 1,
                 "type": "integer"
               },
               "duration": {
+                "description": "Duration for until=time (24h, 7d).",
                 "pattern": "^[1-9][0-9]{0,5}[mhd]$",
                 "type": "string"
               },
               "until": {
+                "description": "Reopen trigger.",
                 "enum": [
                   "forever",
                   "escalating",
@@ -67412,12 +67436,13 @@
             "type": "object"
           },
           "confirmation": {
-            "description": "Leave out to get a confirmation. Then send it with the same input within 5 minutes to make the change; it works once.",
+            "description": "Omit first; resend token within 5m.",
             "maxLength": 256,
             "minLength": 1,
             "type": "string"
           },
           "issue_id": {
+            "description": "Issue ID from issues_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           }
@@ -68173,17 +68198,19 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Set one issue's priority to high, medium, or low, by issue_id from issues_list. The priority stays as set and no longer follows the priority LogBrew derives from the issue's events. Needs the write scope, and setting the same priority again changes nothing. Returns the changed issue. To give the issue an owner, use issues_assign.",
+        "summary": "Set an issue's priority by issue_id (issues_list); overrides derived priority. Needs write scope; idempotent. To assign an owner, use issues_assign.",
         "title": "Set Issue Priority"
       },
       "input_schema": {
         "additionalProperties": false,
         "properties": {
           "issue_id": {
+            "description": "Issue ID from issues_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           },
           "priority": {
+            "description": "Issue priority level.",
             "enum": [
               "high",
               "medium",
@@ -68914,17 +68941,19 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Assign one issue, by issue_id from issues_list, to me (the signed-in account), to the user ID of an account that can read the project, or to team:<team_id> of the project's organization. To pick an assignee, use issues_owners first; to remove the assignee, use issues_unassign.",
+        "summary": "Assign an issue by issue_id (issues_list) to me, a user ID, or team:<team_id>. Needs write scope; idempotent. Pick an owner with issues_owners; remove with issues_unassign.",
         "title": "Assign Issue"
       },
       "input_schema": {
         "additionalProperties": false,
         "properties": {
           "assignee": {
+            "description": "me, user ID, or team:<team_id>.",
             "pattern": "^(me|team:[0-9a-fA-F-]{36}|[0-9a-fA-F-]{36})$",
             "type": "string"
           },
           "issue_id": {
+            "description": "Issue ID from issues_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           }
@@ -69651,13 +69680,14 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Remove the assignee of one issue, by issue_id, so nobody owns it. Returns the changed issue. To give it to someone, use issues_assign.",
+        "summary": "Remove an issue's assignee by issue_id (issues_list). Needs write scope; idempotent. To assign someone, use issues_assign.",
         "title": "Unassign Issue"
       },
       "input_schema": {
         "additionalProperties": false,
         "properties": {
           "issue_id": {
+            "description": "Issue ID from issues_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           }
@@ -70383,33 +70413,37 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Create a project owned by the signed-in account. Send name, runtime (such as node, python, or swift), source (sdk, api, or cli: how it sends data), and an optional environment. Returns the project, its setup details, and a setup key that is shown only in this answer. Needs the write scope; send idempotency_key to retry without making a second project. This connection can then read and change the new project. To add keys later, use projects_keys_create.",
+        "summary": "Create an owned project; returns setup details and a one-time setup key and grants this connection access. Needs write scope; use idempotency_key for safe retries. Add keys with projects_keys_create.",
         "title": "Create Project"
       },
       "input_schema": {
         "additionalProperties": false,
         "properties": {
           "environment": {
+            "description": "Initial environment (production).",
             "maxLength": 64,
             "minLength": 1,
             "type": "string"
           },
           "idempotency_key": {
-            "description": "Any unique text. A retry with the same key and input returns the first result for 24 hours instead of creating another.",
+            "description": "Unique key for 24h safe retries.",
             "pattern": "^[!-~]{1,128}$",
             "type": "string"
           },
           "name": {
+            "description": "Project name.",
             "maxLength": 120,
             "minLength": 1,
             "type": "string"
           },
           "runtime": {
+            "description": "Runtime (node, python, swift).",
             "maxLength": 64,
             "minLength": 1,
             "type": "string"
           },
           "source": {
+            "description": "How the project sends data.",
             "enum": [
               "sdk",
               "api",
@@ -70957,22 +70991,24 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Create a key for one project that the signed-in account owns, by project_id from projects_list. kind sets what the key does: sdk, browser, server, cli, and artifact keys send data, and a read key only reads. Set expires_at to make it expire. The secret is in token and is shown only in this answer. Needs the write scope; send idempotency_key to retry without making a second key. To revoke a key, use projects_keys_revoke.",
+        "summary": "Create an ingest or read key for an owned project by project_id (projects_list); secret is shown once in token. Needs write scope; use idempotency_key for safe retries. Revoke with projects_keys_revoke.",
         "title": "Create Project Key"
       },
       "input_schema": {
         "additionalProperties": false,
         "properties": {
           "expires_at": {
+            "description": "RFC 3339 expiry; omit for none.",
             "format": "date-time",
             "type": "string"
           },
           "idempotency_key": {
-            "description": "Any unique text. A retry with the same key and input returns the first result for 24 hours instead of creating another.",
+            "description": "Unique key for 24h safe retries.",
             "pattern": "^[!-~]{1,128}$",
             "type": "string"
           },
           "kind": {
+            "description": "Key type (read reads; others ingest).",
             "enum": [
               "sdk",
               "browser",
@@ -70984,11 +71020,13 @@
             "type": "string"
           },
           "label": {
+            "description": "Key label.",
             "maxLength": 120,
             "minLength": 1,
             "type": "string"
           },
           "project_id": {
+            "description": "Project ID from projects_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           }
@@ -71140,23 +71178,25 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Revoke one key of a project that the signed-in account owns, by project_id and key_id (the id that projects_keys_create returned); anything that uses the key stops working. The first call changes nothing and returns a confirmation; send it with the same input within 5 minutes to revoke the key. Needs the write scope, and revoking it again gives the same result.",
+        "summary": "Revoke a key of an owned project by project_id and key_id (projects_keys_create); callers using it stop working. First call returns a confirmation token; resend within 5m. Needs write scope; idempotent.",
         "title": "Revoke Project Key"
       },
       "input_schema": {
         "additionalProperties": false,
         "properties": {
           "confirmation": {
-            "description": "Leave out to get a confirmation. Then send it with the same input within 5 minutes to make the change; it works once.",
+            "description": "Omit first; resend token within 5m.",
             "maxLength": 256,
             "minLength": 1,
             "type": "string"
           },
           "key_id": {
+            "description": "Key ID from projects_keys_create.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           },
           "project_id": {
+            "description": "Project ID from projects_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           }
@@ -71293,18 +71333,20 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Send one test log to a project and read it back, to check that setup works. With ingest_key, that key sends it, so a pass proves the key works. The event counts as the project's first telemetry.",
+        "summary": "Send one test log to a project by project_id (projects_list) and read it back to verify setup or an ingest_key. Needs write scope; counts as real telemetry and creates a new event each call.",
         "title": "Send Test Event"
       },
       "input_schema": {
         "additionalProperties": false,
         "properties": {
           "ingest_key": {
+            "description": "Ingest key to verify.",
             "maxLength": 256,
             "minLength": 1,
             "type": "string"
           },
           "project_id": {
+            "description": "Project ID from projects_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           }
@@ -71412,13 +71454,14 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Load an example issue, trace, logs and actions into a project that has no events yet, to look around before an SDK sends data. Loading twice stores it once. It never counts toward usage.",
+        "summary": "Load sample issue, trace, logs, and actions into an empty project by project_id (projects_list). Needs write scope; idempotent and excluded from usage.",
         "title": "Load Sample Data"
       },
       "input_schema": {
         "additionalProperties": false,
         "properties": {
           "project_id": {
+            "description": "Project ID from projects_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           }
@@ -71491,19 +71534,20 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Remove a project's sample data, by project_id from projects_list; real events stay. The first call changes nothing and returns a confirmation; send it with the same input within 5 minutes to remove the data. Needs the write scope, and removing it again gives the same result. Returns an empty object once the data is gone. To see what is loaded, use projects_sample_data.",
+        "summary": "Remove sample data from a project by project_id (projects_list); real events stay. First call returns a confirmation token; resend within 5m. Needs write scope; idempotent. Check with projects_sample_data.",
         "title": "Remove Sample Data"
       },
       "input_schema": {
         "additionalProperties": false,
         "properties": {
           "confirmation": {
-            "description": "Leave out to get a confirmation. Then send it with the same input within 5 minutes to make the change; it works once.",
+            "description": "Omit first; resend token within 5m.",
             "maxLength": 256,
             "minLength": 1,
             "type": "string"
           },
           "project_id": {
+            "description": "Project ID from projects_list.",
             "pattern": "^[A-Za-z0-9-]{1,128}$",
             "type": "string"
           }

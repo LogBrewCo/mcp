@@ -444,7 +444,8 @@ async fn upstream_errors_have_stable_retry_advice_and_are_not_retried() {
 #[tokio::test]
 /// # Panics
 ///
-/// Panics if setup or inventory fails, a tool has no output contract, or its
+/// Panics if setup or inventory fails, a compatibility tool has no output
+/// contract, a listed operation tool repeats `outputSchema`, or the shared
 /// contract accepts inconsistent or unbounded metadata.
 async fn advertised_output_contract_rejects_inconsistent_or_unbounded_metadata() {
     let fixture = Fixture::new().await.expect("fixture");
@@ -456,8 +457,12 @@ async fn advertised_output_contract_rejects_inconsistent_or_unbounded_metadata()
         .pointer("/result/tools")
         .and_then(Value::as_array)
         .expect("tools");
-    for tool in tools {
-        assert_output_contract(tool).expect("output contract");
+    assert!(tools.iter().all(|tool| tool.get("outputSchema").is_none()));
+    for name in ["search", "execute"] {
+        let tool = fixture
+            .compatibility_tool(name)
+            .expect("compatibility tool");
+        assert_output_contract(&tool).expect("output contract");
     }
 }
 

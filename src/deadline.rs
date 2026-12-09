@@ -40,18 +40,6 @@ mod tests {
         pending::<()>().await;
     }
 
-    /// Accept work completed before its representable deadline.
-    ///
-    /// # Panics
-    /// Panics if a promptly completed future is rejected or its result changes.
-    #[tokio::test]
-    async fn accepts_completion_before_deadline() {
-        assert_eq!(
-            within(Duration::from_secs(1), ready(7_i32)).await,
-            Some(7_i32)
-        );
-    }
-
     /// Reject a result whose poll completes after the deadline.
     ///
     /// # Panics

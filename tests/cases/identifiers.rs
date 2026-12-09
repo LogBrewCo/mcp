@@ -109,14 +109,29 @@ async fn succeeds(fixture: &Fixture, raw: &str, method: &str) -> TestResult<()> 
 ///
 /// Returns a fixture, request construction or exchange error.
 ///
-/// Fails if signed integers or string IDs change type or value, or call totals change.
+/// Fails if a signed, large, decimal, exponent or string ID changes type or
+/// value in discovery or execution, or authentication and execution totals change.
 ///
 /// # Panics
 ///
 /// Panics if the Tokio runtime cannot start.
-async fn signed_integers_and_string_ids_preserve_their_type_and_value() -> TestResult<()> {
+async fn integer_decimal_and_string_ids_round_trip_through_discovery_and_execution()
+-> TestResult<()> {
     let fixture = Fixture::new().await?;
-    for raw in [
+    let maximum = format!("1{}", "0".repeat(255));
+    let minimum = format!("-1{}", "0".repeat(254));
+    let large = [
+        "9223372036854775808",
+        "18446744073709551615",
+        "18446744073709551616",
+        "-9223372036854775809",
+        maximum.as_str(),
+        minimum.as_str(),
+    ];
+    for raw in large {
+        succeeds(&fixture, raw, "server/discover").await?;
+    }
+    for raw in large.into_iter().chain([
         "-9223372036854775808",
         "-9007199254740991",
         "-1",
@@ -125,57 +140,6 @@ async fn signed_integers_and_string_ids_preserve_their_type_and_value() -> TestR
         r#""-1""#,
         r#""""#,
         "\"client-\u{3bb}\"",
-    ] {
-        succeeds(&fixture, raw, "tools/call").await?;
-    }
-    ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 8);
-    Ok(())
-}
-
-#[tokio::test]
-/// # Errors
-///
-/// Returns a fixture, request construction or exchange error.
-///
-/// Fails if large integer IDs fail exact discovery or execution correlation,
-/// or authentication and execution totals change.
-///
-/// # Panics
-///
-/// Panics if the Tokio runtime cannot start.
-async fn large_integer_ids_round_trip_through_discovery_and_execution() -> TestResult<()> {
-    let fixture = Fixture::new().await?;
-    let maximum = format!("1{}", "0".repeat(255));
-    let minimum = format!("-1{}", "0".repeat(254));
-    for raw in [
-        "9223372036854775808",
-        "18446744073709551615",
-        "18446744073709551616",
-        "-9223372036854775809",
-        maximum.as_str(),
-        minimum.as_str(),
-    ] {
-        succeeds(&fixture, raw, "server/discover").await?;
-        succeeds(&fixture, raw, "tools/call").await?;
-    }
-    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 12);
-    ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 6);
-    Ok(())
-}
-
-#[tokio::test]
-/// # Errors
-///
-/// Returns a fixture, request construction or exchange error.
-///
-/// Fails if exact integral decimal or exponent IDs change, or execution totals change.
-///
-/// # Panics
-///
-/// Panics if the Tokio runtime cannot start.
-async fn exact_integral_decimal_and_exponent_ids_round_trip() -> TestResult<()> {
-    let fixture = Fixture::new().await?;
-    for raw in [
         "1.0",
         "-0.0",
         "1e3",
@@ -184,10 +148,11 @@ async fn exact_integral_decimal_and_exponent_ids_round_trip() -> TestResult<()> 
         "-1e1024",
         "0e-1024",
         "9007199254740993.000",
-    ] {
+    ]) {
         succeeds(&fixture, raw, "tools/call").await?;
     }
-    ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 8);
+    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 28);
+    ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 22);
     Ok(())
 }
 

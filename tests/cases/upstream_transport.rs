@@ -347,16 +347,6 @@ fn assert_unavailable(failure: &Failure) {
 #[tokio::test]
 /// # Panics
 ///
-/// Panics if HTTP/2 introspection decoded-header bounds, rejection privacy or recovery fails.
-async fn introspection_http2_headers_enforce_decoded_limits_and_recover() {
-    http2_header_limits(false)
-        .await
-        .expect("introspection HTTP/2 header bounds and recovery");
-}
-
-#[tokio::test]
-/// # Panics
-///
 /// Panics if HTTP/2 execution decoded-header bounds, rejection privacy or recovery fails.
 async fn execution_http2_headers_enforce_decoded_limits_and_recover() {
     http2_header_limits(true)

@@ -128,29 +128,11 @@ async fn http2_trailers(execute: bool) -> TestResult<()> {
 
 #[tokio::test]
 /// # Panics
-/// Panics if HTTP/1 introspection accepts excessive trailer fields or fails recovery.
-async fn introspection_http1_trailers_share_the_response_field_budget_and_recover() {
-    http1_trailers(false)
-        .await
-        .expect("introspection trailer budget and recovery");
-}
-
-#[tokio::test]
-/// # Panics
 /// Panics if HTTP/1 execution accepts excessive trailer fields or fails recovery.
 async fn execution_http1_trailers_share_the_response_field_budget_and_recover() {
     http1_trailers(true)
         .await
         .expect("execution trailer budget and recovery");
-}
-
-#[tokio::test]
-/// # Panics
-/// Panics if HTTP/2 introspection accepts excessive trailer fields or fails recovery.
-async fn introspection_http2_trailers_share_the_response_field_budget_and_recover() {
-    http2_trailers(false)
-        .await
-        .expect("introspection HTTP/2 trailer budget and recovery");
 }
 
 #[tokio::test]

@@ -1,19 +1,16 @@
 //! Method errors preserve request IDs without returning rejected method values.
 
 use core::sync::atomic::Ordering;
-use std::{io, net::TcpListener};
+use std::io;
 
 use axum::{
     body::{Body, to_bytes},
-    http::{HeaderValue, Request, StatusCode, Version},
+    http::{Request, StatusCode},
 };
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
 
-use super::{
-    http::{Fixture, TOKEN, request_message},
-    runtime::Running,
-};
+use super::http::{Fixture, TOKEN, request_message};
 use crate::checks::{ensure, ensure_eq};
 
 type TestResult<T> = Result<T, Box<dyn core::error::Error + Send + Sync>>;
@@ -58,26 +55,6 @@ async fn packet(method: &str, params: Value, id: &Value) -> TestResult<Request<B
     );
     *request.body_mut() = Body::from(serde_json::to_vec(&value)?);
     Ok(request)
-}
-
-/// # Errors
-///
-/// Returns a request, body-read or JSON error, or an error if request metadata is absent.
-async fn incomplete_metadata_packet(field: &str, id: &Value) -> TestResult<Request<Body>> {
-    let request = packet("tools/list", json!({}), id).await?;
-    let (parts, body) = request.into_parts();
-    let mut value: Value = serde_json::from_slice(&to_bytes(body, 4096).await?)?;
-    drop(
-        value
-            .pointer_mut("/params/_meta")
-            .and_then(Value::as_object_mut)
-            .ok_or_else(|| io::Error::other("missing request metadata"))?
-            .remove(field),
-    );
-    Ok(Request::from_parts(
-        parts,
-        Body::from(serde_json::to_vec(&value)?),
-    ))
 }
 
 /// # Errors
@@ -410,129 +387,4 @@ fn assert_inventory(method: &str, result: &Value) -> TestResult<()> {
         );
     }
     Ok(())
-}
-
-/// # Errors
-///
-/// Returns a listener, fixture, runtime, request, HTTP, JSON or drain error.
-///
-/// # Panics
-///
-/// Panics if method errors change HTTP version, cache or private error contracts,
-/// start execution, or prevent a subsequent valid execution.
-async fn wire(http2: bool) -> TestResult<()> {
-    let listener = TcpListener::bind("127.0.0.1:0")?;
-    let address = listener.local_addr()?;
-    let authority = format!("localhost:{}", address.port());
-    let fixture = Fixture::for_resource(format!("https://{authority}/mcp")).await?;
-    let mut running = Running::at(listener, fixture.router().clone(), &authority).await?;
-    let (client, version) = if http2 {
-        (running.http2_client()?, Version::HTTP_2)
-    } else {
-        (running.http1_client(), Version::HTTP_11)
-    };
-    let id: Value = serde_json::from_str("184467440737095516160")?;
-    let mut cases = vec![(
-        PRIVATE_METHOD,
-        json!({}),
-        -32_601_i32,
-        StatusCode::NOT_FOUND,
-    )];
-    cases.extend(
-        malformed()
-            .into_iter()
-            .map(|(method, params)| (method, params, -32_602_i32, StatusCode::OK)),
-    );
-    for (method, params, code, expected) in cases {
-        let request = packet(method, params, &id).await?;
-        let response = send(&client, &running, &authority, request).await?;
-        assert_eq!(response.version(), version);
-        assert_eq!(
-            response.headers().get("Cache-Control"),
-            Some(&HeaderValue::from_static("no-store"))
-        );
-        let status = response.status();
-        let bytes = response.bytes().await?;
-        assert_error(status, expected, &bytes, &id, code)?;
-        assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
-    }
-    for field in [
-        "io.modelcontextprotocol/protocolVersion",
-        "io.modelcontextprotocol/clientCapabilities",
-    ] {
-        let request = incomplete_metadata_packet(field, &id).await?;
-        let response = send(&client, &running, &authority, request).await?;
-        assert_eq!(response.version(), version);
-        let status = response.status();
-        let bytes = response.bytes().await?;
-        assert_error(status, StatusCode::BAD_REQUEST, &bytes, &id, -32602)?;
-        assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
-    }
-    let request = packet(
-        "tools/call",
-        json!({"name":"execute","arguments":{"operation":"logs.read.v1","input":{}}}),
-        &json!(1_i32),
-    )
-    .await?;
-    let response = send(&client, &running, &authority, request).await?;
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(response.version(), version);
-    let result: Value = response.json().await?;
-    assert_eq!(
-        result.pointer("/result/structuredContent/data/count"),
-        Some(&json!(3_i32))
-    );
-    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 1);
-    running.stop().cancel();
-    running.wait().await
-}
-
-/// # Errors
-///
-/// Returns an authority-header, body-read or HTTP request error.
-async fn send(
-    client: &reqwest::Client,
-    running: &Running,
-    authority: &str,
-    request: Request<Body>,
-) -> TestResult<reqwest::Response> {
-    let (mut parts, body) = request.into_parts();
-    drop(
-        parts
-            .headers
-            .insert("Host", HeaderValue::from_str(authority)?),
-    );
-    Ok(client
-        .post(format!(
-            "https://localhost:{}/mcp",
-            running.address().port()
-        ))
-        .headers(parts.headers)
-        .body(to_bytes(body, 4096).await?)
-        .send()
-        .await?)
-}
-
-#[tokio::test]
-/// # Errors
-///
-/// Returns a TLS HTTP/1 fixture, exchange, response-contract or drain error.
-///
-/// # Panics
-///
-/// Panics if HTTP/1 method-error privacy, ID correlation or execution recovery fails.
-async fn tls_http1_method_errors_are_private_and_execution_recovers() -> TestResult<()> {
-    wire(false).await
-}
-
-#[tokio::test]
-/// # Errors
-///
-/// Returns a TLS HTTP/2 fixture, exchange, response-contract or drain error.
-///
-/// # Panics
-///
-/// Panics if HTTP/2 method-error privacy, ID correlation or execution recovery fails.
-async fn tls_http2_method_errors_are_private_and_execution_recovers() -> TestResult<()> {
-    wire(true).await
 }

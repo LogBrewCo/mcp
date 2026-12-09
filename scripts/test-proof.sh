@@ -17,6 +17,8 @@ case "${1:-}" in
 coverage)
   cargo +nightly llvm-cov --locked --all-targets --branch --summary-only \
     --ignore-filename-regex '(^|/)tests(/|\.rs$)'
+  # Server processes that tests start with a cleared environment write here.
+  rm -f -- ./default_*.profraw
   ;;
 mutants)
   shift

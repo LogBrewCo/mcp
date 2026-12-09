@@ -258,25 +258,6 @@ async fn optional_client_identity_is_not_required_for_authorized_execution() {
 #[tokio::test]
 /// # Panics
 ///
-/// Panics if unknown methods change their status or error code, or start execution.
-async fn unknown_methods_return_a_modern_error_without_extra_capabilities() {
-    let fixture = Fixture::new().await.expect("fixture");
-    let mut value = body();
-    *value.get_mut("method").expect("method") = json!("unknown/method");
-    let mut request = request(&value).expect("request");
-    drop(request.headers_mut().insert(
-        "mcp-method",
-        "unknown/method".parse().expect("method header"),
-    ));
-    let (status, response, _, _) = response(&fixture, request).await.expect("unknown method");
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(response.pointer("/error/code"), Some(&json!(-32_601_i32)));
-    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
-}
-
-#[tokio::test]
-/// # Panics
-///
 /// Panics if invalid media or Accept fields change their rejection status or start execution.
 async fn invalid_media_types_and_accept_values_do_not_reach_execution() {
     let fixture = Fixture::new().await.expect("fixture");

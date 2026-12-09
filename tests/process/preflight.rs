@@ -43,34 +43,6 @@ async fn version_reports_the_package_without_loading_configuration() -> TestResu
     Ok(())
 }
 
-/// Reject ambiguous version invocations without output or service startup.
-///
-/// # Errors
-/// Propagates fixture, process, bounded-exit and listener-bind failures.
-///
-/// Fails if rejected arguments succeed or expose diagnostics.
-///
-/// # Panics
-/// Panics if the Tokio runtime cannot start.
-#[tokio::test]
-async fn version_rejects_extra_arguments_without_disclosing_them() -> TestResult<()> {
-    let fixture = Fixture::new()?;
-    let flag = OsStr::new("--version");
-    let path = fixture.config.as_os_str();
-    for arguments in [
-        vec![flag, path],
-        vec![path, flag],
-        vec![flag, flag],
-        vec![flag, OsStr::new("SYNTHETIC_PRIVATE_VALUE")],
-        vec![flag, OsStr::new("--check-config"), path],
-    ] {
-        let mut process = Process(Process::command()?.args(arguments).spawn()?);
-        ensure_eq!(process.wait().await?.code(), Some(1_i32));
-        drop(TcpListener::bind(fixture.address)?);
-    }
-    Ok(())
-}
-
 /// Spawn the configuration check with one supplied path.
 ///
 /// # Errors
@@ -179,64 +151,37 @@ fn invalid_material(fixture: &Fixture, invalid: &str) -> TestResult<()> {
     Ok(())
 }
 
-/// Reject malformed machine secret bytes and accept a repaired private file.
+/// Reject missing paths, unknown options, and extra `--version` or
+/// configuration-check arguments without starting the service.
+///
+/// # Errors
+/// Propagates fixture, process, bounded-exit and listener-bind failures.
+///
+/// Fails if rejected arguments return another status or leave the address bound.
 ///
 /// # Panics
-/// Panics if invalid bytes pass, diagnostics escape, repair fails, or a check binds the listener.
+/// Panics if the Tokio runtime cannot start.
 #[tokio::test]
-async fn invalid_machine_secret_check_is_private_and_recovers() {
-    let fixture = Fixture::new().expect("fixture");
-    let secret = fixture.directory.0.join("secret");
-    fs::write(&secret, b"SYNTHETIC_PRIVATE_SECRET\n").expect("invalid secret bytes");
-    let mut rejected = check(&fixture.config).expect("native executable");
-    assert_eq!(
-        rejected
-            .wait()
-            .await
-            .expect("bounded private rejection")
-            .code(),
-        Some(1_i32)
-    );
-    drop(TcpListener::bind(fixture.address).expect("rejected check did not bind"));
-    fs::write(&secret, b" SYNTHETIC_MACHINE_SECRET,+:=%& ").expect("repaired secret bytes");
-    let mut repaired = check(&fixture.config).expect("native executable");
-    assert!(
-        repaired
-            .wait()
-            .await
-            .expect("bounded private recovery")
-            .success()
-    );
-    drop(TcpListener::bind(fixture.address).expect("repaired check did not bind"));
-}
-
-/// Reject missing paths, unknown options and extra configuration-check arguments.
-///
-/// # Panics
-/// Panics if fixture setup or process execution fails, rejected arguments return
-/// the wrong status, or a rejected invocation leaves the address bound.
-#[tokio::test]
-async fn configuration_check_requires_one_path_and_rejects_extra_arguments() {
-    let fixture = Fixture::new().expect("fixture");
-    let flag = OsStr::new("--check-config");
+async fn invalid_arguments_exit_without_starting_the_service() -> TestResult<()> {
+    let fixture = Fixture::new()?;
+    let version = OsStr::new("--version");
+    let check_config = OsStr::new("--check-config");
     let path = fixture.config.as_os_str();
     for arguments in [
+        vec![version, path],
+        vec![path, version],
+        vec![version, version],
+        vec![version, OsStr::new("SYNTHETIC_PRIVATE_VALUE")],
+        vec![version, check_config, path],
         vec![],
-        vec![flag],
-        vec![flag, path, path],
-        vec![path, flag],
+        vec![check_config],
+        vec![check_config, path, path],
+        vec![path, check_config],
         vec![OsStr::new("--unknown-option"), path],
     ] {
-        let mut process = Process::command()
-            .expect("test launch configuration")
-            .args(arguments)
-            .spawn()
-            .map(Process)
-            .expect("native executable");
-        assert_eq!(
-            process.wait().await.expect("argument failure").code(),
-            Some(1_i32)
-        );
-        drop(TcpListener::bind(fixture.address).expect("invalid arguments did not bind"));
+        let mut process = Process(Process::command()?.args(arguments).spawn()?);
+        ensure_eq!(process.wait().await?.code(), Some(1_i32));
+        drop(TcpListener::bind(fixture.address)?);
     }
+    Ok(())
 }

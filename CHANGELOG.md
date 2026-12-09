@@ -19,6 +19,12 @@ at `https://logbrew.co/mcp`. Versions follow
 
 ### Changed
 
+- `issues.investigate.v16` and later list related issues on the same trace
+  from any release of the project and environment. One request that fails in
+  the MCP server and in the API it calls now links both issues. Before, a
+  related issue had to share the selected issue's release, which an issue from
+  another service rarely does. A match on the first in-app frame still needs
+  the same release.
 - With a token that has no `write` scope, `tools/list` leaves out the tools
   that change data. Before, the agent saw these tools, and each call got HTTP
   403 that a client without step-up authorization showed as an error. The 401

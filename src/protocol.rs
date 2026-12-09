@@ -29,10 +29,11 @@ use zeroize::Zeroizing;
 
 mod authority;
 mod boundary;
+mod compact;
 mod tools;
 
 use boundary::boundary;
-use tools::{definition, envelope, operation_definition, result_schema};
+use tools::{definition, envelope, operation_definition};
 
 use crate::{
     Failure, REQUEST_BYTES,
@@ -415,10 +416,9 @@ pub fn router(
         .with_allowed_origins(origins);
     let telemetry = upstream.telemetry();
     telemetry.register_catalog(&catalog);
-    let result = result_schema();
     let tools = catalog
         .tools()
-        .map(|(name, operation)| operation_definition(name, operation, &result))
+        .map(|(name, operation)| operation_definition(name, operation))
         .collect();
     let shared = Arc::new(Shared {
         tools,

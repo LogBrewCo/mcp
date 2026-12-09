@@ -1,6 +1,6 @@
 //! Each operation is its own tool and runs like `execute` with that operation.
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::sync::atomic::Ordering;
 
 use axum::http::StatusCode;
@@ -16,7 +16,7 @@ type TestResult<T> = Result<T, Box<dyn core::error::Error + Send + Sync>>;
 ///
 /// # Errors
 /// Returns a decoding error, or an error for an identifier without a version.
-fn expected_tools(catalog: &Value) -> TestResult<Vec<Value>> {
+fn expected_tools(catalog: &Value) -> TestResult<Vec<(Value, Value)>> {
     let mut newest: BTreeMap<&str, (u64, &Value)> = BTreeMap::new();
     for operation in catalog
         .get("operations")
@@ -64,15 +64,14 @@ fn expected_tools(catalog: &Value) -> TestResult<Vec<Value>> {
                     "description",
                     info.get("summary").cloned().unwrap_or_default(),
                 ),
-                (
-                    "inputSchema",
-                    operation.get("input_schema").cloned().unwrap_or_default(),
-                ),
                 ("annotations", Value::Object(annotations)),
             ] {
                 drop(tool.insert(field.to_owned(), value));
             }
-            Ok(Value::Object(tool))
+            Ok((
+                Value::Object(tool),
+                operation.get("input_schema").cloned().unwrap_or_default(),
+            ))
         })
         .collect()
 }
@@ -83,9 +82,9 @@ fn expected_tools(catalog: &Value) -> TestResult<Vec<Value>> {
 /// Returns a catalog, fixture, request or JSON error.
 ///
 /// Fails if the tool list for a token with `read` and `write` differs from the
-/// newest operation of each catalog family, a tool's description, input
-/// schema, title or hints differ from its catalog entry, or a tool has no
-/// output schema.
+/// newest operation of each catalog family, a tool's description, title,
+/// hints, or advertised input parameter keys differ from its catalog entry, or
+/// a listed operation tool repeats the shared `outputSchema`.
 ///
 /// # Panics
 ///
@@ -105,7 +104,7 @@ async fn tool_list_has_one_tool_per_newest_catalog_operation() -> TestResult<()>
         .pointer("/result/tools")
         .and_then(Value::as_array)
         .ok_or("tools")?;
-    ensure!(tools.iter().all(|tool| tool.get("outputSchema").is_some()));
+    ensure!(tools.iter().all(|tool| tool.get("outputSchema").is_none()));
     let listed: Vec<Value> = tools
         .iter()
         .map(|tool| {
@@ -113,14 +112,45 @@ async fn tool_list_has_one_tool_per_newest_catalog_operation() -> TestResult<()>
                 .as_object()
                 .into_iter()
                 .flatten()
-                .filter(|&(field, _)| field != "outputSchema")
+                .filter(|&(field, _)| field != "inputSchema")
                 .map(|(field, value)| (field.clone(), value.clone()))
                 .collect();
             Value::Object(fields)
         })
         .collect();
-    ensure_eq!(listed, expected);
-    assert_listed_texts(tools)
+    let expected_meta: Vec<Value> = expected.iter().map(|entry| entry.0.clone()).collect();
+    ensure_eq!(listed, expected_meta);
+    for (tool, entry) in tools.iter().zip(&expected) {
+        let listed_schema = tool.get("inputSchema").ok_or("inputSchema")?;
+        ensure_eq!(
+            top_property_names(listed_schema),
+            top_property_names(&entry.1)
+        );
+        ensure_eq!(required_names(listed_schema), required_names(&entry.1));
+    }
+    assert_listed_texts(&fixture, tools)
+}
+
+/// Top-level property names of a JSON Schema object.
+fn top_property_names(schema: &Value) -> BTreeSet<&str> {
+    schema
+        .get("properties")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .map(|(name, _)| name.as_str())
+        .collect()
+}
+
+/// Top-level required field names of a JSON Schema object.
+fn required_names(schema: &Value) -> BTreeSet<&str> {
+    schema
+        .get("required")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect()
 }
 
 #[tokio::test]
@@ -187,28 +217,25 @@ async fn operation_tool_answers_like_execute() -> TestResult<()> {
 
 /// # Errors
 ///
-/// Fails if a listed tool's description or an error message in its output
-/// schema names the unlisted `search` or `execute` tool, or names a tool that
-/// the list does not have.
-fn assert_listed_texts(tools: &[Value]) -> TestResult<()> {
+/// Fails if a listed tool's description or a shared error message names the
+/// unlisted `search` or `execute` tool, or names a tool that the list does not
+/// have.
+fn assert_listed_texts(fixture: &Fixture, tools: &[Value]) -> TestResult<()> {
     let listed: Vec<&str> = tools
         .iter()
         .filter_map(|tool| tool.get("name").and_then(Value::as_str))
         .collect();
-    let mut texts = Vec::new();
-    for tool in tools {
-        let messages = tool
-            .pointer("/outputSchema/$defs/error/oneOf")
-            .and_then(Value::as_array)
-            .ok_or("error messages")?;
-        ensure_eq!(messages.len(), 9);
-        texts.extend(
-            messages
-                .iter()
-                .map(|error| error.pointer("/properties/message/const"))
-                .chain([tool.get("description")]),
-        );
-    }
+    let execute = fixture.compatibility_tool("execute")?;
+    let messages = execute
+        .pointer("/outputSchema/$defs/error/oneOf")
+        .and_then(Value::as_array)
+        .ok_or("error messages")?;
+    ensure_eq!(messages.len(), 9);
+    let mut texts: Vec<Option<&Value>> = messages
+        .iter()
+        .map(|error| error.pointer("/properties/message/const"))
+        .collect();
+    texts.extend(tools.iter().map(|tool| tool.get("description")));
     for text in texts {
         let text = text.and_then(Value::as_str).ok_or("text")?;
         let words: Vec<&str> = text
@@ -226,16 +253,147 @@ fn assert_listed_texts(tools: &[Value]) -> TestResult<()> {
         });
         ensure!(mentioned.all(|word| listed.contains(&word)), "{text}");
     }
-    let denied = tools
-        .first()
-        .and_then(|tool| tool.pointer("/outputSchema/$defs/error/oneOf"))
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let denied = messages
+        .iter()
         .find(|error| error.pointer("/properties/code/const") == Some(&json!("permission_denied")))
         .and_then(|error| error.pointer("/properties/message/const"))
         .and_then(Value::as_str)
         .ok_or("permission_denied message")?;
     ensure!(denied.contains("the projects_list tool"), "{denied}");
+    Ok(())
+}
+
+/// Collect property paths in a JSON Schema that lack a non-empty `description`.
+fn undocumented_parameters(tool: &str, schema: &Value, prefix: &str, missing: &mut Vec<String>) {
+    let Some(object) = schema.as_object() else {
+        return;
+    };
+    collect_property_gaps(tool, object, prefix, missing);
+    if let Some(items) = object.get("items") {
+        let next = format!("{prefix}[]");
+        undocumented_parameters(tool, items, &next, missing);
+    }
+    collect_combinator_gaps(tool, object, prefix, missing);
+    collect_def_gaps(tool, object, missing);
+}
+
+/// Record undocumented entries under a schema object's `properties`.
+fn collect_property_gaps(
+    tool: &str,
+    object: &Map<String, Value>,
+    prefix: &str,
+    missing: &mut Vec<String>,
+) {
+    let Some(properties) = object.get("properties").and_then(Value::as_object) else {
+        return;
+    };
+    for (name, property) in properties {
+        let path = if prefix.is_empty() {
+            format!("{tool}.{name}")
+        } else {
+            format!("{prefix}.{name}")
+        };
+        let described = property
+            .get("description")
+            .and_then(Value::as_str)
+            .is_some_and(|text| !text.trim().is_empty());
+        if !described {
+            missing.push(path.clone());
+        }
+        undocumented_parameters(tool, property, &path, missing);
+    }
+}
+
+/// Recurse into `oneOf`, `anyOf`, and `allOf` subschemas.
+fn collect_combinator_gaps(
+    tool: &str,
+    object: &Map<String, Value>,
+    prefix: &str,
+    missing: &mut Vec<String>,
+) {
+    for keyword in ["oneOf", "anyOf", "allOf"] {
+        let Some(branches) = object.get(keyword).and_then(Value::as_array) else {
+            continue;
+        };
+        for branch in branches {
+            undocumented_parameters(tool, branch, prefix, missing);
+        }
+    }
+}
+
+/// Recurse into `$defs` entries.
+fn collect_def_gaps(tool: &str, object: &Map<String, Value>, missing: &mut Vec<String>) {
+    let Some(defs) = object.get("$defs").and_then(Value::as_object) else {
+        return;
+    };
+    for (name, def) in defs {
+        let next = format!("{tool}.$defs.{name}");
+        undocumented_parameters(tool, def, &next, missing);
+    }
+}
+
+#[tokio::test]
+/// # Errors
+///
+/// Returns a catalog, fixture, request, schema or JSON error.
+///
+/// Fails if any listed tool's input schema fails Draft 2020-12 compilation, if
+/// any top-level or nested input parameter lacks a non-empty description, or if
+/// the serialized `tools/list` payload exceeds its byte budget.
+///
+/// # Panics
+///
+/// Panics if the Tokio runtime cannot start.
+async fn tool_list_describes_every_parameter_within_budget() -> TestResult<()> {
+    const MAX_LIST_BYTES: usize = 39_000;
+    const MAX_CORE_BYTES: usize = 35_000;
+
+    let bytes = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/catalog/operations.json"
+    ))?;
+    let fixture = Fixture::with_catalog(bytes).await?;
+    fixture.grant("read write")?;
+    let (status, reply) = fixture.request("tools/list", json!({}), TOKEN).await?;
+    ensure_eq!(status, StatusCode::OK);
+    let result = reply.get("result").ok_or("result")?;
+    let tools = result
+        .get("tools")
+        .and_then(Value::as_array)
+        .ok_or("tools")?;
+
+    let mut missing = Vec::new();
+    let mut core = Vec::with_capacity(tools.len());
+    for tool in tools {
+        let name = tool.get("name").and_then(Value::as_str).ok_or("name")?;
+        let input_schema = tool.get("inputSchema").ok_or("inputSchema")?;
+        drop(
+            jsonschema::options()
+                .with_draft(jsonschema::Draft::Draft202012)
+                .build(input_schema)?,
+        );
+        undocumented_parameters(name, input_schema, "", &mut missing);
+        core.push(json!({
+            "name": name,
+            "description": tool.get("description"),
+            "inputSchema": input_schema,
+        }));
+    }
+    let list_bytes = serde_json::to_vec(result)?.len();
+    let core_bytes = serde_json::to_vec(&core)?.len();
+    ensure!(
+        missing.is_empty(),
+        "undocumented parameters ({}): {}",
+        missing.len(),
+        missing.join(", ")
+    );
+    ensure!(
+        list_bytes <= MAX_LIST_BYTES,
+        "tools/list serialized to {list_bytes} bytes (limit {MAX_LIST_BYTES})"
+    );
+    ensure!(
+        core_bytes <= MAX_CORE_BYTES,
+        "tools/list core serialized to {core_bytes} bytes (limit {MAX_CORE_BYTES})"
+    );
     Ok(())
 }

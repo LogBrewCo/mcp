@@ -19,6 +19,12 @@ at `https://logbrew.co/mcp`. Versions follow
 
 ### Changed
 
+- Every tool input parameter, top-level and nested, now carries a description
+  so agents know what each field accepts and which tool returns each required
+  ID. Listed operation tools omit the repeated result envelope `outputSchema`
+  and compact their advertised Draft 2020-12 `inputSchema` (removing redundant
+  headers, internal type titles, constant `oneOf` wrappers, and single-use
+  `$defs`) so the full 40-tool `tools/list` response fits under 10,000 tokens.
 - With a token that has no `write` scope, `tools/list` leaves out the tools
   that change data. Before, the agent saw these tools, and each call got HTTP
   403 that a client without step-up authorization showed as an error. The 401

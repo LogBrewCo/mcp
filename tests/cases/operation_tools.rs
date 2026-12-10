@@ -283,26 +283,34 @@ fn assert_listed_texts(fixture: &Fixture, tools: &[Value]) -> TestResult<()> {
     Ok(())
 }
 
-/// Collect property paths in a JSON Schema that lack a non-empty `description`.
-fn undocumented_parameters(tool: &str, schema: &Value, prefix: &str, missing: &mut Vec<String>) {
+/// Collect property paths in a JSON Schema that lack a non-empty `description`
+/// or still carry `"default": null` after nullability compaction.
+fn check_parameter_hygiene(
+    tool: &str,
+    schema: &Value,
+    prefix: &str,
+    missing: &mut Vec<String>,
+    null_defaults: &mut Vec<String>,
+) {
     let Some(object) = schema.as_object() else {
         return;
     };
-    collect_property_gaps(tool, object, prefix, missing);
+    collect_property_gaps(tool, object, prefix, missing, null_defaults);
     if let Some(items) = object.get("items") {
         let next = format!("{prefix}[]");
-        undocumented_parameters(tool, items, &next, missing);
+        check_parameter_hygiene(tool, items, &next, missing, null_defaults);
     }
-    collect_combinator_gaps(tool, object, prefix, missing);
-    collect_def_gaps(tool, object, missing);
+    collect_combinator_gaps(tool, object, prefix, missing, null_defaults);
+    collect_def_gaps(tool, object, missing, null_defaults);
 }
 
-/// Record undocumented entries under a schema object's `properties`.
+/// Record undocumented entries or `null` defaults under a schema object's `properties`.
 fn collect_property_gaps(
     tool: &str,
     object: &Map<String, Value>,
     prefix: &str,
     missing: &mut Vec<String>,
+    null_defaults: &mut Vec<String>,
 ) {
     let Some(properties) = object.get("properties").and_then(Value::as_object) else {
         return;
@@ -320,7 +328,10 @@ fn collect_property_gaps(
         if !described {
             missing.push(path.clone());
         }
-        undocumented_parameters(tool, property, &path, missing);
+        if property.get("default").is_some_and(Value::is_null) {
+            null_defaults.push(path.clone());
+        }
+        check_parameter_hygiene(tool, property, &path, missing, null_defaults);
     }
 }
 
@@ -330,25 +341,31 @@ fn collect_combinator_gaps(
     object: &Map<String, Value>,
     prefix: &str,
     missing: &mut Vec<String>,
+    null_defaults: &mut Vec<String>,
 ) {
     for keyword in ["oneOf", "anyOf", "allOf"] {
         let Some(branches) = object.get(keyword).and_then(Value::as_array) else {
             continue;
         };
         for branch in branches {
-            undocumented_parameters(tool, branch, prefix, missing);
+            check_parameter_hygiene(tool, branch, prefix, missing, null_defaults);
         }
     }
 }
 
 /// Recurse into `$defs` entries.
-fn collect_def_gaps(tool: &str, object: &Map<String, Value>, missing: &mut Vec<String>) {
+fn collect_def_gaps(
+    tool: &str,
+    object: &Map<String, Value>,
+    missing: &mut Vec<String>,
+    null_defaults: &mut Vec<String>,
+) {
     let Some(defs) = object.get("$defs").and_then(Value::as_object) else {
         return;
     };
     for (name, def) in defs {
         let next = format!("{tool}.$defs.{name}");
-        undocumented_parameters(tool, def, &next, missing);
+        check_parameter_hygiene(tool, def, &next, missing, null_defaults);
     }
 }
 
@@ -358,8 +375,9 @@ fn collect_def_gaps(tool: &str, object: &Map<String, Value>, missing: &mut Vec<S
 /// Returns a catalog, fixture, request, schema or JSON error.
 ///
 /// Fails if any listed tool's input schema fails Draft 2020-12 compilation, if
-/// any top-level or nested input parameter lacks a non-empty description, or if
-/// the serialized `tools/list` payload exceeds its byte budget.
+/// any top-level or nested input parameter lacks a non-empty description or
+/// keeps `"default": null`, or if the serialized `tools/list` payload exceeds
+/// its byte budget for full or read-only scopes.
 ///
 /// # Panics
 ///
@@ -367,6 +385,7 @@ fn collect_def_gaps(tool: &str, object: &Map<String, Value>, missing: &mut Vec<S
 async fn tool_list_describes_every_parameter_within_budget() -> TestResult<()> {
     const MAX_LIST_BYTES: usize = 40_000;
     const MAX_CORE_BYTES: usize = 35_000;
+    const MAX_READ_ONLY_BYTES: usize = 31_000;
 
     let bytes = std::fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -383,6 +402,7 @@ async fn tool_list_describes_every_parameter_within_budget() -> TestResult<()> {
         .ok_or("tools")?;
 
     let mut missing = Vec::new();
+    let mut null_defaults = Vec::new();
     let mut core = Vec::with_capacity(tools.len());
     for tool in tools {
         let name = tool.get("name").and_then(Value::as_str).ok_or("name")?;
@@ -392,7 +412,7 @@ async fn tool_list_describes_every_parameter_within_budget() -> TestResult<()> {
                 .with_draft(jsonschema::Draft::Draft202012)
                 .build(input_schema)?,
         );
-        undocumented_parameters(name, input_schema, "", &mut missing);
+        check_parameter_hygiene(name, input_schema, "", &mut missing, &mut null_defaults);
         core.push(json!({
             "name": name,
             "description": tool.get("description"),
@@ -408,12 +428,28 @@ async fn tool_list_describes_every_parameter_within_budget() -> TestResult<()> {
         missing.join(", ")
     );
     ensure!(
+        null_defaults.is_empty(),
+        "null defaults left on non-null parameters ({}): {}",
+        null_defaults.len(),
+        null_defaults.join(", ")
+    );
+    ensure!(
         list_bytes <= MAX_LIST_BYTES,
         "tools/list serialized to {list_bytes} bytes (limit {MAX_LIST_BYTES})"
     );
     ensure!(
         core_bytes <= MAX_CORE_BYTES,
         "tools/list core serialized to {core_bytes} bytes (limit {MAX_CORE_BYTES})"
+    );
+
+    fixture.grant("read")?;
+    let (read_status, read_reply) = fixture.request("tools/list", json!({}), TOKEN).await?;
+    ensure_eq!(read_status, StatusCode::OK);
+    let read_result = read_reply.get("result").ok_or("read result")?;
+    let read_bytes = serde_json::to_vec(read_result)?.len();
+    ensure!(
+        read_bytes <= MAX_READ_ONLY_BYTES,
+        "read-only tools/list serialized to {read_bytes} bytes (limit {MAX_READ_ONLY_BYTES})"
     );
     Ok(())
 }

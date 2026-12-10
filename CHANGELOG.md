@@ -13,9 +13,10 @@ at `https://logbrew.co/mcp`. Versions follow
   server address on that host. An agent can read what the server is before it
   connects. The card needs no sign-in and holds no account data.
 - The `initialize` result has `instructions`: what LogBrew holds, which tool
-  to start with, how list and investigate tools fit together, how paging works,
-  and which tools need the write scope or a confirmation. An agent reads them
-  before it picks a tool.
+  to start with, how volume, error, log, trace, release, and product analytics
+  tools fit together, filtering before paging with `next_cursor`, read-only
+  tool filtering, and which tools need the write scope or a confirming second
+  call. An agent reads them before it picks a tool.
 
 ### Changed
 
@@ -32,8 +33,9 @@ at `https://logbrew.co/mcp`. Versions follow
   so agents know what each field accepts and which tool returns each required
   ID. Listed operation tools omit the repeated result envelope `outputSchema`
   and compact their advertised Draft 2020-12 `inputSchema` (removing redundant
-  headers, internal type titles, constant `oneOf` wrappers, and single-use
-  `$defs`) so the full 40-tool `tools/list` response fits under 10,000 tokens.
+  headers, internal type titles, constant `oneOf` wrappers, `null` defaults on
+  optional fields, and single-use `$defs`) so the full 40-tool `tools/list`
+  response fits under 10,000 tokens.
 - With a token that has no `write` scope, `tools/list` leaves out the tools
   that change data. Before, the agent saw these tools, and each call got HTTP
   403 that a client without step-up authorization showed as an error. The 401

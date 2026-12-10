@@ -24,7 +24,7 @@ use hyper_util::{
 use rustls::pki_types::CertificateDer;
 use tower_service::Service;
 
-use crate::{Failure, deadline, error::Kind};
+use crate::{Failure, deadline, error::Kind, telemetry::TraceHeaders};
 
 pub type Response = axum::http::Response<Incoming>;
 type Connector = HttpsConnector<HttpConnector>;
@@ -123,7 +123,7 @@ impl Outbound {
     }
 
     /// Send one authenticated POST through the configured HTTPS connector,
-    /// with the caller's W3C `traceparent` when it has one.
+    /// with validated W3C `traceparent` and `tracestate` headers when present.
     ///
     /// # Errors
     /// Returns Unavailable if the request cannot be built or the exchange fails.
@@ -132,7 +132,7 @@ impl Outbound {
         endpoint: &str,
         authorization: HeaderValue,
         content_type: &'static str,
-        traceparent: Option<HeaderValue>,
+        trace: TraceHeaders,
         bytes: Vec<u8>,
     ) -> Result<Response, Failure> {
         let mut request = Request::builder()
@@ -142,8 +142,12 @@ impl Outbound {
             .header(header::CONTENT_TYPE, content_type)
             .header(header::ACCEPT, "application/json")
             .header(header::CACHE_CONTROL, "no-store");
+        let (traceparent, tracestate) = trace.into_parts();
         if let Some(traceparent) = traceparent {
             request = request.header("traceparent", traceparent);
+        }
+        if let Some(tracestate) = tracestate {
+            request = request.header("tracestate", tracestate);
         }
         let request = request
             .body(Full::new(Bytes::from(bytes)))

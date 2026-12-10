@@ -19,9 +19,11 @@ use crate::{Failure, catalog::Catalog, error::Kind};
 mod export;
 mod operations;
 mod snapshot;
+mod trace;
 pub use export::Exporter;
 pub use operations::{CatalogSnapshot, OperationSnapshot};
 pub use snapshot::{LatencyBucket, OutcomeCount, Snapshot, StageSnapshot};
+pub(crate) use trace::{IncomingTrace, TraceHeaders, TraceParent};
 
 #[cfg(test)]
 mod tests;
@@ -257,32 +259,54 @@ impl Loss {
     }
 }
 
-/// W3C trace context of one measured stage. Each stage is the root of its own
-/// trace; the API request an execution makes becomes its child.
+/// W3C trace context of one measured stage.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct SpanContext {
-    /// Process start time, the high half of the trace ID.
-    boot: u64,
-    /// Nonzero stage sequence number, the span ID and the low half of the trace ID.
+    /// Nonzero 128-bit W3C trace identifier.
+    trace: u128,
+    /// Nonzero 64-bit W3C span identifier.
     span: u64,
+    /// Optional nonzero 64-bit parent span identifier within `trace`.
+    parent: Option<u64>,
 }
 
 impl SpanContext {
     pub(crate) const fn new(boot: u64, span: u64) -> Self {
-        Self { boot, span }
+        let [b0, b1, b2, b3, b4, b5, b6, b7] = boot.to_be_bytes();
+        let [s0, s1, s2, s3, s4, s5, s6, s7] = span.to_be_bytes();
+        let trace = u128::from_be_bytes([
+            b0, b1, b2, b3, b4, b5, b6, b7, s0, s1, s2, s3, s4, s5, s6, s7,
+        ]);
+        Self {
+            trace,
+            span,
+            parent: None,
+        }
+    }
+
+    pub(crate) const fn child(trace: u128, span: u64, parent: u64) -> Self {
+        Self {
+            trace,
+            span,
+            parent: Some(parent),
+        }
     }
 
     pub(crate) fn trace_id(self) -> String {
-        format!("{:016x}{:016x}", self.boot, self.span)
+        format!("{:032x}", self.trace)
     }
 
     pub(crate) fn span_id(self) -> String {
         format!("{:016x}", self.span)
     }
 
+    pub(crate) fn parent_span_id(self) -> Option<String> {
+        self.parent.map(|id| format!("{id:016x}"))
+    }
+
     /// The W3C `traceparent` value of a sampled child of this span.
     fn traceparent(self) -> String {
-        format!("00-{}-{}-01", self.trace_id(), self.span_id())
+        format!("00-{:032x}-{:016x}-01", self.trace, self.span)
     }
 }
 
@@ -348,6 +372,36 @@ impl Telemetry {
     }
 
     pub(crate) fn begin(&self, stage: Stage) -> Measurement {
+        self.begin_with_parent(stage, None)
+    }
+
+    pub(crate) fn begin_with_parent(
+        &self,
+        stage: Stage,
+        parent: Option<TraceParent>,
+    ) -> Measurement {
+        let span = self.next_span_id();
+        let context = parent.map_or_else(
+            || SpanContext::new(self.0.boot, span),
+            |incoming| SpanContext::child(incoming.trace_id(), span, incoming.parent_id()),
+        );
+        self.begin_context(stage, context)
+    }
+
+    pub(crate) fn begin_child(&self, stage: Stage, parent: SpanContext) -> Measurement {
+        let span = self.next_span_id();
+        self.begin_context(stage, SpanContext::child(parent.trace, span, parent.span))
+    }
+
+    fn next_span_id(&self) -> u64 {
+        self.0
+            .spans
+            .fetch_add(1, Ordering::Relaxed)
+            .wrapping_add(1)
+            .max(1)
+    }
+
+    fn begin_context(&self, stage: Stage, context: SpanContext) -> Measurement {
         let start = Instant::now();
         let recorded = self
             .0
@@ -357,16 +411,10 @@ impl Telemetry {
         if !recorded {
             self.loss(stage);
         }
-        let span = self
-            .0
-            .spans
-            .fetch_add(1, Ordering::Relaxed)
-            .wrapping_add(1)
-            .max(1);
         Measurement {
             telemetry: self.clone(),
             stage,
-            context: SpanContext::new(self.0.boot, span),
+            context,
             start,
             recorded,
             outcome: Outcome::Cancelled,
@@ -443,12 +491,26 @@ impl Measurement {
         Some(measurement)
     }
 
-    /// The `traceparent` that makes a request this stage sends its child.
-    /// Absent unless spans are exported, so no request names a parent that
-    /// is never sent.
-    pub(crate) fn traceparent(&self) -> Option<HeaderValue> {
-        let _exported = self.telemetry.0.export.get()?;
-        HeaderValue::from_str(&self.context.traceparent()).ok()
+    pub(crate) const fn context(&self) -> SpanContext {
+        self.context
+    }
+
+    /// Outbound W3C `traceparent` and `tracestate` headers for an upstream API
+    /// request made during this stage. When spans are exported, this stage's
+    /// span is the parent; otherwise a valid incoming parent is forwarded
+    /// without naming an unexported span.
+    pub(crate) fn outbound_trace(&self, incoming: Option<&IncomingTrace>) -> TraceHeaders {
+        let tracestate = incoming.and_then(IncomingTrace::tracestate);
+        if self.telemetry.0.export.get().is_some() {
+            return TraceHeaders::new(
+                HeaderValue::from_str(&self.context.traceparent()).ok(),
+                tracestate,
+            );
+        }
+        let Some(parent) = incoming.and_then(IncomingTrace::parent) else {
+            return TraceHeaders::default();
+        };
+        TraceHeaders::new(parent.header_value(), tracestate)
     }
 
     pub(crate) fn finish(mut self, outcome: Outcome) {

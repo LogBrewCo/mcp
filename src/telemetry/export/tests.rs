@@ -47,7 +47,7 @@ fn a_request_is_one_span_and_a_caller_fault_is_not_an_issue() {
     let span = events.first().expect("span");
     assert_eq!(
         span,
-        &json!({"type":"span","id":"mcp-00000000000012340000000000000007",
+        &json!({"type":"span","id":"mcp-00000000000012340000000000000007-0000000000000007",
             "timestamp":"2026-10-18T20:51:40.500Z","attributes":{
             "traceId":"00000000000012340000000000000007","spanId":"0000000000000007",
             "name":"mcp request","durationMs":1_500_u64,"status":"ok",
@@ -64,9 +64,10 @@ fn a_request_is_one_span_and_a_caller_fault_is_not_an_issue() {
 /// Panics if a service fault loses its error span, its issue, or its catalog label.
 #[test]
 fn a_service_fault_is_an_error_span_and_an_issue_named_by_operation() {
+    let child = SpanContext::child(0x1234_0000_0000_0000_0007, 9, 7);
     let record = Record::new(
         Stage::Execute,
-        CONTEXT,
+        child,
         Some("logs.read.v1".to_owned()),
         Outcome::Unavailable,
         None,
@@ -79,6 +80,16 @@ fn a_service_fault_is_an_error_span_and_an_issue_named_by_operation() {
         .collect();
     assert_eq!(kinds, [&json!("span"), &json!("issue")]);
     let span = events.first().expect("span");
+    assert_eq!(
+        span.pointer("/attributes/parentSpanId")
+            .and_then(Value::as_str),
+        Some("0000000000000007")
+    );
+    assert_eq!(
+        span.pointer("/attributes/context/trace/parentSpanId")
+            .and_then(Value::as_str),
+        Some("0000000000000007")
+    );
     assert_eq!(
         span.pointer("/attributes/status").and_then(Value::as_str),
         Some("error")

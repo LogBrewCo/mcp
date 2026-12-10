@@ -13,14 +13,14 @@ use axum::{
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
-use super::{Authority, CursorSupplied, OriginalArguments, Resource, Shared};
+use super::{Authority, CursorSupplied, OriginalArguments, RequestTrace, Resource, Shared};
 use crate::{
     REQUEST_BYTES,
     admission::Ticket,
     bearer, deadline,
     error::Kind,
     json as strict_json, responses,
-    telemetry::{Outcome, Stage},
+    telemetry::{IncomingTrace, Outcome, Stage, TraceHeaders},
     transport,
     upstream::AuthorizationFailure,
 };
@@ -30,15 +30,23 @@ const NO_STORE: &str = "no-store";
 
 pub(super) async fn boundary(
     State(shared): State<Arc<Shared>>,
-    request: Request,
+    mut request: Request,
     next: Next,
 ) -> Response {
-    let measurement = shared.telemetry.begin(Stage::RequestPrepared);
+    let incoming = IncomingTrace::from_headers(request.headers());
+    let measurement = shared
+        .telemetry
+        .begin_with_parent(Stage::RequestPrepared, incoming.parent());
+    let introspect_trace = measurement.outbound_trace(Some(&incoming));
     let cacheable_discovery = request.method() == axum::http::Method::GET
         && request.uri().query().is_none()
         && (request.uri().path() == shared.metadata_path
             || request.uri().path() == shared.server_card_path);
-    let mut response = guarded(&shared, request, next).await;
+    drop(request.extensions_mut().insert(RequestTrace {
+        span: measurement.context(),
+        incoming,
+    }));
+    let mut response = guarded(&shared, request, next, introspect_trace).await;
     let cache_control = if cacheable_discovery && response.status() == StatusCode::OK {
         DISCOVERY_CACHE_CONTROL
     } else {
@@ -56,7 +64,12 @@ pub(super) async fn boundary(
     response
 }
 
-async fn guarded(shared: &Shared, request: Request, next: Next) -> Response {
+async fn guarded(
+    shared: &Shared,
+    request: Request,
+    next: Next,
+    introspect_trace: TraceHeaders,
+) -> Response {
     let Some(resource) = valid_host_origin(shared, &request) else {
         return (StatusCode::FORBIDDEN, "invalid host or origin").into_response();
     };
@@ -93,7 +106,7 @@ async fn guarded(shared: &Shared, request: Request, next: Next) -> Response {
         .extensions()
         .get::<crate::delivery::Connection>()
         .cloned();
-    let response = authorized(shared, resource, request, next, ticket).await;
+    let response = authorized(shared, resource, request, next, ticket, introspect_trace).await;
     responses::hold(response, permit, connection, &shared.telemetry)
 }
 
@@ -103,6 +116,7 @@ async fn authorized(
     mut request: Request,
     next: Next,
     ticket: Ticket,
+    introspect_trace: TraceHeaders,
 ) -> Response {
     let token = match bearer::parse(request.headers()) {
         Ok(token) => Zeroizing::new(token.to_owned()),
@@ -133,7 +147,7 @@ async fn authorized(
     let work = async {
         let principal = match shared
             .upstream
-            .verify_request(&token, &resource.identifier)
+            .verify_request(&token, &resource.identifier, introspect_trace)
             .await
         {
             Ok(principal) if principal.valid() => {

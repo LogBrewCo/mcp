@@ -146,7 +146,10 @@ pub(super) fn definition(name: &str, catalog: &Catalog) -> Tool {
             .destructive(destroys)
             .idempotent(false)
     } else {
-        annotations.read_only(true).destructive(false)
+        annotations
+            .read_only(true)
+            .destructive(false)
+            .idempotent(true)
     };
     Tool::new(name.to_owned(), description, Arc::new(object))
         .with_title(title)
@@ -170,7 +173,10 @@ pub(super) fn operation_definition(name: &str, operation: &Operation) -> Tool {
             .read_only(hints.read_only_hint)
             .destructive(hints.destructive_hint)
             .idempotent(hints.idempotent_hint),
-        None => annotations.read_only(true).destructive(false),
+        None => annotations
+            .read_only(true)
+            .destructive(false)
+            .idempotent(true),
     };
     let input = compact::input_schema(&operation.input_schema);
     let tool = Tool::new(name.to_owned(), info.summary.clone(), Arc::new(input))

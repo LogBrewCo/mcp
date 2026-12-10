@@ -187,8 +187,27 @@ fn decode_response(
         );
     }
     let value = if status == reqwest::StatusCode::UNAUTHORIZED {
-        ensure_eq!(bytes, b"unauthorized");
-        Value::Null
+        ensure_eq!(
+            headers
+                .get("Content-Type")
+                .and_then(|value| value.to_str().ok()),
+            Some("application/json")
+        );
+        let parsed = serde_json::from_slice::<Value>(bytes)?;
+        ensure_eq!(parsed.get("error"), Some(&json!("invalid_token")));
+        ensure!(
+            parsed
+                .get("message")
+                .and_then(Value::as_str)
+                .is_some_and(|text| !text.is_empty())
+        );
+        ensure!(
+            parsed
+                .get("next")
+                .and_then(Value::as_str)
+                .is_some_and(|text| !text.is_empty())
+        );
+        parsed
     } else if status == reqwest::StatusCode::SERVICE_UNAVAILABLE {
         ensure_eq!(bytes, b"authorization unavailable");
         Value::Null

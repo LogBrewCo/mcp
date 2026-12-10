@@ -90,6 +90,13 @@ async fn crawlers_get_robots_txt_and_plain_not_found_while_mcp_is_unchanged() {
     assert_eq!(
         response
             .headers()
+            .get(header::CONTENT_TYPE)
+            .map(reqwest::header::HeaderValue::as_bytes),
+        Some(b"application/json".as_slice())
+    );
+    assert_eq!(
+        response
+            .headers()
             .get(header::WWW_AUTHENTICATE)
             .map(reqwest::header::HeaderValue::as_bytes),
         Some(
@@ -97,7 +104,18 @@ async fn crawlers_get_robots_txt_and_plain_not_found_while_mcp_is_unchanged() {
                 .as_slice()
         )
     );
-    assert_eq!(response.text().await.expect("MCP body"), "unauthorized");
+    let body: serde_json::Value = response.json().await.expect("MCP JSON body");
+    assert_eq!(body.get("error"), Some(&serde_json::json!("unauthorized")));
+    assert!(
+        body.get("message")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|text| !text.is_empty())
+    );
+    assert!(
+        body.get("next")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|text| !text.is_empty())
+    );
     assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 0);
 }
 

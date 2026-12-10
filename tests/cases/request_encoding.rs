@@ -27,6 +27,25 @@ fn params() -> Value {
     json!({"name":"execute","arguments":{"operation":"logs.read.v1","input":{}}})
 }
 
+/// # Panics
+///
+/// Panics if the JSON error code differs from `expected` or omits `message` or `next`.
+fn assert_json_error(parsed: &Value, expected: &str) {
+    assert_eq!(parsed.get("error"), Some(&json!(expected)));
+    assert!(
+        parsed
+            .get("message")
+            .and_then(Value::as_str)
+            .is_some_and(|text| !text.is_empty())
+    );
+    assert!(
+        parsed
+            .get("next")
+            .and_then(Value::as_str)
+            .is_some_and(|text| !text.is_empty())
+    );
+}
+
 fn wire_request(
     client: &reqwest::Client,
     resource: &str,
@@ -136,9 +155,14 @@ async fn http1_and_http2_reject_coding_and_recover_with_unencoded_json() {
         );
         assert!(response.headers().get("Mcp-Session-Id").is_none());
         assert_eq!(
-            response.text().await.expect("fixed error"),
-            "unsupported content encoding"
+            response
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .expect("content type"),
+            "application/json"
         );
+        let parsed: Value = response.json().await.expect("fixed JSON error");
+        assert_json_error(&parsed, "unsupported_content_encoding");
         assert_eq!(fixture.state().calls().load(Ordering::SeqCst), executions);
     }
     for (version, request) in wire_cases(&running, &resource, accepted).expect("accepted cases") {
@@ -179,26 +203,26 @@ impl http_body::Body for UnreadBody {
 /// stalled body, changes the fixed rejection, executes, or prevents recovery.
 async fn media_rejection_does_not_poll_a_stalled_request_body() {
     let fixture = Fixture::new().await.expect("fixture");
-    for (name, value, expected, message, accept_encoding) in [
+    for (name, value, expected, error_code, accept_encoding) in [
         (
             header::CONTENT_ENCODING,
             "gzip",
             reqwest::StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            "unsupported content encoding",
+            "unsupported_content_encoding",
             Some(HeaderValue::from_static("identity")),
         ),
         (
             header::CONTENT_TYPE,
             "text/plain",
             reqwest::StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            "invalid content type",
+            "invalid_content_type",
             None,
         ),
         (
             header::ACCEPT,
             "application/json",
             reqwest::StatusCode::NOT_ACCEPTABLE,
-            "invalid accept types",
+            "not_acceptable",
             None,
         ),
     ] {
@@ -226,15 +250,21 @@ async fn media_rejection_does_not_poll_a_stalled_request_body() {
             "no-store"
         );
         assert_eq!(
+            response
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .expect("content type"),
+            "application/json"
+        );
+        assert_eq!(
             response.headers().get(header::ACCEPT_ENCODING),
             accept_encoding.as_ref()
         );
-        assert_eq!(
-            to_bytes(response.into_body(), 128)
-                .await
-                .expect("fixed error"),
-            message
-        );
+        let bytes = to_bytes(response.into_body(), 512)
+            .await
+            .expect("fixed error");
+        let parsed: Value = serde_json::from_slice(&bytes).expect("JSON error");
+        assert_json_error(&parsed, error_code);
         assert!(!polled.load(Ordering::SeqCst));
         assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
     }
@@ -288,13 +318,15 @@ async fn coding_rejection_preserves_authentication_and_media_error_boundaries() 
             response.status(),
             reqwest::StatusCode::UNSUPPORTED_MEDIA_TYPE
         );
+        let body = to_bytes(response.into_body(), 1024)
+            .await
+            .expect("fixed body");
+        let parsed: Value = serde_json::from_slice(&body).expect("JSON error");
         assert_eq!(
-            to_bytes(response.into_body(), 1024)
-                .await
-                .expect("fixed body")
-                .as_ref(),
-            b"unsupported content encoding"
+            parsed.get("error"),
+            Some(&json!("unsupported_content_encoding"))
         );
+        assert!(!String::from_utf8_lossy(&body).contains("private-request-body-marker"));
     }
     let mut missing = request_message(1, "tools/call", params(), TOKEN).expect("request");
     drop(missing.headers_mut().remove(header::AUTHORIZATION));

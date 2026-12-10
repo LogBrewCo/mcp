@@ -40,8 +40,8 @@ The server lists 1 tool for each operation in the catalog. The tool name is the
 operation name without its version, with `_` in place of each `.`: for
 example, `issues_list` runs `issues.list.v8`, the newest version. Each tool has
 the operation's summary as its description, the operation's input schema, and
-the `readOnlyHint`, `destructiveHint`, and `openWorldHint` annotations. A read
-tool is read-only. A write tool has the hints of its operation.
+the `readOnlyHint`, `destructiveHint`, `idempotentHint`, and `openWorldHint` annotations. A read
+tool is read-only and idempotent. A write tool has the hints of its operation.
 
 Two more tools, `search` and `execute`, are not in the tool list, but a client
 that calls them gets the same results as before:

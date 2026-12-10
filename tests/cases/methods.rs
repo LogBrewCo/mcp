@@ -229,7 +229,7 @@ async fn write_operations_make_execute_a_destructive_tool() -> TestResult<()> {
             search.get("annotations"),
             Some(
                 &json!({"title":"Search LogBrew Operations","readOnlyHint":true,
-                "destructiveHint":false,"openWorldHint":false})
+                "destructiveHint":false,"idempotentHint":true,"openWorldHint":false})
             )
         );
         let listed = search
@@ -267,7 +267,9 @@ fn assert_inventory(method: &str, result: &Value) -> TestResult<()> {
         ensure_eq!(tool.get("name"), Some(&json!("logs_read")));
         ensure_eq!(
             tool.get("annotations"),
-            Some(&json!({"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}))
+            Some(
+                &json!({"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false})
+            )
         );
     }
     Ok(())

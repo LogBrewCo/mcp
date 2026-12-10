@@ -19,6 +19,15 @@ at `https://logbrew.co/mcp`. Versions follow
 
 ### Changed
 
+- Every read-only tool now declares `idempotentHint: true` alongside
+  `readOnlyHint: true`, `destructiveHint: false`, and `openWorldHint: false`.
+  Static public discovery responses (`GET /.well-known/oauth-protected-resource/mcp`
+  and `GET /mcp/server-card`) now return
+  `Cache-Control: public, max-age=300, s-maxage=3600`, while all `/mcp`
+  requests and error responses keep `Cache-Control: no-store`. HTTP `401`,
+  `403` scope, and malformed `/mcp` request rejections (`400`, `406`, `413`,
+  `415`) now return structured `application/json` bodies with `error`,
+  `message`, and `next` while keeping `WWW-Authenticate` intact.
 - Every tool input parameter, top-level and nested, now carries a description
   so agents know what each field accepts and which tool returns each required
   ID. Listed operation tools omit the repeated result envelope `outputSchema`

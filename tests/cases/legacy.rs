@@ -174,6 +174,10 @@ async fn server_card_repeats_the_registry_entry_for_this_host() {
         .await
         .expect("card");
     assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers().get("Cache-Control").expect("cache"),
+        "public, max-age=300, s-maxage=3600"
+    );
     let bytes = to_bytes(response.into_body(), 16 << 10)
         .await
         .expect("bounded card");
@@ -186,6 +190,10 @@ async fn server_card_repeats_the_registry_entry_for_this_host() {
         .await
         .expect("refused card");
     assert_eq!(refused.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(
+        refused.headers().get("Cache-Control").expect("cache"),
+        "no-store"
+    );
     assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 0);
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
 }

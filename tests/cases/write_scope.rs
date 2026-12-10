@@ -82,8 +82,28 @@ async fn write_operations_need_the_write_scope_and_reads_do_not() {
             response.headers().get("Cache-Control").expect("cache"),
             "no-store"
         );
+        assert_eq!(
+            response
+                .headers()
+                .get("Content-Type")
+                .expect("content type"),
+            "application/json"
+        );
         let body = to_bytes(response.into_body(), 1024).await.expect("body");
-        assert_eq!(body.as_ref(), b"insufficient scope");
+        let parsed: Value = serde_json::from_slice(&body).expect("JSON denial");
+        assert_eq!(parsed.get("error"), Some(&json!("insufficient_scope")));
+        assert!(
+            parsed
+                .get("message")
+                .and_then(Value::as_str)
+                .is_some_and(|text| !text.is_empty())
+        );
+        assert!(
+            parsed
+                .get("next")
+                .and_then(Value::as_str)
+                .is_some_and(|text| !text.is_empty())
+        );
         assert_eq!(fixture.state().calls().load(Ordering::SeqCst), calls);
         let (read_status, read) = fixture
             .request("tools/call", execute("logs.read.v1"), TOKEN)
@@ -198,7 +218,20 @@ async fn write_operation_tool_is_refused_like_execute_without_the_write_scope() 
     let refusal = refusals.first().expect("refusal");
     assert_eq!(refusal.0, StatusCode::FORBIDDEN);
     assert_eq!(refusal.1.as_slice(), [WRITE_CHALLENGE]);
-    assert_eq!(refusal.2.as_ref(), b"insufficient scope");
+    let parsed: Value = serde_json::from_slice(&refusal.2).expect("JSON denial");
+    assert_eq!(parsed.get("error"), Some(&json!("insufficient_scope")));
+    assert!(
+        parsed
+            .get("message")
+            .and_then(Value::as_str)
+            .is_some_and(|text| !text.is_empty())
+    );
+    assert!(
+        parsed
+            .get("next")
+            .and_then(Value::as_str)
+            .is_some_and(|text| !text.is_empty())
+    );
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
     fixture.grant("read write").expect("grant");
     let (write_status, result) = fixture

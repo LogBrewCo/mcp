@@ -438,6 +438,7 @@ pub fn request_message(
     );
     let name = params
         .get("name")
+        .or_else(|| params.get("uri"))
         .and_then(Value::as_str)
         .unwrap_or_default();
     Ok(Request::builder()

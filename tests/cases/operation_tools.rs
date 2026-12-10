@@ -58,8 +58,19 @@ fn expected_tools(catalog: &Value) -> TestResult<Vec<(Value, Value)>> {
                 drop(annotations.insert("title".to_owned(), title.clone()));
                 drop(tool.insert("title".to_owned(), title.clone()));
             }
+            let tool_name = family.replace('.', "_");
+            let ui_uri = match tool_name.as_str() {
+                "issues_investigate" => Some("ui://logbrew/issue-detail"),
+                "traces_investigate" => Some("ui://logbrew/trace-waterfall"),
+                "analytics_overview" | "analytics_funnel" => Some("ui://logbrew/analytics-summary"),
+                "projects_list" | "projects_sample_data" => Some("ui://logbrew/setup-verify"),
+                _ => None,
+            };
+            if let Some(uri) = ui_uri {
+                drop(tool.insert("_meta".to_owned(), json!({"ui":{"resourceUri":uri}})));
+            }
             for (field, value) in [
-                ("name", json!(family.replace('.', "_"))),
+                ("name", json!(tool_name)),
                 (
                     "description",
                     info.get("summary").cloned().unwrap_or_default(),

@@ -78,7 +78,7 @@ async fn anonymous_clients_discover_and_list_the_signed_in_catalog() -> TestResu
     );
     ensure_eq!(
         discovery.pointer("/result/capabilities"),
-        Some(&json!({"tools":{}}))
+        Some(&json!({"resources":{},"tools":{}}))
     );
     ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), verifies);
     ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
@@ -123,7 +123,7 @@ async fn anonymous_tool_calls_and_other_requests_get_the_oauth_challenge() -> Te
     for method in [
         "notifications/cancelled",
         "ping",
-        "resources/list",
+        "prompts/list",
         "SYNTHETIC_PRIVATE_METHOD",
     ] {
         requests.push(request_message(4, method, json!({}), TOKEN)?);

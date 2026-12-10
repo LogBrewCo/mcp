@@ -68,6 +68,24 @@ remove sample data. The
 [operation reference](#operation-reference) lists every operation in the shipped
 catalog and its limits.
 
+### Interactive MCP Apps views
+
+MCP clients that support the MCP Apps extension (`SEP-1865`) can render
+read-only HTML views (`text/html;profile=mcp-app`) for matching read tools:
+
+| Resource URI | Bound read-only tools | What it displays |
+| --- | --- | --- |
+| `ui://logbrew/issue-detail` | `issues_investigate` | Issue severity, status, counts, stack frames, breadcrumbs, tags, and a link to LogBrew. |
+| `ui://logbrew/trace-waterfall` | `traces_investigate` | Root-to-leaf span timeline bars, durations, error and bottleneck markers, and selected span details. |
+| `ui://logbrew/analytics-summary` | `analytics_overview`, `analytics_funnel` | Product analytics overview and conversion funnel bars, tables, and prior-period changes. |
+| `ui://logbrew/setup-verify` | `projects_list`, `projects_sample_data` | Project setup progress, first-event arrival status, and read-only next checks. |
+
+Every `ui://` resource is static, self-contained, supports light and dark
+themes, and sets strict read-only CSP metadata (`_meta.ui.csp` and
+`_meta["openai/widgetCSP"]`) with no external network requests or third-party
+domains. Clients that do not support MCP Apps use the standard structured text
+result unchanged.
+
 ## Supported clients
 
 Any MCP client that completes LogBrew authorization can connect. The client can
@@ -397,11 +415,12 @@ audience, the resource URL that the request reached (RFC 8707). A token for
 `https://logbrew.co/mcp` does not work at `https://mcp.logbrew.co/mcp`, and the
 reverse. The server accepts any client ID that the authorization server confirms, if it
 has 1 to 2048 printable ASCII characters. Without a token, a client can send
-`initialize`, `notifications/initialized`, `server/discover`, and
-`tools/list`. These return only the public tool list and server details, never
-project data, and the server does not contact the authorization server or the
-API for them. Every other request without a token, every tool call included,
-gets HTTP 401 with the challenge. Every request with a token, and every tool
+`initialize`, `notifications/initialized`, `server/discover`, `tools/list`,
+`resources/list`, `resources/templates/list`, and `resources/read`. These
+return only the public tool list, static read-only `ui://` app templates, and
+server details, never project data, and the server does not contact the
+authorization server or the API for them. Every other request without a token,
+every tool call included, gets HTTP 401 with the challenge. Every request with a token, and every tool
 call, needs the delegated `read` scope. An operation whose permission is `write` also needs the
 separately granted `write` scope. With a token that has no `write` scope,
 `tools/list` leaves out the tools of `write` operations. Without `write`, a call to a write operation, by

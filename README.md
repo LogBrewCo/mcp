@@ -56,8 +56,10 @@ version of that operation: the same authorization, limits, validation, and
 result.
 
 The `initialize` result also has `instructions` for the agent: start with
-`projects_list`, open errors with `issues_list` and `issues_investigate`, and
-read logs and requests with `logs_list` and `traces_investigate`.
+`projects_list`, spot spikes with `summary_volume`, open errors with
+`issues_list` and `issues_investigate`, read logs and requests with
+`logs_list` and `traces_investigate`, check releases and product analytics,
+and filter list calls before paging with `next_cursor`.
 
 The operations read issues (investigation, lists, activity, owners and
 ownership rules), logs, traces, spans, metrics, product actions, releases,

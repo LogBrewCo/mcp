@@ -652,9 +652,17 @@ fn shipped_write_inputs_take_only_their_own_fields() {
 #[test]
 /// # Panics
 ///
-/// Panics if the `initialize` instructions name a tool the shipped catalog does
-/// not list, or a field no shipped schema has: an agent would call a missing tool.
+/// Panics if the `initialize` instructions are empty, non-ASCII, over budget,
+/// omit primary workflow entry points, or name a tool or field absent from the
+/// shipped catalog.
 fn instructions_name_only_shipped_tools_and_fields() {
+    assert_ne!(INSTRUCTIONS, "");
+    assert!(INSTRUCTIONS.is_ascii());
+    assert!(
+        INSTRUCTIONS.len() <= 1_024,
+        "instructions length {} exceeds 1024 bytes",
+        INSTRUCTIONS.len()
+    );
     let bytes = read("catalog/operations.json").expect("catalog");
     let catalog = shipped_catalog();
     let tools: BTreeSet<&str> = catalog.tools().map(|tool| tool.0).collect();
@@ -663,7 +671,22 @@ fn instructions_name_only_shipped_tools_and_fields() {
         .split(|character: char| !(character.is_ascii_lowercase() || character == '_'))
         .filter(|word| word.contains('_'))
         .collect();
-    assert!(names.iter().any(|name| tools.contains(name)), "{names:?}");
+    for expected in [
+        "projects_list",
+        "summary_volume",
+        "issues_list",
+        "issues_investigate",
+        "logs_list",
+        "traces_investigate",
+        "releases_list",
+        "analytics_overview",
+        "next_cursor",
+    ] {
+        assert!(
+            names.contains(&expected),
+            "instructions missing workflow entry point {expected}: {names:?}"
+        );
+    }
     for name in names {
         assert!(
             tools.contains(name) || text.contains(&format!("\"{name}\"")),

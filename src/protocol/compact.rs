@@ -14,7 +14,8 @@ const RUST_INT_FORMATS: [&str; 6] = ["uint8", "uint16", "uint32", "uint64", "int
 /// Drops root-only metadata (`$schema`, `title`, `description`), collapses
 /// multi-line description whitespace, strips non-standard integer width
 /// formats, converts single-type `const` `oneOf` lists to `enum`, simplifies
-/// optional nullable wrappers, and inlines single-use or enum `$defs`.
+/// optional nullable wrappers and `null` defaults, and inlines single-use or
+/// enum `$defs`.
 pub(super) fn input_schema(schema: &Value) -> JsonObject {
     let Some(mut root) = schema.as_object().cloned() else {
         return JsonObject::new();
@@ -51,6 +52,7 @@ fn normalize_object(object: &mut Map<String, Value>) {
     collapse_description(object);
     drop_null_type(object);
     unwrap_nullable_any_of(object);
+    drop_null_default(object);
     for child in object.values_mut() {
         normalize(child);
     }
@@ -169,6 +171,13 @@ fn is_null_branch(value: &Value) -> bool {
     value.as_object().is_some_and(|entry| {
         entry.len() == 1 && entry.get("type").and_then(Value::as_str) == Some("null")
     })
+}
+
+/// Remove `"default": null` after nullability has been stripped from optional inputs.
+fn drop_null_default(object: &mut Map<String, Value>) {
+    if object.get("default").is_some_and(Value::is_null) {
+        drop(object.remove("default"));
+    }
 }
 
 /// Inline simple enum and single-use `$defs`, then retain only still-referenced defs.

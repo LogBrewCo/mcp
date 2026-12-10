@@ -1165,7 +1165,6 @@
             "type": "string"
           },
           "pattern": {
-            "default": null,
             "description": "Pattern (* any, ? one, case-insensitive); omit for proposed.",
             "type": "string"
           }

@@ -532,11 +532,13 @@ pub fn router(
 /// What `initialize` tells an agent before it picks a tool: where to start and
 /// how the tools fit together. Every tool it names is in the shipped catalog.
 pub const INSTRUCTIONS: &str = "LogBrew holds each project's errors, logs, traces, metrics, \
-releases, and product analytics. Start with projects_list to get a project_id. For errors, call \
-issues_list, then issues_investigate on one issue. For logs, call logs_list; for one request, call \
-traces_investigate with its trace_id. When a list returns next_cursor, send its fields for the next \
-page. Tools that change data need the write scope, and destructive tools such as issues_archive ask \
-for confirmation first.";
+releases, and product analytics. Start with projects_list to get a project_id. Use summary_volume \
+to spot spikes. For errors, call issues_list, then issues_investigate on one issue. For logs, call \
+logs_list. For one request, call traces_investigate with its trace_id. For releases, call \
+releases_list or releases_investigate. For product analytics, start with analytics_overview. \
+Filter list calls with project_id, environment, service_name, since, or until before paging with \
+next_cursor. Read-only connections list only read tools. Write tools need the write scope, and \
+destructive tools such as issues_archive require a confirming second call.";
 
 /// Whether a list request supplied a pagination cursor, valid or malformed.
 fn has_cursor(

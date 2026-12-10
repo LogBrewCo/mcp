@@ -95,6 +95,11 @@
       "name": "actions_list"
     },
     {
+      "_meta": {
+        "ui": {
+          "resourceUri": "ui://logbrew/analytics-summary"
+        }
+      },
       "annotations": {
         "destructiveHint": false,
         "openWorldHint": false,
@@ -278,6 +283,11 @@
       "name": "analytics_lifecycle"
     },
     {
+      "_meta": {
+        "ui": {
+          "resourceUri": "ui://logbrew/analytics-summary"
+        }
+      },
       "annotations": {
         "destructiveHint": false,
         "openWorldHint": false,
@@ -874,6 +884,11 @@
       "title": "Assign Issue"
     },
     {
+      "_meta": {
+        "ui": {
+          "resourceUri": "ui://logbrew/issue-detail"
+        }
+      },
       "annotations": {
         "destructiveHint": false,
         "openWorldHint": false,
@@ -1613,6 +1628,11 @@
       "title": "Revoke Project Key"
     },
     {
+      "_meta": {
+        "ui": {
+          "resourceUri": "ui://logbrew/setup-verify"
+        }
+      },
       "annotations": {
         "destructiveHint": false,
         "openWorldHint": false,
@@ -1627,6 +1647,11 @@
       "name": "projects_list"
     },
     {
+      "_meta": {
+        "ui": {
+          "resourceUri": "ui://logbrew/setup-verify"
+        }
+      },
       "annotations": {
         "destructiveHint": false,
         "openWorldHint": false,
@@ -1942,6 +1967,11 @@
       "name": "summary_volume"
     },
     {
+      "_meta": {
+        "ui": {
+          "resourceUri": "ui://logbrew/trace-waterfall"
+        }
+      },
       "annotations": {
         "destructiveHint": false,
         "openWorldHint": false,

@@ -4,6 +4,8 @@ extern crate alloc;
 
 #[path = "cases/admission.rs"]
 mod admission;
+#[path = "cases/apps.rs"]
+mod apps;
 #[path = "cases/authority.rs"]
 mod authority;
 #[path = "cases/authority_wire.rs"]
@@ -117,7 +119,7 @@ async fn discovery_and_tool_inventory_are_self_contained() {
     );
     assert_eq!(
         discovery_response.pointer("/result/capabilities"),
-        Some(&json!({"tools":{}}))
+        Some(&json!({"resources":{},"tools":{}}))
     );
     assert_eq!(
         discovery_response.pointer("/result/resultType"),

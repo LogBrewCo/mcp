@@ -13,7 +13,7 @@ use axum::{
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
-use super::{Authority, OriginalArguments, Resource, Shared, ToolCursorSupplied};
+use super::{Authority, CursorSupplied, OriginalArguments, Resource, Shared};
 use crate::{
     REQUEST_BYTES,
     admission::Ticket,
@@ -146,15 +146,18 @@ async fn authorized(
 
 /// Methods a client may send without a token.
 ///
-/// They return only the public tool catalog and protocol metadata, never
-/// project data, so a client can inspect the server before it signs in. Every
-/// `tools/call` still needs a verified token, and its 401 challenge starts the
-/// client's OAuth flow.
-const PUBLIC_METHODS: [&str; 4] = [
+/// They return only the public tool catalog, static read-only `ui://` app
+/// templates, and protocol metadata, never project data, so a client can
+/// inspect the server before it signs in. Every `tools/call` still needs a
+/// verified token, and its 401 challenge starts the client's OAuth flow.
+const PUBLIC_METHODS: [&str; 7] = [
     "initialize",
     "notifications/initialized",
     "server/discover",
     "tools/list",
+    "resources/list",
+    "resources/templates/list",
+    "resources/read",
 ];
 
 /// The request rebuilt from its bounded body when it is a JSON-RPC POST for a
@@ -227,10 +230,12 @@ async fn prepared_request(
         }
         original_id = transport::prepare_id(&mut value);
         // Keep cursor presence when the SDK drops a malformed optional value.
-        if value.get("method").and_then(Value::as_str) == Some("tools/list")
-            && value.pointer("/params/cursor").is_some()
+        if matches!(
+            value.get("method").and_then(Value::as_str),
+            Some("tools/list" | "resources/list" | "resources/templates/list")
+        ) && value.pointer("/params/cursor").is_some()
         {
-            let _previous_cursor = parts.extensions.insert(ToolCursorSupplied);
+            let _previous_cursor = parts.extensions.insert(CursorSupplied);
         }
         // The SDK deserializes tool data through serde's internal value
         // representation. Bind the exact validated arguments separately so

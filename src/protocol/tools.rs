@@ -175,10 +175,16 @@ pub(super) fn operation_definition(name: &str, operation: &Operation) -> Tool {
     let input = compact::input_schema(&operation.input_schema);
     let tool = Tool::new(name.to_owned(), info.summary.clone(), Arc::new(input))
         .with_annotations(annotations);
-    match info.title.as_deref() {
+    let tool = match info.title.as_deref() {
         Some(title) => tool.with_title(title),
         None => tool,
+    };
+    if info.permission == "read"
+        && let Some(meta) = super::apps::tool_meta(name)
+    {
+        return tool.with_meta(meta);
     }
+    tool
 }
 
 /// The result envelope schema that `search` and `execute` share.

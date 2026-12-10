@@ -7,9 +7,28 @@
   "websiteUrl": "https://docs.logbrew.co/guides/mcp",
   "icons": [
     {
-      "src": "https://docs.logbrew.co/favicon-512.png",
+      "src": "https://logbrew.co/brand/logbrew-icon-light.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"],
+      "theme": "light"
+    },
+    {
+      "src": "https://logbrew.co/brand/logbrew-icon-dark.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"],
+      "theme": "dark"
+    },
+    {
+      "src": "https://logbrew.co/favicon-512x512.png",
       "mimeType": "image/png",
-      "sizes": ["512x512"]
+      "sizes": ["512x512"],
+      "theme": "light"
+    },
+    {
+      "src": "https://logbrew.co/icons/icon-512x512.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"],
+      "theme": "dark"
     }
   ],
   "repository": {

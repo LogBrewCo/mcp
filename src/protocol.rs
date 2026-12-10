@@ -14,9 +14,10 @@ use axum::{
 use rmcp::{
     ErrorData, RoleServer, ServerHandler,
     model::{
-        CallToolRequestParams, CallToolResponse, CustomRequest, CustomResult, ErrorCode,
-        ListToolsResult, PaginatedRequestParams, ProtocolVersion, ServerCapabilities, ServerConfig,
-        Tool,
+        CallToolRequestParams, CallToolResponse, CustomRequest, CustomResult, ErrorCode, Icon,
+        IconTheme, ListResourceTemplatesResult, ListResourcesResult, ListToolsResult,
+        PaginatedRequestParams, ProtocolVersion, ReadResourceRequestParams, ReadResourceResponse,
+        ReadResourceResult, Resource as McpResource, ServerCapabilities, ServerConfig, Tool,
     },
     service::RequestContext,
     transport::streamable_http_server::{
@@ -27,6 +28,7 @@ use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 use zeroize::Zeroizing;
 
+mod apps;
 mod authority;
 mod boundary;
 mod compact;
@@ -65,7 +67,7 @@ struct Authority {
 struct OriginalArguments(Value);
 
 #[derive(Clone)]
-struct ToolCursorSupplied;
+struct CursorSupplied;
 
 /// One protected resource identifier, the host that serves it, and the
 /// challenges that name its own metadata (RFC 9728 sections 3 and 5.1).
@@ -83,6 +85,8 @@ struct Shared {
     catalog: Arc<Catalog>,
     /// The listed tools: one per operation family, built once from the catalog.
     tools: Vec<Tool>,
+    /// Static read-only MCP Apps (`ui://`) resources advertised by `resources/list`.
+    ui_resources: Vec<McpResource>,
     upstream: Upstream,
     /// Distinct hosts that share one path; the request's host selects one.
     resources: Vec<Resource>,
@@ -102,9 +106,14 @@ impl ServerHandler for Tools {
     }
 
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(server_info())
-            .with_instructions(INSTRUCTIONS)
+        ServerConfig::new(
+            ServerCapabilities::builder()
+                .enable_resources()
+                .enable_tools()
+                .build(),
+        )
+        .with_server_info(server_info())
+        .with_instructions(INSTRUCTIONS)
     }
 
     fn list_tools(
@@ -114,11 +123,7 @@ impl ServerHandler for Tools {
     ) -> impl core::future::Future<Output = Result<ListToolsResult, ErrorData>>
     + rmcp::service::MaybeSendFuture
     + '_ {
-        let cursor_supplied = context
-            .extensions
-            .get::<axum::http::request::Parts>()
-            .is_some_and(|parts| parts.extensions.get::<ToolCursorSupplied>().is_some());
-        if cursor_supplied || request.is_some_and(|request| request.cursor.is_some()) {
+        if has_cursor(request.as_ref(), &context) {
             return core::future::ready(Err(ErrorData::invalid_params(
                 "invalid tool cursor",
                 None,
@@ -148,6 +153,54 @@ impl ServerHandler for Tools {
         core::future::ready(Ok(ListToolsResult::with_all_items(tools)))
     }
 
+    fn list_resources(
+        &self,
+        request: Option<PaginatedRequestParams>,
+        context: RequestContext<RoleServer>,
+    ) -> impl core::future::Future<Output = Result<ListResourcesResult, ErrorData>>
+    + rmcp::service::MaybeSendFuture
+    + '_ {
+        if has_cursor(request.as_ref(), &context) {
+            return core::future::ready(Err(ErrorData::invalid_params(
+                "invalid resource cursor",
+                None,
+            )));
+        }
+        core::future::ready(Ok(ListResourcesResult::with_all_items(
+            self.0.ui_resources.clone(),
+        )))
+    }
+
+    fn list_resource_templates(
+        &self,
+        request: Option<PaginatedRequestParams>,
+        context: RequestContext<RoleServer>,
+    ) -> impl core::future::Future<Output = Result<ListResourceTemplatesResult, ErrorData>>
+    + rmcp::service::MaybeSendFuture
+    + '_ {
+        if has_cursor(request.as_ref(), &context) {
+            return core::future::ready(Err(ErrorData::invalid_params(
+                "invalid resource cursor",
+                None,
+            )));
+        }
+        core::future::ready(Ok(ListResourceTemplatesResult::with_all_items(Vec::new())))
+    }
+
+    fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> impl core::future::Future<Output = Result<ReadResourceResponse, ErrorData>>
+    + rmcp::service::MaybeSendFuture
+    + '_ {
+        let result = apps::read(&request.uri).map_or_else(
+            || Err(ErrorData::resource_not_found("unknown resource", None)),
+            |contents| Ok(ReadResourceResult::new(vec![contents]).into()),
+        );
+        core::future::ready(result)
+    }
+
     fn get_tool(&self, name: &str) -> Option<Tool> {
         compatibility_tools(&self.0.catalog)
             .into_iter()
@@ -165,7 +218,13 @@ impl ServerHandler for Tools {
         // The SDK routes malformed typed requests through this fallback too.
         let error = if matches!(
             request.method.as_str(),
-            "server/discover" | "tools/list" | "tools/call" | "ping"
+            "server/discover"
+                | "tools/list"
+                | "tools/call"
+                | "resources/list"
+                | "resources/templates/list"
+                | "resources/read"
+                | "ping"
         ) {
             ErrorData::invalid_params("invalid method parameters", None)
         } else {
@@ -422,6 +481,7 @@ pub fn router(
         .collect();
     let shared = Arc::new(Shared {
         tools,
+        ui_resources: apps::resources(),
         catalog,
         upstream,
         resources: parsed,
@@ -459,6 +519,18 @@ traces_investigate with its trace_id. When a list returns next_cursor, send its 
 page. Tools that change data need the write scope, and destructive tools such as issues_archive ask \
 for confirmation first.";
 
+/// Whether a list request supplied a pagination cursor, valid or malformed.
+fn has_cursor(
+    request: Option<&PaginatedRequestParams>,
+    context: &RequestContext<RoleServer>,
+) -> bool {
+    let supplied = context
+        .extensions
+        .get::<axum::http::request::Parts>()
+        .is_some_and(|parts| parts.extensions.get::<CursorSupplied>().is_some());
+    supplied || request.is_some_and(|params| params.cursor.is_some())
+}
+
 /// The identity `initialize` reports and the Server Card repeats.
 fn server_info() -> rmcp::model::Implementation {
     rmcp::model::Implementation::new("logbrew-mcp", env!("CARGO_PKG_VERSION"))
@@ -467,9 +539,22 @@ fn server_info() -> rmcp::model::Implementation {
             "Read LogBrew errors, slow traces, logs, and product analytics, and triage issues with consent.",
         )
         .with_icons(vec![
-            rmcp::model::Icon::new("https://docs.logbrew.co/favicon-512.png")
+            Icon::new("https://logbrew.co/brand/logbrew-icon-light.svg")
+                .with_mime_type("image/svg+xml")
+                .with_sizes(vec!["any".to_owned()])
+                .with_theme(IconTheme::Light),
+            Icon::new("https://logbrew.co/brand/logbrew-icon-dark.svg")
+                .with_mime_type("image/svg+xml")
+                .with_sizes(vec!["any".to_owned()])
+                .with_theme(IconTheme::Dark),
+            Icon::new("https://logbrew.co/favicon-512x512.png")
                 .with_mime_type("image/png")
-                .with_sizes(vec!["512x512".to_owned()]),
+                .with_sizes(vec!["512x512".to_owned()])
+                .with_theme(IconTheme::Light),
+            Icon::new("https://logbrew.co/icons/icon-512x512.png")
+                .with_mime_type("image/png")
+                .with_sizes(vec!["512x512".to_owned()])
+                .with_theme(IconTheme::Dark),
         ])
         .with_website_url("https://docs.logbrew.co/guides/mcp")
 }

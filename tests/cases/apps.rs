@@ -93,6 +93,8 @@ fn assert_safe_html(uri: &str, html: &str) -> TestResult<()> {
         "<link ",
         "@import",
         "http://",
+        "Drop-off",
+        "drop-off",
     ] {
         ensure!(!html.contains(forbidden), "{uri}: forbidden {forbidden}");
     }

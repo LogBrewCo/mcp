@@ -60,10 +60,35 @@ async fn call(fixture: &Fixture, authorization: &[HeaderValue]) -> TestResult<St
             challenge.contains("error=\"invalid_request\""),
             status == StatusCode::BAD_REQUEST
         );
+        assert_eq!(
+            response.headers().get(header::CONTENT_TYPE),
+            Some(&HeaderValue::from_static("application/json"))
+        );
     }
     let body = to_bytes(response.into_body(), 5 << 20).await?;
     assert!(!String::from_utf8_lossy(&body).contains(TOKEN));
     assert!(!String::from_utf8_lossy(&body).contains("SYNTHETIC_PRIVATE"));
+    if status == StatusCode::BAD_REQUEST || status == StatusCode::UNAUTHORIZED {
+        let parsed: Value = serde_json::from_slice(&body)?;
+        let expected_error = if status == StatusCode::BAD_REQUEST {
+            "invalid_request"
+        } else {
+            "unauthorized"
+        };
+        assert_eq!(parsed.get("error"), Some(&json!(expected_error)));
+        assert!(
+            parsed
+                .get("message")
+                .and_then(Value::as_str)
+                .is_some_and(|text| !text.is_empty())
+        );
+        assert!(
+            parsed
+                .get("next")
+                .and_then(Value::as_str)
+                .is_some_and(|text| !text.is_empty())
+        );
+    }
     Ok(status)
 }
 

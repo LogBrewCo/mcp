@@ -25,16 +25,28 @@ use crate::{
     upstream::AuthorizationFailure,
 };
 
+const DISCOVERY_CACHE_CONTROL: &str = "public, max-age=300, s-maxage=3600";
+const NO_STORE: &str = "no-store";
+
 pub(super) async fn boundary(
     State(shared): State<Arc<Shared>>,
     request: Request,
     next: Next,
 ) -> Response {
     let measurement = shared.telemetry.begin(Stage::RequestPrepared);
+    let cacheable_discovery = request.method() == axum::http::Method::GET
+        && request.uri().query().is_none()
+        && (request.uri().path() == shared.metadata_path
+            || request.uri().path() == shared.server_card_path);
     let mut response = guarded(&shared, request, next).await;
+    let cache_control = if cacheable_discovery && response.status() == StatusCode::OK {
+        DISCOVERY_CACHE_CONTROL
+    } else {
+        NO_STORE
+    };
     drop(response.headers_mut().insert(
         header::CACHE_CONTROL,
-        header::HeaderValue::from_static("no-store"),
+        header::HeaderValue::from_static(cache_control),
     ));
     drop(response.headers_mut().insert(
         header::X_CONTENT_TYPE_OPTIONS,
@@ -52,7 +64,12 @@ async fn guarded(shared: &Shared, request: Request, next: Next) -> Response {
         return next.run(request).await;
     }
     if request.uri().query().is_some() {
-        return (StatusCode::BAD_REQUEST, "query parameters are not accepted").into_response();
+        return transport::json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "Query parameters are not accepted on the MCP endpoint.",
+            "Remove query parameters from the URL and send parameters in the JSON-RPC body.",
+        );
     }
     // Admission comes before a request slot or introspection is spent.
     let peer = request
@@ -103,15 +120,14 @@ async fn authorized(
                 });
         }
         Err(bearer::Rejection::Malformed) => {
-            return (
+            return transport::json_error_with_header(
                 StatusCode::BAD_REQUEST,
-                [(
-                    header::WWW_AUTHENTICATE,
-                    resource.invalid_request_challenge.clone(),
-                )],
-                "invalid authorization request",
-            )
-                .into_response();
+                header::WWW_AUTHENTICATE,
+                resource.invalid_request_challenge.clone(),
+                "invalid_request",
+                "The Authorization header is malformed.",
+                "Send one Authorization header with the Bearer scheme and a valid token.",
+            );
         }
     };
     let work = async {
@@ -187,19 +203,26 @@ async fn prepared_request(
     let mut original_id = None;
     if request.method() == axum::http::Method::POST {
         if !crate::media::unencoded(request.headers()) {
-            return (
+            return transport::json_error_with_header(
                 StatusCode::UNSUPPORTED_MEDIA_TYPE,
-                [(header::ACCEPT_ENCODING, "identity")],
-                "unsupported content encoding",
-            )
-                .into_response();
+                header::ACCEPT_ENCODING,
+                header::HeaderValue::from_static("identity"),
+                "unsupported_content_encoding",
+                "Request content encoding is not supported.",
+                "Send an unencoded JSON body without Content-Encoding or with Content-Encoding: identity.",
+            );
         }
         let (mut parts, body) = request.into_parts();
         if let Some(response) = transport::prepare_media(&mut parts.headers) {
             return response;
         }
         let Ok(bytes) = to_bytes(body, REQUEST_BYTES).await else {
-            return (StatusCode::PAYLOAD_TOO_LARGE, "request body rejected").into_response();
+            return transport::json_error(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "payload_too_large",
+                "Request body exceeds the maximum allowed size.",
+                "Reduce the JSON-RPC request size and retry.",
+            );
         };
         let Ok(mut value) = strict_json::object(&bytes, REQUEST_BYTES) else {
             return transport::rejected_json(&bytes);
@@ -218,15 +241,14 @@ async fn prepared_request(
         // MCP runtime insufficient-scope handling: refuse a write operation
         // without the `write` scope before the tool runs or the API is contacted.
         if !write && call && operation.is_some_and(|id| shared.catalog.needs_write(id)) {
-            return (
+            return transport::json_error_with_header(
                 StatusCode::FORBIDDEN,
-                [(
-                    header::WWW_AUTHENTICATE,
-                    resource.write_scope_challenge.clone(),
-                )],
-                "insufficient scope",
-            )
-                .into_response();
+                header::WWW_AUTHENTICATE,
+                resource.write_scope_challenge.clone(),
+                "insufficient_scope",
+                "This operation requires the write scope.",
+                "Reconnect and grant the write scope listed in WWW-Authenticate, then retry.",
+            );
         }
         original_id = transport::prepare_id(&mut value);
         // Keep cursor presence when the SDK drops a malformed optional value.
@@ -292,34 +314,36 @@ fn throttled(wait: Duration) -> Response {
 }
 
 fn unauthorized(resource: &Resource) -> Response {
-    (
+    transport::json_error_with_header(
         StatusCode::UNAUTHORIZED,
-        [(header::WWW_AUTHENTICATE, resource.challenge.clone())],
+        header::WWW_AUTHENTICATE,
+        resource.challenge.clone(),
         "unauthorized",
+        "Authentication is required for this MCP request.",
+        "Discover OAuth metadata from the WWW-Authenticate resource_metadata URL and retry with a Bearer token.",
     )
-        .into_response()
 }
 
 fn authorization_failure(resource: &Resource, failure: AuthorizationFailure) -> Response {
     match failure {
-        AuthorizationFailure::InsufficientScope => (
+        AuthorizationFailure::InsufficientScope => transport::json_error_with_header(
             StatusCode::FORBIDDEN,
-            [(
-                header::WWW_AUTHENTICATE,
-                resource.insufficient_scope_challenge.clone(),
-            )],
-            "insufficient scope",
-        )
-            .into_response(),
-        AuthorizationFailure::Rejected(failure) if failure.kind == Kind::Unauthorized => (
-            StatusCode::UNAUTHORIZED,
-            [(
+            header::WWW_AUTHENTICATE,
+            resource.insufficient_scope_challenge.clone(),
+            "insufficient_scope",
+            "The bearer token lacks the required scope.",
+            "Re-authorize with the scopes listed in WWW-Authenticate and retry.",
+        ),
+        AuthorizationFailure::Rejected(failure) if failure.kind == Kind::Unauthorized => {
+            transport::json_error_with_header(
+                StatusCode::UNAUTHORIZED,
                 header::WWW_AUTHENTICATE,
                 resource.invalid_token_challenge.clone(),
-            )],
-            "unauthorized",
-        )
-            .into_response(),
+                "invalid_token",
+                "The bearer token is invalid or expired.",
+                "Refresh or re-authorize your OAuth token using the WWW-Authenticate resource_metadata URL and retry.",
+            )
+        }
         AuthorizationFailure::Rejected(_) => {
             (StatusCode::SERVICE_UNAVAILABLE, "authorization unavailable").into_response()
         }

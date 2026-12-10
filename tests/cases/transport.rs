@@ -332,10 +332,25 @@ async fn invalid_media_types_and_accept_values_do_not_reach_execution() {
         let (status, _, _, _) = response(&fixture, request).await.expect("media validation");
         assert_eq!(status, expected, "{name}: {value}");
     }
-    for (name, duplicate, expected) in [
-        ("content-type", false, StatusCode::UNSUPPORTED_MEDIA_TYPE),
-        ("content-type", true, StatusCode::UNSUPPORTED_MEDIA_TYPE),
-        ("accept", false, StatusCode::NOT_ACCEPTABLE),
+    for (name, duplicate, expected, expected_error) in [
+        (
+            "content-type",
+            false,
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "invalid_content_type",
+        ),
+        (
+            "content-type",
+            true,
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "invalid_content_type",
+        ),
+        (
+            "accept",
+            false,
+            StatusCode::NOT_ACCEPTABLE,
+            "not_acceptable",
+        ),
     ] {
         let mut request = request(&body()).expect("request");
         modify_header(
@@ -345,9 +360,17 @@ async fn invalid_media_types_and_accept_values_do_not_reach_execution() {
             duplicate,
         )
         .expect("header value");
-        let (status, _, _, _) = response(&fixture, request).await.expect("media validation");
+        let (status, parsed, _, headers) =
+            response(&fixture, request).await.expect("media validation");
         assert_eq!(status, expected);
+        assert_json_error(&parsed, &headers, expected_error);
     }
+    let mut query_request = request(&body()).expect("request");
+    *query_request.uri_mut() = "/mcp?unexpected=1".parse().expect("query uri");
+    let (query_status, query_body, _, query_headers) =
+        response(&fixture, query_request).await.expect("query");
+    assert_eq!(query_status, StatusCode::BAD_REQUEST);
+    assert_json_error(&query_body, &query_headers, "invalid_request");
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
 }
 
@@ -493,6 +516,29 @@ fn assert_header_result(status: StatusCode, value: &Value) {
     if status.is_client_error() {
         assert_eq!(value.pointer("/error/code"), Some(&json!(-32_020_i32)));
     }
+}
+
+/// # Panics
+///
+/// Panics if the response is not JSON, differs from `expected`, or omits `message` or `next`.
+fn assert_json_error(body: &Value, headers: &HeaderMap, expected: &str) {
+    assert_eq!(
+        headers
+            .get("content-type")
+            .and_then(|value| value.to_str().ok()),
+        Some("application/json")
+    );
+    assert_eq!(body.get("error"), Some(&json!(expected)));
+    assert!(
+        body.get("message")
+            .and_then(Value::as_str)
+            .is_some_and(|text| !text.is_empty())
+    );
+    assert!(
+        body.get("next")
+            .and_then(Value::as_str)
+            .is_some_and(|text| !text.is_empty())
+    );
 }
 
 /// # Errors

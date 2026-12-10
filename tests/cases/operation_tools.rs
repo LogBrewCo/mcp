@@ -47,12 +47,15 @@ fn expected_tools(catalog: &Value) -> TestResult<Vec<(Value, Value)>> {
                         .cloned()
                         .unwrap_or(json!(false)),
                 ),
+                (
+                    "idempotentHint",
+                    info.pointer("/hints/idempotentHint")
+                        .cloned()
+                        .unwrap_or(json!(true)),
+                ),
                 ("openWorldHint", json!(false)),
             ] {
                 drop(annotations.insert(field.to_owned(), value));
-            }
-            if let Some(idempotent) = info.pointer("/hints/idempotentHint") {
-                drop(annotations.insert("idempotentHint".to_owned(), idempotent.clone()));
             }
             if let Some(title) = info.get("title") {
                 drop(annotations.insert("title".to_owned(), title.clone()));
@@ -258,6 +261,12 @@ fn assert_listed_texts(fixture: &Fixture, tools: &[Value]) -> TestResult<()> {
                 .any(|word| ["search", "execute"].contains(word)),
             "{text}"
         );
+        let lowered = text.to_ascii_lowercase();
+        ensure!(
+            !lowered.contains("drop-off")
+                && !words.iter().any(|word| word.eq_ignore_ascii_case("drop")),
+            "avoid SQL DROP heuristic false positive in tool text: {text}"
+        );
         let mut mentioned = words.windows(2).filter_map(|pair| match *pair {
             [word, "tool"] if word.contains('_') => Some(word),
             _ => None,
@@ -356,7 +365,7 @@ fn collect_def_gaps(tool: &str, object: &Map<String, Value>, missing: &mut Vec<S
 ///
 /// Panics if the Tokio runtime cannot start.
 async fn tool_list_describes_every_parameter_within_budget() -> TestResult<()> {
-    const MAX_LIST_BYTES: usize = 39_000;
+    const MAX_LIST_BYTES: usize = 40_000;
     const MAX_CORE_BYTES: usize = 35_000;
 
     let bytes = std::fs::read(concat!(

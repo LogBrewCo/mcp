@@ -5,7 +5,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse as _, Response},
 };
-use serde::de::IgnoredAny;
+use serde::{Serialize, de::IgnoredAny};
 use serde_json::{Value, json};
 
 mod errors;
@@ -15,9 +15,60 @@ mod identifiers;
 pub use identifiers::round_trip_id;
 pub use identifiers::{prepare_id, restore_id};
 
+#[derive(Serialize)]
+struct HttpError {
+    error: &'static str,
+    message: &'static str,
+    next: &'static str,
+}
+
+/// Build a structured JSON HTTP error response with an actionable next step.
+pub fn json_error(
+    status: StatusCode,
+    error: &'static str,
+    message: &'static str,
+    next: &'static str,
+) -> Response {
+    (
+        status,
+        Json(HttpError {
+            error,
+            message,
+            next,
+        }),
+    )
+        .into_response()
+}
+
+/// Build a structured JSON HTTP error response with one extra header.
+pub fn json_error_with_header(
+    status: StatusCode,
+    header_name: header::HeaderName,
+    header_value: HeaderValue,
+    error: &'static str,
+    message: &'static str,
+    next: &'static str,
+) -> Response {
+    (
+        status,
+        [(header_name, header_value)],
+        Json(HttpError {
+            error,
+            message,
+            next,
+        }),
+    )
+        .into_response()
+}
+
 pub fn prepare_media(headers: &mut HeaderMap) -> Option<Response> {
     if !crate::media::json(headers) {
-        return Some((StatusCode::UNSUPPORTED_MEDIA_TYPE, "invalid content type").into_response());
+        return Some(json_error(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "invalid_content_type",
+            "Request Content-Type must be application/json.",
+            "Set Content-Type: application/json and retry.",
+        ));
     }
     // Media type tokens are case-insensitive. Normalize only after parsing;
     // the SDK's prefix check otherwise accepts unrelated JSON-like subtypes.
@@ -26,7 +77,12 @@ pub fn prepare_media(headers: &mut HeaderMap) -> Option<Response> {
         HeaderValue::from_static("application/json"),
     ));
     if !acceptable(headers) {
-        return Some((StatusCode::NOT_ACCEPTABLE, "invalid accept types").into_response());
+        return Some(json_error(
+            StatusCode::NOT_ACCEPTABLE,
+            "not_acceptable",
+            "Accept header must include application/json and text/event-stream.",
+            "Set Accept: application/json, text/event-stream and retry.",
+        ));
     }
     drop(headers.insert(
         header::ACCEPT,

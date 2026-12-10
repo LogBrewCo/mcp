@@ -133,7 +133,7 @@
           el("div", { className: "bar-fill", style: { left: "0%", width: widthPct.toFixed(1) + "%" } })
         ]),
         dropNote !== null && dropNote > 0
-          ? el("p", { className: "footnote", text: "Drop-off to next step: " + ui.fmtNum(dropNote) + " (" + ui.fmtPct(step.drop_off_to_next_rate) + ")" })
+          ? el("p", { className: "footnote", text: "Falloff to next step: " + ui.fmtNum(dropNote) + " (" + ui.fmtPct(step.drop_off_to_next_rate) + ")" })
           : null
       ]);
     });

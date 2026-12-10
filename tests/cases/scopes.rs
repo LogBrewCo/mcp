@@ -49,6 +49,13 @@ async fn initial_challenge_asks_for_read_and_write_and_metadata_lists_both_scope
     assert_eq!(
         challenge_response
             .headers()
+            .get("Cache-Control")
+            .expect("cache"),
+        "no-store"
+    );
+    assert_eq!(
+        challenge_response
+            .headers()
             .get("WWW-Authenticate")
             .expect("challenge"),
         format!("Bearer resource_metadata=\"{METADATA}\", scope=\"read write\"").as_str()
@@ -66,6 +73,10 @@ async fn initial_challenge_asks_for_read_and_write_and_metadata_lists_both_scope
         .await
         .expect("public metadata");
     assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers().get("Cache-Control").expect("cache"),
+        "public, max-age=300, s-maxage=3600"
+    );
     let bytes = to_bytes(response.into_body(), 16 << 10)
         .await
         .expect("bounded metadata");
@@ -90,15 +101,19 @@ async fn initial_challenge_asks_for_read_and_write_and_metadata_lists_both_scope
             .header("Host", "resource.example")
             .body(Body::empty())
             .expect("disallowed metadata request");
+        let disallowed_response = fixture
+            .router()
+            .clone()
+            .oneshot(disallowed)
+            .await
+            .expect("disallowed metadata response");
+        assert_eq!(disallowed_response.status(), StatusCode::METHOD_NOT_ALLOWED);
         assert_eq!(
-            fixture
-                .router()
-                .clone()
-                .oneshot(disallowed)
-                .await
-                .expect("disallowed metadata response")
-                .status(),
-            StatusCode::METHOD_NOT_ALLOWED
+            disallowed_response
+                .headers()
+                .get("Cache-Control")
+                .expect("cache"),
+            "no-store"
         );
     }
     assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 0);
@@ -163,10 +178,28 @@ async fn insufficient_scope_is_forbidden_with_a_complete_challenge_and_recovery(
                 .expect("cache bound"),
             "no-store"
         );
+        assert_eq!(
+            response
+                .headers()
+                .get("Content-Type")
+                .expect("content type"),
+            "application/json"
+        );
         let bytes = to_bytes(response.into_body(), 1024)
             .await
             .expect("bounded private denial");
-        assert_eq!(bytes.as_ref(), b"insufficient scope");
+        let body: Value = serde_json::from_slice(&bytes).expect("JSON denial");
+        assert_eq!(body.get("error"), Some(&json!("insufficient_scope")));
+        assert!(
+            body.get("message")
+                .and_then(Value::as_str)
+                .is_some_and(|text| !text.is_empty())
+        );
+        assert!(
+            body.get("next")
+                .and_then(Value::as_str)
+                .is_some_and(|text| !text.is_empty())
+        );
         assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
         fixture
             .introspection_reply(StatusCode::OK, base.to_string(), HeaderMap::new())
@@ -249,11 +282,26 @@ async fn missing_scope_does_not_mask_invalid_credentials_or_client_ids() {
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
         assert_invalid_token_challenge(response.headers()).expect("denial challenge");
         assert_eq!(
-            to_bytes(response.into_body(), 1024)
-                .await
-                .expect("denial body")
-                .as_ref(),
-            b"unauthorized"
+            response
+                .headers()
+                .get("Content-Type")
+                .expect("content type"),
+            "application/json"
+        );
+        let bytes = to_bytes(response.into_body(), 1024)
+            .await
+            .expect("denial body");
+        let body: Value = serde_json::from_slice(&bytes).expect("JSON denial");
+        assert_eq!(body.get("error"), Some(&json!("invalid_token")));
+        assert!(
+            body.get("message")
+                .and_then(Value::as_str)
+                .is_some_and(|text| !text.is_empty())
+        );
+        assert!(
+            body.get("next")
+                .and_then(Value::as_str)
+                .is_some_and(|text| !text.is_empty())
         );
     }
     drop(claims.as_object_mut().expect("claims").remove("scope"));

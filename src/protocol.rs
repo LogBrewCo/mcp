@@ -92,6 +92,8 @@ struct Shared {
     resources: Vec<Resource>,
     issuer: String,
     path: String,
+    metadata_path: String,
+    server_card_path: String,
     slots: Arc<Semaphore>,
     limiter: Limiter,
     telemetry: Telemetry,
@@ -466,6 +468,7 @@ pub fn router(
     }
     let path = shared_path.ok_or(Kind::Configuration)?;
     let metadata_path = format!("/.well-known/oauth-protected-resource{path}");
+    let server_card_path = format!("{path}/server-card");
     let origins: Vec<String> = hosts.iter().map(|host| format!("https://{host}")).collect();
     let config = StreamableHttpServerConfig::default()
         .with_legacy_session_mode(false)
@@ -487,6 +490,8 @@ pub fn router(
         resources: parsed,
         issuer,
         path: path.clone(),
+        metadata_path: metadata_path.clone(),
+        server_card_path: server_card_path.clone(),
         slots: Arc::new(Semaphore::new(64)),
         limiter,
         telemetry,
@@ -500,7 +505,7 @@ pub fn router(
     Ok(Router::new()
         .route_service(&path, service)
         .route(&metadata_path, any(metadata))
-        .route(&format!("{path}/server-card"), any(server_card))
+        .route(&server_card_path, any(server_card))
         .route(ROBOTS_PATH, get(async || ROBOTS))
         .fallback(async || (StatusCode::NOT_FOUND, "not found"))
         .layer(middleware::from_fn_with_state(

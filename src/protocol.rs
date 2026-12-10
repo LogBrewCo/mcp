@@ -42,7 +42,7 @@ use crate::{
     admission::{Admission, Limiter},
     catalog::Catalog,
     error::Kind,
-    telemetry::{Outcome, Stage, Telemetry},
+    telemetry::{IncomingTrace, Outcome, SpanContext, Stage, Telemetry, TraceHeaders},
     upstream::{Principal, READ_SCOPE, Upstream, WRITE_SCOPE, canonical_https},
 };
 
@@ -68,6 +68,12 @@ struct OriginalArguments(Value);
 
 #[derive(Clone)]
 struct CursorSupplied;
+
+#[derive(Clone)]
+struct RequestTrace {
+    span: SpanContext,
+    incoming: IncomingTrace,
+}
 
 /// One protected resource identifier, the host that serves it, and the
 /// challenges that name its own metadata (RFC 9728 sections 3 and 5.1).
@@ -265,13 +271,21 @@ impl ServerHandler for Tools {
                 )
             }
         };
-        let mut measurement = self.0.telemetry.begin(stage);
+        let request_trace = context
+            .extensions
+            .get::<axum::http::request::Parts>()
+            .and_then(|parts| parts.extensions.get::<RequestTrace>());
+        let mut measurement = request_trace.map_or_else(
+            || self.0.telemetry.begin(stage),
+            |trace| self.0.telemetry.begin_child(stage, trace.span),
+        );
         let operation_measurement = arguments
             .get("operation")
             .and_then(Value::as_str)
             .and_then(|id| measurement.operation(id));
         let finished = if stage == Stage::Execute {
-            let execution = self.execute(&arguments, &context, measurement.traceparent());
+            let trace = measurement.outbound_trace(request_trace.map(|trace| &trace.incoming));
+            let execution = self.execute(&arguments, &context, trace);
             context.ct.run_until_cancelled(execution).await
         } else {
             Some(self.0.catalog.search(&arguments))
@@ -312,7 +326,7 @@ impl Tools {
         &self,
         arguments: &Value,
         context: &RequestContext<RoleServer>,
-        traceparent: Option<header::HeaderValue>,
+        trace: TraceHeaders,
     ) -> Result<Value, Failure> {
         let fields = arguments.as_object().ok_or(Kind::InvalidInput)?;
         if fields.len() != 2 {
@@ -337,12 +351,12 @@ impl Tools {
         let data = self
             .0
             .upstream
-            .execute(
+            .execute_traced(
                 &authority.principal,
                 &authority.token,
                 operation,
                 input,
-                traceparent,
+                trace,
             )
             .await?;
         self.0.catalog.output(operation, &data)?;

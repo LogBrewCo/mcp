@@ -68,6 +68,9 @@ pub struct StateData {
     active_executions: Arc<AtomicUsize>,
     release: tokio::sync::Notify,
     traceparents: Mutex<Vec<Option<String>>>,
+    tracestates: Mutex<Vec<Option<String>>>,
+    introspection_traceparents: Mutex<Vec<Option<String>>>,
+    introspection_tracestates: Mutex<Vec<Option<String>>>,
 }
 
 impl StateData {
@@ -98,6 +101,27 @@ impl StateData {
     /// The `traceparent` header of each execution request, in arrival order.
     pub fn traceparents(&self) -> Vec<Option<String>> {
         self.traceparents
+            .lock()
+            .map_or_else(|_| Vec::new(), |seen| seen.clone())
+    }
+
+    /// The `tracestate` header of each execution request, in arrival order.
+    pub fn tracestates(&self) -> Vec<Option<String>> {
+        self.tracestates
+            .lock()
+            .map_or_else(|_| Vec::new(), |seen| seen.clone())
+    }
+
+    /// The `traceparent` header of each introspection request, in arrival order.
+    pub fn introspection_traceparents(&self) -> Vec<Option<String>> {
+        self.introspection_traceparents
+            .lock()
+            .map_or_else(|_| Vec::new(), |seen| seen.clone())
+    }
+
+    /// The `tracestate` header of each introspection request, in arrival order.
+    pub fn introspection_tracestates(&self) -> Vec<Option<String>> {
+        self.introspection_tracestates
             .lock()
             .map_or_else(|_| Vec::new(), |seen| seen.clone())
     }
@@ -273,6 +297,9 @@ impl Fixture {
             active_executions: Arc::new(AtomicUsize::new(0)),
             release: tokio::sync::Notify::new(),
             traceparents: Mutex::new(Vec::new()),
+            tracestates: Mutex::new(Vec::new()),
+            introspection_traceparents: Mutex::new(Vec::new()),
+            introspection_tracestates: Mutex::new(Vec::new()),
         });
         let backend = Router::new()
             .route("/introspect", post(introspect))
@@ -396,7 +423,30 @@ impl Fixture {
         params: Value,
         token: &str,
     ) -> TestResult<(StatusCode, Value)> {
-        let request = request_message(1, method, params, token)?;
+        self.request_with_headers(method, params, token, &[]).await
+    }
+
+    /// Send one authenticated protocol request with extra HTTP headers and inspect its response.
+    ///
+    /// # Errors
+    /// Propagates request construction, router dispatch or bounded body-read failures.
+    ///
+    /// # Panics
+    /// Fails if cache control differs from `no-store`, a session ID appears or the
+    /// response repeats the default synthetic delegated credential.
+    pub async fn request_with_headers(
+        &self,
+        method: &str,
+        params: Value,
+        token: &str,
+        extra_headers: &[(&str, &str)],
+    ) -> TestResult<(StatusCode, Value)> {
+        let mut request = request_message(1, method, params, token)?;
+        for &(name, value) in extra_headers {
+            let header_name = axum::http::HeaderName::from_bytes(name.as_bytes())?;
+            let header_value = axum::http::HeaderValue::from_str(value)?;
+            let _: bool = request.headers_mut().append(header_name, header_value);
+        }
         let response = self.router.clone().oneshot(request).await?;
         assert_eq!(
             response
@@ -499,6 +549,11 @@ async fn introspect(
         .append_pair("token_type_hint", "access_token")
         .finish();
     assert_eq!(body.as_ref(), expected.as_bytes());
+    record_trace_headers(
+        &headers,
+        &state.introspection_traceparents,
+        &state.introspection_tracestates,
+    )?;
     discard_count(state.verifies.fetch_add(1, Ordering::SeqCst));
     let reply = {
         let Ok(slot) = state.introspection_reply.lock() else {
@@ -568,16 +623,7 @@ async fn execute(
         input.get("client_id").and_then(Value::as_str),
         Some(state.client_id.as_str())
     );
-    let traceparent = headers
-        .get("traceparent")
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned);
-    {
-        let Ok(mut seen) = state.traceparents.lock() else {
-            return Err(StatusCode::INTERNAL_SERVER_ERROR);
-        };
-        seen.push(traceparent);
-    }
+    record_trace_headers(&headers, &state.traceparents, &state.tracestates)?;
     discard_count(state.calls.fetch_add(1, Ordering::SeqCst));
     discard_count(state.active_executions.fetch_add(1, Ordering::SeqCst));
     let _active = ExecutionGuard(Arc::clone(&state.active_executions));
@@ -601,6 +647,38 @@ async fn execute(
         || axum::Json(json!({"count":3_i32})).into_response(),
         Reply::into_response,
     ))
+}
+
+/// Record one upstream request's `traceparent` and `tracestate` headers in arrival order.
+///
+/// # Errors
+/// Returns an internal error if either trace recording slot is poisoned.
+fn record_trace_headers(
+    headers: &HeaderMap,
+    traceparents: &Mutex<Vec<Option<String>>>,
+    tracestates: &Mutex<Vec<Option<String>>>,
+) -> Result<(), StatusCode> {
+    let traceparent = headers
+        .get("traceparent")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    let tracestate = headers
+        .get("tracestate")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    {
+        let Ok(mut seen) = traceparents.lock() else {
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        };
+        seen.push(traceparent);
+    }
+    {
+        let Ok(mut seen) = tracestates.lock() else {
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        };
+        seen.push(tracestate);
+    }
+    Ok(())
 }
 
 /// Check the maximum-size result and over-budget failure envelopes.

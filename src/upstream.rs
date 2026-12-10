@@ -17,7 +17,7 @@ use crate::{
     error::Kind,
     json as strict_json,
     outbound::Outbound,
-    telemetry::{Outcome, Stage, Telemetry},
+    telemetry::{Outcome, Stage, Telemetry, TraceHeaders},
 };
 
 /// Required on every request. It grants reads of every `read` catalog operation.
@@ -214,7 +214,7 @@ impl Upstream {
     /// # Errors
     /// Distinguishes rejected credentials, insufficient scope, and unavailable authorization.
     pub async fn verify(&self, token: &str, resource: &str) -> Result<Principal, Failure> {
-        self.verify_request(token, resource)
+        self.verify_request(token, resource, TraceHeaders::default())
             .await
             .map_err(AuthorizationFailure::failure)
     }
@@ -230,6 +230,7 @@ impl Upstream {
         &self,
         token: &str,
         resource: &str,
+        trace: TraceHeaders,
     ) -> Result<Principal, AuthorizationFailure> {
         // The resource is a canonical URL, so it holds no NUL byte to blur the boundary.
         let key: [u8; 32] = Sha256::new()
@@ -241,7 +242,7 @@ impl Upstream {
         if let Some(failure) = self.recently_rejected(&key) {
             return Err(failure);
         }
-        let result = self.introspect(token, resource).await;
+        let result = self.introspect(token, resource, trace).await;
         if let Err(failure) = result {
             self.remember_rejection(key, failure);
         }
@@ -292,11 +293,15 @@ impl Upstream {
         &self,
         token: &str,
         resource: &str,
+        trace: TraceHeaders,
     ) -> Result<Principal, AuthorizationFailure> {
         let measurement = self.telemetry.begin(Stage::Introspection);
-        let result = deadline::within(Duration::from_secs(5), self.verify_inner(token, resource))
-            .await
-            .unwrap_or_else(|| Err(Kind::Unavailable.into()));
+        let result = deadline::within(
+            Duration::from_secs(5),
+            self.verify_inner(token, resource, trace),
+        )
+        .await
+        .unwrap_or_else(|| Err(Kind::Unavailable.into()));
         measurement.finish(result.as_ref().map_or_else(
             |failure| Outcome::failure(failure.failure().kind),
             |_| Outcome::Completed,
@@ -314,6 +319,7 @@ impl Upstream {
         &self,
         token: &str,
         resource: &str,
+        trace: TraceHeaders,
     ) -> Result<Principal, AuthorizationFailure> {
         if !bearer::valid(token) {
             return Err(Kind::Unauthorized.into());
@@ -324,7 +330,7 @@ impl Upstream {
                 &self.options.introspection_endpoint,
                 authorization(&self.options.service_credential)?,
                 "application/x-www-form-urlencoded",
-                None,
+                trace,
                 format!(
                     "token={}&token_type_hint=access_token",
                     form_component(token)
@@ -359,10 +365,32 @@ impl Upstream {
         input: &Value,
         traceparent: Option<HeaderValue>,
     ) -> Result<Value, Failure> {
+        self.execute_traced(
+            principal,
+            token,
+            operation,
+            input,
+            TraceHeaders::new(traceparent, None),
+        )
+        .await
+    }
+
+    /// Execute with validated outbound `traceparent` and `tracestate` headers.
+    ///
+    /// # Errors
+    /// Same as [`Self::execute`].
+    pub(crate) async fn execute_traced(
+        &self,
+        principal: &Principal,
+        token: &str,
+        operation: &str,
+        input: &Value,
+        trace: TraceHeaders,
+    ) -> Result<Value, Failure> {
         let measurement = self.telemetry.begin(Stage::UpstreamExecute);
         let result = deadline::within(
             Duration::from_secs(10),
-            self.execute_inner(principal, token, operation, input, traceparent),
+            self.execute_inner(principal, token, operation, input, trace),
         )
         .await
         .unwrap_or_else(|| Err(Kind::Unavailable.into()));
@@ -381,7 +409,7 @@ impl Upstream {
         token: &str,
         operation: &str,
         input: &Value,
-        traceparent: Option<HeaderValue>,
+        trace: TraceHeaders,
     ) -> Result<Value, Failure> {
         if !principal.valid()
             || !bearer::valid(token)
@@ -398,7 +426,7 @@ impl Upstream {
                 &self.options.execution_endpoint,
                 authorization(&self.options.service_credential)?,
                 "application/json",
-                traceparent,
+                trace,
                 serde_json::to_vec(
                     &json!({"token":token,"credential_id":principal.credential_id,
                     "client_id":principal.client_id,"request":{"operation":operation,"input":input}}),

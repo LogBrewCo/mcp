@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 
-use super::{Outcome, SpanContext, Stage};
+use super::{Outcome, SpanContext, Stage, TraceHeaders};
 use crate::{Failure, deadline, error::Kind, outbound::Outbound, upstream::canonical_https};
 
 #[cfg(test)]
@@ -154,7 +154,7 @@ impl Exporter {
             &self.endpoint,
             self.authorization.clone(),
             "application/json",
-            None,
+            TraceHeaders::default(),
             body,
         );
         let accepted = deadline::within(DELIVERY, sending)
@@ -208,6 +208,7 @@ pub fn events(record: &Record) -> Vec<Value> {
         .unwrap_or(record.ended);
     let trace = record.context.trace_id();
     let span = record.context.span_id();
+    let parent = record.context.parent_span_id();
     let mut metadata = Map::new();
     drop(metadata.insert("operation".to_owned(), json!(format!("mcp.{kind}"))));
     drop(metadata.insert("mcp.outcome".to_owned(), outcome.clone()));
@@ -217,30 +218,49 @@ pub fn events(record: &Record) -> Vec<Value> {
     if record.duration_ns.is_none() {
         drop(metadata.insert("mcp.timing".to_owned(), json!("unavailable")));
     }
+    let mut trace_context = Map::new();
+    drop(trace_context.insert("traceId".to_owned(), json!(trace)));
+    drop(trace_context.insert("spanId".to_owned(), json!(span)));
+    if let Some(parent_id) = parent.as_ref() {
+        drop(trace_context.insert("parentSpanId".to_owned(), json!(parent_id)));
+    }
+    drop(trace_context.insert("sampled".to_owned(), json!(true)));
     let context = json!({
         "schemaVersion": 1_u8,
         "resource": {"service": {"name": "logbrew-mcp"}, "runtime": {"name": "rust"},
             "deployment": {"environment": "production",
                 "release": concat!("logbrew-mcp@", env!("CARGO_PKG_VERSION"))}},
-        "trace": {"traceId": trace, "spanId": span, "sampled": true},
+        "trace": trace_context,
     });
     let failed = fault(record.outcome);
+    let mut span_attributes = Map::new();
+    drop(span_attributes.insert("traceId".to_owned(), json!(trace)));
+    drop(span_attributes.insert("spanId".to_owned(), json!(span)));
+    if let Some(parent_id) = parent {
+        drop(span_attributes.insert("parentSpanId".to_owned(), json!(parent_id)));
+    }
+    drop(span_attributes.insert("name".to_owned(), json!(name)));
+    drop(span_attributes.insert(
+        "durationMs".to_owned(),
+        json!(duration.checked_div(1_000_000).unwrap_or_default()),
+    ));
+    drop(span_attributes.insert(
+        "status".to_owned(),
+        json!(if failed { "error" } else { "ok" }),
+    ));
+    drop(span_attributes.insert("metadata".to_owned(), Value::Object(metadata.clone())));
+    drop(span_attributes.insert("context".to_owned(), context.clone()));
     let mut events = vec![json!({
         "type": "span",
-        "id": format!("mcp-{trace}"),
+        "id": format!("mcp-{trace}-{span}"),
         "timestamp": rfc3339(started),
-        "attributes": {
-            "traceId": trace, "spanId": span, "name": name,
-            "durationMs": duration.checked_div(1_000_000).unwrap_or_default(),
-            "status": if failed { "error" } else { "ok" },
-            "metadata": metadata, "context": context,
-        },
+        "attributes": span_attributes,
     })];
     if failed {
         let title = format!("{name} {}", outcome.as_str().unwrap_or("failed"));
         events.push(json!({
             "type": "issue",
-            "id": format!("mcp-{trace}-issue"),
+            "id": format!("mcp-{trace}-{span}-issue"),
             "timestamp": rfc3339(record.ended),
             "attributes": {
                 "level": "error", "title": title, "message": title,

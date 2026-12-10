@@ -74,6 +74,8 @@ mod search_contract;
 mod telemetry;
 #[path = "cases/telemetry_export.rs"]
 mod telemetry_export;
+#[path = "cases/traceparent.rs"]
+mod traceparent;
 #[path = "cases/transport.rs"]
 mod transport;
 #[path = "cases/upstream_encoding.rs"]

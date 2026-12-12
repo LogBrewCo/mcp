@@ -91,24 +91,7 @@ async fn legacy_clients_initialize_list_and_execute_without_sessions() {
             init_headers.get("Cache-Control").map(HeaderValue::as_bytes),
             Some(b"no-store".as_slice())
         );
-        let info = init.pointer("/result/serverInfo").expect("serverInfo");
-        assert_eq!(info.get("version"), Some(&json!(env!("CARGO_PKG_VERSION"))));
-        for field in ["title", "version", "description", "icons", "websiteUrl"] {
-            assert_eq!(
-                info.get(field),
-                registry.get(field),
-                "{version}: serverInfo.{field}"
-            );
-        }
-        assert_registry_icons(
-            info.get("icons")
-                .and_then(Value::as_array)
-                .expect("icons array"),
-        );
-        assert_eq!(
-            init.pointer("/result/instructions"),
-            Some(&json!(logbrew_mcp::protocol::INSTRUCTIONS))
-        );
+        assert_registry_identity(&init, &registry);
 
         let initialized = json!({"jsonrpc":"2.0","method":"notifications/initialized"});
         let (notified, _, _) = send(&fixture, Some(version), Some(TOKEN), &initialized)
@@ -184,6 +167,29 @@ fn assert_registry_icons(icons: &[Value]) {
         ("image/png", "dark"),
     ]);
     assert_eq!(coverage, expected);
+}
+
+/// Check that an `initialize` result names the server as its registry entry does.
+///
+/// # Panics
+///
+/// Panics if `serverInfo` differs from the registry entry in `server.json`,
+/// omits light or dark HTTPS SVG/PNG icons, or the instructions change.
+fn assert_registry_identity(init: &Value, registry: &Value) {
+    let info = init.pointer("/result/serverInfo").expect("serverInfo");
+    assert_eq!(info.get("version"), Some(&json!(env!("CARGO_PKG_VERSION"))));
+    for field in ["title", "version", "description", "icons", "websiteUrl"] {
+        assert_eq!(info.get(field), registry.get(field), "serverInfo.{field}");
+    }
+    assert_registry_icons(
+        info.get("icons")
+            .and_then(Value::as_array)
+            .expect("icons array"),
+    );
+    assert_eq!(
+        init.pointer("/result/instructions"),
+        Some(&json!(logbrew_mcp::protocol::INSTRUCTIONS))
+    );
 }
 
 #[tokio::test]

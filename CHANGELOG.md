@@ -8,6 +8,14 @@ at `https://logbrew.co/mcp`. Versions follow
 
 ### Added
 
+- `projects_list`, `issues_list`, and `issues_investigate` now set
+  `_meta["anthropic/alwaysLoad"]: true`, so clients with tool search load them
+  upfront while keeping all other read and write tools deferred.
+- The `/mcp` endpoint now accepts `?auth=required` to require a valid bearer
+  token on every method, including `initialize` and `tools/list`. Requests to
+  `/mcp?auth=required` without a token return HTTP 401 with the RFC 9728
+  `WWW-Authenticate` challenge, while requests to `/mcp` without the query
+  parameter keep anonymous discovery unchanged.
 - The server answers `GET /mcp/server-card` with its MCP Server Card
   (SEP-2127): the registry name, title, version, description, icon, and the
   server address on that host. An agent can read what the server is before it

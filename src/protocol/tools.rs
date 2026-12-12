@@ -2,7 +2,7 @@
 
 use alloc::sync::Arc;
 
-use rmcp::model::{CallToolResult, JsonObject, Tool, ToolAnnotations};
+use rmcp::model::{CallToolResult, JsonObject, MetaObject, Tool, ToolAnnotations};
 use serde_json::{Value, json};
 
 use super::compact;
@@ -157,6 +157,9 @@ pub(super) fn definition(name: &str, catalog: &Catalog) -> Tool {
         .with_annotations(annotations)
 }
 
+/// Read-only entry tools preloaded upfront by MCP clients with tool search.
+const ALWAYS_LOAD_TOOLS: [&str; 3] = ["projects_list", "issues_list", "issues_investigate"];
+
 /// The tool for one operation: its summary, compacted input schema, title and hints.
 ///
 /// Operation tools omit the repeated result envelope `outputSchema` in `tools/list`
@@ -185,10 +188,16 @@ pub(super) fn operation_definition(name: &str, operation: &Operation) -> Tool {
         Some(title) => tool.with_title(title),
         None => tool,
     };
-    if info.permission == "read"
-        && let Some(meta) = super::apps::tool_meta(name)
-    {
-        return tool.with_meta(meta);
+    if info.permission == "read" {
+        let mut meta =
+            super::apps::tool_meta(name).map_or_else(JsonObject::new, |existing| existing.0);
+        if ALWAYS_LOAD_TOOLS.contains(&name) {
+            let _previous: Option<Value> =
+                meta.insert("anthropic/alwaysLoad".to_owned(), json!(true));
+        }
+        if !meta.is_empty() {
+            return tool.with_meta(MetaObject(meta));
+        }
     }
     tool
 }

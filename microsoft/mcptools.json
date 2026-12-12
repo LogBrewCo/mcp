@@ -895,6 +895,7 @@
     },
     {
       "_meta": {
+        "anthropic/alwaysLoad": true,
         "ui": {
           "resourceUri": "ui://logbrew/issue-detail"
         }
@@ -937,6 +938,9 @@
       "name": "issues_investigate"
     },
     {
+      "_meta": {
+        "anthropic/alwaysLoad": true
+      },
       "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
@@ -1648,6 +1652,7 @@
     },
     {
       "_meta": {
+        "anthropic/alwaysLoad": true,
         "ui": {
           "resourceUri": "ui://logbrew/setup-verify"
         }

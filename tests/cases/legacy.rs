@@ -301,3 +301,110 @@ async fn versions_before_2025_06_18_are_refused() {
     }
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
 }
+
+/// Assert that one legacy protocol version has no Skills extension.
+///
+/// # Panics
+///
+/// Panics if a client on this version is told about the Skills extension,
+/// gets an answer to a skills method, reads a skill file, or sees other
+/// capabilities or resources than before the extension existed.
+async fn assert_no_skills(version: &str) {
+    let skill = "skill://debug-production/SKILL.md";
+    let request = |method: &str, params: Value| json!({"jsonrpc":"2.0","id":4_u32,"method":method,"params":params});
+    let not_found = |message: &str| (StatusCode::OK, json!({"code":-32601_i32,"message":message}));
+    let fixture = Fixture::new().await.expect("fixture");
+    let (_, init, _) = send(&fixture, None, Some(TOKEN), &initialize(version))
+        .await
+        .expect("initialize");
+    assert_eq!(
+        init.pointer("/result/capabilities"),
+        Some(&json!({"resources":{},"tools":{}})),
+        "{version}"
+    );
+    let resource_not_found = json!({"code":-32002_i32,"message":"unknown resource"});
+    // A stateless request can name a legacy version in its own metadata.
+    let inline = json!({"_meta":{
+        "io.modelcontextprotocol/protocolVersion":version,
+        "io.modelcontextprotocol/clientInfo":{"name":"synthetic-legacy","version":"1"},
+        "io.modelcontextprotocol/clientCapabilities":{}}});
+    for (token, message, expected) in [
+        (
+            Some(TOKEN),
+            request("skills/list", json!({})),
+            not_found("skills/list"),
+        ),
+        (
+            Some(TOKEN),
+            request("skills/get", json!({"uri":skill})),
+            not_found("skills/get"),
+        ),
+        (
+            Some(TOKEN),
+            request("skills/get", json!({})),
+            not_found("unknown method"),
+        ),
+        (
+            Some(TOKEN),
+            request("resources/read", json!({"uri":skill})),
+            (StatusCode::OK, resource_not_found),
+        ),
+        (
+            Some(TOKEN),
+            request("skills/list", inline.clone()),
+            (StatusCode::NOT_FOUND, not_found("skills/list").1),
+        ),
+        (
+            None,
+            request("skills/list", json!({})),
+            (StatusCode::UNAUTHORIZED, Value::Null),
+        ),
+        (
+            None,
+            request("skills/list", inline),
+            (StatusCode::UNAUTHORIZED, Value::Null),
+        ),
+    ] {
+        let (status, body, headers) = send(&fixture, Some(version), token, &message)
+            .await
+            .expect("response");
+        let error = body.get("error").filter(|error| error.is_object()).cloned();
+        assert_eq!(
+            (status, error.unwrap_or_default()),
+            expected,
+            "{version} {message}"
+        );
+        assert_eq!(
+            headers.get("WWW-Authenticate").is_some(),
+            token.is_none(),
+            "{version} {message}"
+        );
+    }
+    let list = request("resources/list", json!({}));
+    let (_, listed, _) = send(&fixture, Some(version), Some(TOKEN), &list)
+        .await
+        .expect("resources/list");
+    let uris: Vec<&str> = listed
+        .pointer("/result/resources")
+        .and_then(Value::as_array)
+        .map_or_default(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.get("uri")?.as_str())
+                .collect()
+        });
+    assert_eq!(uris.len(), 4, "{version}");
+    assert!(uris.iter().all(|uri| uri.starts_with("ui://")), "{version}");
+    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+/// # Panics
+///
+/// Panics if a 2025-06-18 or 2025-11-25 client sees any part of the Skills
+/// extension. This test passes with and without the extension in the server.
+async fn legacy_clients_see_no_skills() {
+    for version in ["2025-06-18", "2025-11-25"] {
+        assert_no_skills(version).await;
+    }
+}

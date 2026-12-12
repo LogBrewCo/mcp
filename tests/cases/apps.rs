@@ -103,7 +103,7 @@ fn assert_safe_html(uri: &str, html: &str) -> TestResult<()> {
 ///
 /// # Errors
 /// Returns a request, router, body-read, or JSON decoding failure.
-async fn send_anonymous(
+pub async fn send_anonymous(
     fixture: &Fixture,
     method: &str,
     params: Value,

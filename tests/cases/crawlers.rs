@@ -117,13 +117,6 @@ async fn crawlers_get_robots_txt_and_plain_not_found_while_mcp_is_unchanged() {
             .is_some_and(|text| !text.is_empty())
     );
     assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 0);
-}
-
-#[tokio::test]
-/// # Panics
-///
-/// Panics if a resource path that would shadow robots.txt is accepted.
-async fn resource_path_cannot_shadow_robots_txt() {
     let failure = Fixture::for_resource("https://resource.example/robots.txt".to_owned())
         .await
         .err()

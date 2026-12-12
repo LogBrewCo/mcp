@@ -130,6 +130,16 @@ async fn operation_identifiers_match_schema_bounds_and_remain_exact() {
         let response = rejected(&fixture, name, input).await.expect("selection");
         check_rejected(&response, valid);
     }
+    for input in [
+        json!({"operation":"logs.read.v1","query":"logs"}),
+        json!({"operation":"logs.read.v1","after":"logs.read.v1"}),
+        json!({"operation":"logs.read.v1","limit":1_i32}),
+        json!({"operation":"logs.read.v1","output_schema":"true"}),
+        json!({"query":"logs","output_schema":true}),
+    ] {
+        let response = rejected(&fixture, "search", input).await.expect("search");
+        check_rejected(&response, false);
+    }
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
     for name in ["search", "execute"] {
         let (status, reply) = fixture
@@ -152,78 +162,18 @@ async fn operation_identifiers_match_schema_bounds_and_remain_exact() {
         );
     }
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 1);
-    assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 34);
-}
-
-#[tokio::test]
-/// # Panics
-///
-/// Panics if a tool input schema of the shipped catalog has a top-level
-/// combinator, which clients that pass tool schemas to a model can reject (they
-/// then drop the tool), or if search accepts arguments outside its two forms.
-async fn tool_input_schemas_have_no_top_level_combinators() {
-    let shipped = Fixture::with_catalog(
-        std::fs::read(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/catalog/operations.json"
-        ))
-        .expect("catalog"),
-    )
-    .await
-    .expect("shipped fixture");
-    let (status, reply) = shipped
-        .request("tools/list", json!({}), TOKEN)
-        .await
-        .expect("tool inventory");
-    assert_eq!(status, StatusCode::OK);
-    let mut tools = reply
-        .pointer("/result/tools")
-        .and_then(Value::as_array)
-        .cloned()
-        .expect("tools");
-    for name in ["search", "execute"] {
-        tools.push(
-            shipped
-                .compatibility_tool(name)
-                .expect("compatibility tool"),
-        );
-    }
-    let fixture = Fixture::new().await.expect("fixture");
-    for tool in &tools {
-        let schema = tool
-            .get("inputSchema")
-            .and_then(Value::as_object)
-            .expect("input schema");
-        assert_eq!(schema.get("type"), Some(&json!("object")));
-        let combinators: Vec<_> = ["oneOf", "anyOf", "allOf", "not", "if", "enum", "const"]
-            .into_iter()
-            .filter(|keyword| schema.contains_key(*keyword))
-            .collect();
-        assert!(combinators.is_empty(), "top-level {combinators:?}");
-    }
-    for arguments in [
-        json!({"operation":"logs.read.v1","query":"logs"}),
-        json!({"operation":"logs.read.v1","after":"logs.read.v1"}),
-        json!({"operation":"logs.read.v1","limit":1_i32}),
-        json!({"operation":"logs.read.v1","output_schema":"true"}),
-        json!({"query":"logs","output_schema":true}),
-    ] {
-        let response = rejected(&fixture, "search", arguments)
-            .await
-            .expect("search");
-        check_rejected(&response, false);
-    }
-    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
+    assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 39);
 }
 
 #[tokio::test]
 /// # Panics
 ///
 /// Panics if an input error stops naming its failing fields, returns a field
-/// name outside the safe character set, or reaches the upstream API.
+/// name outside the safe character set, leaks a private input value, or
+/// reaches the upstream API.
 async fn input_errors_name_each_failing_field() {
     let fixture = Fixture::new().await.expect("fixture");
-    let input = json!({"context":"text","unexpected":1_i32,"bad key/~":2_i32});
+    let input = json!({"context":"SYNTHETIC_PRIVATE_MARKER","unexpected":1_i32,"bad key/~":2_i32});
     let response = rejected(
         &fixture,
         "execute",
@@ -235,6 +185,11 @@ async fn input_errors_name_each_failing_field() {
         response.1.pointer("/result/structuredContent/error/code"),
         Some(&json!("invalid_input"))
     );
+    assert_eq!(
+        response.1.pointer("/result/structuredContent/data"),
+        Some(&Value::Null)
+    );
+    assert!(!response.1.to_string().contains("SYNTHETIC_PRIVATE_MARKER"));
     assert_eq!(
         Some(&response.2),
         response.1.pointer("/result/structuredContent")

@@ -150,24 +150,17 @@ fn decoded_duplicates_utf8_and_trailing_documents_are_rejected() {
 #[test]
 /// # Panics
 ///
-/// Panics if the fixture cannot be parsed or an ordinary object key that
-/// matches the serializer number marker loses its value.
-fn ordinary_object_keys_do_not_become_serializer_control_records() {
-    let raw = br#"{"data":{"$serde_json::private::Number":"123","context":"preserved"}}"#;
-    let value = json::object(raw, 1024).expect("ordinary object keys");
+/// Panics if an ordinary object key matching the serializer number marker loses
+/// its value, or an object key that decodes to the serializer raw value marker
+/// is accepted in any position or refused as anything but invalid input.
+fn raw_value_marker_keys_are_invalid_input_in_every_position() {
+    let ordinary = br#"{"data":{"$serde_json::private::Number":"123","context":"preserved"}}"#;
+    let value = json::object(ordinary, 1024).expect("ordinary object keys");
     assert_eq!(
         value.pointer("/data/$serde_json::private::Number"),
         Some(&json!("123"))
     );
     assert_eq!(value.pointer("/data/context"), Some(&json!("preserved")));
-}
-
-#[test]
-/// # Panics
-///
-/// Panics if an object key that decodes to the serializer raw value marker is
-/// accepted in any position, or is refused as anything but invalid input.
-fn raw_value_marker_keys_are_invalid_input_in_every_position() {
     for raw in [
         r#"{"$serde_json::private::RawValue":"null"}"#,
         r#"{"raw":{"$serde_json::private::RawValue":"null"}}"#,

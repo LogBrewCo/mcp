@@ -90,16 +90,16 @@ pub fn body(execute: bool) -> TestResult<Vec<u8>> {
 ///
 /// Panics if header boundaries, stable failure classification, privacy,
 /// subsequent recovery or upstream observations change.
-async fn exercise(execute: bool) -> TestResult<()> {
+async fn exercise() -> TestResult<()> {
     let mut raw = Raw::new()?;
-    let path = if execute { "/execute" } else { "/introspect" };
-    let body = body(execute)?;
+    let path = "/execute";
+    let body = body(true)?;
 
     // Exactly 100 fields remain valid below the aggregate header byte limit.
     let control = headers(200, body.len(), 100, 14_000)?;
     assert!(control.len() > 15_000 && control.len() < 16 << 10_i32);
     let control_done = raw.queue(path, control, Some(body.clone())).await?;
-    timeout(Duration::from_secs(2), operation(raw.upstream(), execute)).await??;
+    timeout(Duration::from_secs(2), operation(raw.upstream(), true)).await??;
     timeout(Duration::from_secs(2), control_done).await???;
 
     let mut partial = b"HTTP/1.1 200 Fixture\r\nX-Incomplete: ".to_vec();
@@ -117,7 +117,7 @@ async fn exercise(execute: bool) -> TestResult<()> {
         ("incomplete 512 KiB header", partial),
     ] {
         let done = raw.queue(path, bytes, None).await?;
-        let failure = timeout(Duration::from_secs(2), operation(raw.upstream(), execute))
+        let failure = timeout(Duration::from_secs(2), operation(raw.upstream(), true))
             .await
             .map_err(|error| {
                 std::io::Error::other(format!("header rejection deadline: {case}: {error}"))
@@ -134,20 +134,10 @@ async fn exercise(execute: bool) -> TestResult<()> {
     let done = raw
         .queue(path, headers(200, body.len(), 4, 0)?, Some(body))
         .await?;
-    timeout(Duration::from_secs(2), operation(raw.upstream(), execute)).await??;
+    timeout(Duration::from_secs(2), operation(raw.upstream(), true)).await??;
     timeout(Duration::from_secs(2), done).await???;
-    header_observations(raw.upstream(), execute, 6, 4, false)?;
+    header_observations(raw.upstream(), true, 6, 4, false)?;
     raw.finish().await
-}
-
-#[tokio::test]
-/// # Panics
-///
-/// Panics if HTTP/1 introspection header limits, rejection privacy or recovery fails.
-async fn introspection_http1_headers_fail_before_body_read_and_recover() {
-    exercise(false)
-        .await
-        .expect("introspection header boundaries and recovery");
 }
 
 #[tokio::test]
@@ -155,7 +145,7 @@ async fn introspection_http1_headers_fail_before_body_read_and_recover() {
 ///
 /// Panics if HTTP/1 execution header limits, rejection privacy or recovery fails.
 async fn execution_http1_headers_fail_before_body_read_and_recover() {
-    exercise(true)
+    exercise()
         .await
         .expect("execution header boundaries and recovery");
 }

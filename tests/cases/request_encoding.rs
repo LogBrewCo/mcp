@@ -268,6 +268,9 @@ async fn media_rejection_does_not_poll_a_stalled_request_body() {
         assert!(!polled.load(Ordering::SeqCst));
         assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
     }
+    assert_coding_boundaries(&fixture).await;
+    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
+    assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 6);
     let (status, value) = fixture
         .request("tools/call", params(), TOKEN)
         .await
@@ -280,12 +283,11 @@ async fn media_rejection_does_not_poll_a_stalled_request_body() {
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 1);
 }
 
-#[tokio::test]
+/// Check coding rejection against opaque headers, private bodies, and auth/origin boundaries.
+///
 /// # Panics
-/// Fails if coding checks bypass authority, credential or media validation,
-/// inspect malformed body data, repeat private values, or execute rejected work.
-async fn coding_rejection_preserves_authentication_and_media_error_boundaries() {
-    let fixture = Fixture::new().await.expect("fixture");
+/// Panics if coding rejection leaks private markers or overrides auth/origin.
+async fn assert_coding_boundaries(fixture: &Fixture) {
     for (coding, bytes) in [
         (
             HeaderValue::from_static("gzip"),
@@ -353,23 +355,4 @@ async fn coding_rejection_preserves_authentication_and_media_error_boundaries() 
         assert_eq!(response.status(), expected);
         assert!(response.headers().get(header::ACCEPT_ENCODING).is_none());
     }
-    let mut request = request_message(1, "tools/call", params(), TOKEN).expect("request");
-    drop(
-        request
-            .headers_mut()
-            .insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain")),
-    );
-    let response = fixture
-        .router()
-        .clone()
-        .oneshot(request)
-        .await
-        .expect("media rejection");
-    assert_eq!(
-        response.status(),
-        reqwest::StatusCode::UNSUPPORTED_MEDIA_TYPE
-    );
-    assert!(response.headers().get(header::ACCEPT_ENCODING).is_none());
-    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
-    assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 4);
 }

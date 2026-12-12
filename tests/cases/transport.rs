@@ -130,6 +130,23 @@ async fn missing_mismatched_and_duplicate_routing_headers_fail_before_execution(
         assert_eq!(response.pointer("/error/code"), Some(&json!(-32_020_i32)));
     }
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
+    for (name, expected) in [
+        ("=?base64?ZXhlY3V0ZQ==?=", StatusCode::OK),
+        ("=?base64?%%%?=", StatusCode::BAD_REQUEST),
+        ("=?BASE64?ZXhlY3V0ZQ==?=", StatusCode::BAD_REQUEST),
+        ("Execute", StatusCode::BAD_REQUEST),
+    ] {
+        let mut encoded = request(&body()).expect("request");
+        drop(
+            encoded
+                .headers_mut()
+                .insert("mcp-name", name.parse().expect("name")),
+        );
+        let (status, value, _, _) = response(&fixture, encoded).await.expect("encoded header");
+        assert_eq!(status, expected, "{name}");
+        assert_header_result(status, &value);
+    }
+    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
@@ -372,6 +389,8 @@ async fn invalid_media_types_and_accept_values_do_not_reach_execution() {
     assert_eq!(query_status, StatusCode::BAD_REQUEST);
     assert_json_error(&query_body, &query_headers, "invalid_request");
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
+    assert_valid_media_types(&fixture).await;
+    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 7);
 }
 
 #[tokio::test]
@@ -407,37 +426,12 @@ async fn current_transport_ignores_legacy_session_and_resume_headers() {
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 1);
 }
 
-#[tokio::test]
-/// # Panics
+/// Verify valid `Content-Type` casing, parameters, and split `Accept` fields.
 ///
-/// Panics if encoded tool-name validation changes its status, error code or execution total.
-async fn encoded_tool_names_are_decoded_before_matching_the_body() {
-    let fixture = Fixture::new().await.expect("fixture");
-    for (name, expected) in [
-        ("=?base64?ZXhlY3V0ZQ==?=", StatusCode::OK),
-        ("=?base64?%%%?=", StatusCode::BAD_REQUEST),
-        ("=?BASE64?ZXhlY3V0ZQ==?=", StatusCode::BAD_REQUEST),
-        ("Execute", StatusCode::BAD_REQUEST),
-    ] {
-        let mut request = request(&body()).expect("request");
-        drop(
-            request
-                .headers_mut()
-                .insert("mcp-name", name.parse().expect("name")),
-        );
-        let (status, value, _, _) = response(&fixture, request).await.expect("encoded header");
-        assert_eq!(status, expected, "{name}");
-        assert_header_result(status, &value);
-    }
-    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 1);
-}
-
-#[tokio::test]
 /// # Panics
 ///
 /// Panics if valid media casing, parameters or separate Accept fields prevent execution.
-async fn valid_media_types_support_case_parameters_and_multiple_accept_fields() {
-    let fixture = Fixture::new().await.expect("fixture");
+async fn assert_valid_media_types(fixture: &Fixture) {
     for (content_type, accepts) in [
         (
             "Application/JSON; Charset=\"utf-8\"",
@@ -468,22 +462,23 @@ async fn valid_media_types_support_case_parameters_and_multiple_accept_fields() 
             vec!["application/json, text/event-stream"],
         ),
     ] {
-        let mut request = request(&body()).expect("request");
+        let mut media_request = request(&body()).expect("request");
         drop(
-            request
+            media_request
                 .headers_mut()
                 .insert("content-type", content_type.parse().expect("content type")),
         );
-        drop(request.headers_mut().remove("accept"));
-        append_values(request.headers_mut(), "accept", accepts).expect("accept fields");
-        let (status, result, _, _) = response(&fixture, request).await.expect("media request");
+        drop(media_request.headers_mut().remove("accept"));
+        append_values(media_request.headers_mut(), "accept", accepts).expect("accept fields");
+        let (status, result, _, _) = response(fixture, media_request)
+            .await
+            .expect("media request");
         assert_eq!(status, StatusCode::OK, "{content_type}");
         assert_eq!(
             result.pointer("/result/structuredContent/data/count"),
             Some(&json!(3_i32))
         );
     }
-    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 7);
 }
 
 /// # Errors

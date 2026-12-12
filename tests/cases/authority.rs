@@ -230,6 +230,12 @@ async fn origin_equivalence_preserves_strict_syntax_and_https_scope() -> TestRes
         HeaderValue::from_static("https://resource.example:443"),
     );
     check(&fixture, duplicate, StatusCode::FORBIDDEN).await?;
+    let mut cross_site = execution("/mcp", Some(b"resource.example"), None)?;
+    drop(cross_site.headers_mut().insert(
+        header::HeaderName::from_static("sec-fetch-site"),
+        HeaderValue::from_static("cross-site"),
+    ));
+    check(&fixture, cross_site, StatusCode::FORBIDDEN).await?;
     backend_work(&fixture, 0);
     check(
         &fixture,

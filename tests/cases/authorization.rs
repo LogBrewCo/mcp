@@ -242,21 +242,9 @@ async fn missing_or_unavailable_introspection_cannot_authorize_execution() {
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
         assert!(!response.to_string().contains("SYNTHETIC_PRIVATE_MARKER"));
     }
-    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
-    assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 12);
-}
-
-#[tokio::test]
-/// # Panics
-///
-/// Panics if fixture construction fails, invalid introspection size, headers or
-/// media type is accepted, or the rejected authority starts execution.
-async fn introspection_payload_headers_and_media_type_are_bounded_before_authorization() {
-    let fixture = Fixture::new().await.expect("fixture");
-    let authority = fixture.authority().expect("valid authority");
     for mode in 0_i32..3_i32 {
         let (body, headers) =
-            invalid_authority_response(&authority, mode).expect("invalid authority fixture");
+            invalid_authority_response(&base, mode).expect("invalid authority fixture");
         fixture
             .introspection_reply(StatusCode::OK, body.to_string(), headers)
             .expect("oversized authority response");
@@ -271,8 +259,8 @@ async fn introspection_payload_headers_and_media_type_are_bounded_before_authori
             .expect("authorization result");
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     }
-    assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 3);
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
+    assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 15);
 }
 
 /// # Errors

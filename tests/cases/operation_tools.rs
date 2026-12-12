@@ -93,12 +93,16 @@ fn expected_tools(catalog: &Value) -> TestResult<Vec<(Value, Value)>> {
 #[tokio::test]
 /// # Errors
 ///
-/// Returns a catalog, fixture, request or JSON error.
+/// Returns a catalog, fixture, request, schema or JSON error.
 ///
 /// Fails if the tool list for a token with `read` and `write` differs from the
 /// newest operation of each catalog family, a tool's description, title,
-/// hints, or advertised input parameter keys differ from its catalog entry, or
-/// a listed operation tool repeats the shared `outputSchema`.
+/// hints, or advertised input parameter keys differ from its catalog entry, a
+/// listed operation tool repeats the shared `outputSchema`, a UI-bound tool is
+/// not read-only or mismatches `resources/list`, any tool input schema fails
+/// Draft 2020-12 compilation or uses top-level combinators, any parameter
+/// lacks a description or keeps `"default": null`, or the serialized
+/// `tools/list` payload exceeds its byte budget for full or read-only scopes.
 ///
 /// # Panics
 ///
@@ -114,8 +118,9 @@ async fn tool_list_has_one_tool_per_newest_catalog_operation() -> TestResult<()>
     fixture.grant("read write")?;
     let (status, reply) = fixture.request("tools/list", json!({}), TOKEN).await?;
     ensure_eq!(status, StatusCode::OK);
-    let tools = reply
-        .pointer("/result/tools")
+    let result = reply.get("result").ok_or("result")?;
+    let tools = result
+        .get("tools")
         .and_then(Value::as_array)
         .ok_or("tools")?;
     ensure!(tools.iter().all(|tool| tool.get("outputSchema").is_none()));
@@ -142,7 +147,9 @@ async fn tool_list_has_one_tool_per_newest_catalog_operation() -> TestResult<()>
         );
         ensure_eq!(required_names(listed_schema), required_names(&entry.1));
     }
-    assert_listed_texts(&fixture, tools)
+    assert_listed_texts(&fixture, tools)?;
+    assert_ui_bindings(&fixture, tools).await?;
+    assert_tool_schemas_and_budgets(&fixture, result, tools).await
 }
 
 /// Top-level property names of a JSON Schema object.
@@ -369,37 +376,77 @@ fn collect_def_gaps(
     }
 }
 
-#[tokio::test]
+/// Assert that every UI-bound tool is read-only and binds exactly the set of
+/// listed `ui://` resources.
+///
 /// # Errors
+/// Returns a request or assertion error if `resources/list` fails, a bound tool
+/// is not read-only, references an unlisted URI, or leaves a listed resource
+/// unbound.
+async fn assert_ui_bindings(fixture: &Fixture, tools: &[Value]) -> TestResult<()> {
+    let (res_status, res_reply) = fixture.request("resources/list", json!({}), TOKEN).await?;
+    ensure_eq!(res_status, StatusCode::OK);
+    let listed_uris: BTreeSet<&str> = res_reply
+        .pointer("/result/resources")
+        .and_then(Value::as_array)
+        .ok_or("resources")?
+        .iter()
+        .filter_map(|item| item.get("uri").and_then(Value::as_str))
+        .collect();
+    let mut bound_uris = BTreeSet::new();
+    for (tool, uri) in tools.iter().filter_map(|tool| {
+        tool.pointer("/_meta/ui/resourceUri")
+            .and_then(Value::as_str)
+            .map(|uri| (tool, uri))
+    }) {
+        let name = tool.get("name").and_then(Value::as_str).ok_or("name")?;
+        ensure_eq!(
+            tool.pointer("/annotations/readOnlyHint"),
+            Some(&json!(true))
+        );
+        ensure!(
+            listed_uris.contains(uri),
+            "tool {name} points to unlisted UI resource {uri}"
+        );
+        let _inserted: bool = bound_uris.insert(uri);
+    }
+    ensure_eq!(bound_uris, listed_uris);
+    Ok(())
+}
+
+/// Assert that one tool's `inputSchema` is a plain object with no top-level
+/// combinators.
 ///
-/// Returns a catalog, fixture, request, schema or JSON error.
+/// # Errors
+/// Returns an error if `inputSchema` is absent, not an object schema, or uses a
+/// top-level combinator keyword.
+fn assert_no_top_level_combinators(tool: &Value) -> TestResult<()> {
+    let schema = tool
+        .get("inputSchema")
+        .and_then(Value::as_object)
+        .ok_or("inputSchema object")?;
+    ensure_eq!(schema.get("type"), Some(&json!("object")));
+    let combinators: Vec<_> = ["oneOf", "anyOf", "allOf", "not", "if", "enum", "const"]
+        .into_iter()
+        .filter(|keyword| schema.contains_key(*keyword))
+        .collect();
+    ensure!(combinators.is_empty(), "top-level {combinators:?}");
+    Ok(())
+}
+
+/// Check parameter hygiene, top-level combinators, Draft 2020-12 compilation, and byte budgets.
 ///
-/// Fails if any listed tool's input schema fails Draft 2020-12 compilation, if
-/// any top-level or nested input parameter lacks a non-empty description or
-/// keeps `"default": null`, or if the serialized `tools/list` payload exceeds
-/// its byte budget for full or read-only scopes.
-///
-/// # Panics
-///
-/// Panics if the Tokio runtime cannot start.
-async fn tool_list_describes_every_parameter_within_budget() -> TestResult<()> {
+/// # Errors
+/// Returns a schema, request, JSON, or assertion error if any schema hygiene or
+/// size budget check fails.
+async fn assert_tool_schemas_and_budgets(
+    fixture: &Fixture,
+    result: &Value,
+    tools: &[Value],
+) -> TestResult<()> {
     const MAX_LIST_BYTES: usize = 40_000;
     const MAX_CORE_BYTES: usize = 35_000;
     const MAX_READ_ONLY_BYTES: usize = 31_000;
-
-    let bytes = std::fs::read(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/catalog/operations.json"
-    ))?;
-    let fixture = Fixture::with_catalog(bytes).await?;
-    fixture.grant("read write")?;
-    let (status, reply) = fixture.request("tools/list", json!({}), TOKEN).await?;
-    ensure_eq!(status, StatusCode::OK);
-    let result = reply.get("result").ok_or("result")?;
-    let tools = result
-        .get("tools")
-        .and_then(Value::as_array)
-        .ok_or("tools")?;
 
     let mut missing = Vec::new();
     let mut null_defaults = Vec::new();
@@ -407,6 +454,7 @@ async fn tool_list_describes_every_parameter_within_budget() -> TestResult<()> {
     for tool in tools {
         let name = tool.get("name").and_then(Value::as_str).ok_or("name")?;
         let input_schema = tool.get("inputSchema").ok_or("inputSchema")?;
+        assert_no_top_level_combinators(tool)?;
         drop(
             jsonschema::options()
                 .with_draft(jsonschema::Draft::Draft202012)
@@ -418,6 +466,9 @@ async fn tool_list_describes_every_parameter_within_budget() -> TestResult<()> {
             "description": tool.get("description"),
             "inputSchema": input_schema,
         }));
+    }
+    for name in ["search", "execute"] {
+        assert_no_top_level_combinators(&fixture.compatibility_tool(name)?)?;
     }
     let list_bytes = serde_json::to_vec(result)?.len();
     let core_bytes = serde_json::to_vec(&core)?.len();

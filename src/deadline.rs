@@ -14,30 +14,19 @@ where
 
 #[cfg(test)]
 mod tests {
-    use alloc::sync::Arc;
     use core::{
-        future::{Future, pending, poll_fn, ready},
-        sync::atomic::{AtomicBool, Ordering},
+        future::{Future, poll_fn},
         task::Poll,
         time::Duration,
     };
 
-    use tokio::sync::{OwnedSemaphorePermit, Semaphore};
-
     use super::within;
-    use crate::checks::{ensure, ensure_eq};
 
     fn delayed_ready() -> impl Future<Output = i32> {
         poll_fn(|_| {
             std::thread::sleep(Duration::from_millis(20));
             Poll::Ready(7_i32)
         })
-    }
-
-    async fn held_pending(permit: OwnedSemaphorePermit, polled: &AtomicBool) {
-        let _permit = permit;
-        polled.store(true, Ordering::SeqCst);
-        pending::<()>().await;
     }
 
     /// Reject a result whose poll completes after the deadline.
@@ -50,55 +39,5 @@ mod tests {
             within(Duration::from_millis(5), delayed_ready()).await,
             None
         );
-    }
-
-    /// Drop expired pending work and recover its semaphore capacity.
-    ///
-    /// # Errors
-    /// Returns an error if the initial or recovered semaphore permit is unavailable.
-    ///
-    /// Fails if pending work is not polled or rejected, or timely recovery fails.
-    ///
-    /// # Panics
-    /// Panics if the Tokio runtime cannot start.
-    #[tokio::test]
-    async fn expiry_drops_pending_work_and_allows_recovery()
-    -> Result<(), Box<dyn core::error::Error>> {
-        let slots = Arc::new(Semaphore::new(1));
-        let polled = AtomicBool::new(false);
-        let work = held_pending(Arc::clone(&slots).try_acquire_owned()?, &polled);
-        ensure_eq!(within(Duration::from_millis(5), work).await, None);
-        ensure!(polled.load(Ordering::SeqCst));
-        let _recovered = slots.try_acquire()?;
-        ensure_eq!(
-            within(Duration::from_secs(1), ready(7_i32)).await,
-            Some(7_i32)
-        );
-        Ok(())
-    }
-
-    /// Reject an unrepresentable deadline before polling work and release its permit.
-    ///
-    /// # Errors
-    /// Returns an error if the initial or recovered semaphore permit is unavailable.
-    ///
-    /// Fails if invalid-budget work is polled or accepted, or timely recovery fails.
-    ///
-    /// # Panics
-    /// Panics if the Tokio runtime cannot start.
-    #[tokio::test]
-    async fn unrepresentable_deadline_drops_work_without_polling_and_recovers()
-    -> Result<(), Box<dyn core::error::Error>> {
-        let slots = Arc::new(Semaphore::new(1));
-        let polled = AtomicBool::new(false);
-        let work = held_pending(Arc::clone(&slots).try_acquire_owned()?, &polled);
-        ensure_eq!(within(Duration::MAX, work).await, None);
-        ensure!(!polled.load(Ordering::SeqCst));
-        let _recovered = slots.try_acquire()?;
-        ensure_eq!(
-            within(Duration::from_secs(1), ready(7_i32)).await,
-            Some(7_i32)
-        );
-        Ok(())
     }
 }

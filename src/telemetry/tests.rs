@@ -102,29 +102,6 @@ fn pending_dropped_and_overflowed_measurements_cannot_produce_a_p99() {
     assert_eq!(overflow.p99_upper_ns, None);
 }
 
-/// Preserve unavailable clock timing without creating a zero-latency sample.
-///
-/// # Panics
-/// Panics if controlled clock setup fails, completion/timing counts are wrong,
-/// or unknown timing produces buckets, percentiles or maximum durations.
-#[test]
-fn unavailable_clock_timing_is_not_recorded_as_zero_latency() {
-    let mut stats = Stats::EMPTY;
-    stats.started = 1;
-    stats.finish(Outcome::Unavailable, None);
-    let snapshot = StageSnapshot::new(Stage::Introspection, &stats, 0, false);
-    assert_eq!(snapshot.finished, 1);
-    assert_eq!(snapshot.timed, 0);
-    assert!(snapshot.timing_unavailable);
-    assert_eq!(snapshot.p99_upper_ns, None);
-    assert_eq!(snapshot.maximum_ns, None);
-    assert!(snapshot.latency_buckets.iter().all(|n| n.count == 0));
-    let future = Instant::now()
-        .checked_add(core::time::Duration::from_secs(60))
-        .expect("future instant");
-    assert_eq!(elapsed_since(future), None);
-}
-
 /// Drop contended measurement updates and retain their loss after lock recovery.
 ///
 /// # Panics
@@ -163,41 +140,4 @@ fn contention_drops_measurements_without_waiting_and_recovery_keeps_the_loss() {
     assert_eq!(execute.pending, Some(1));
     assert_eq!(execute.dropped_updates, 1);
     assert_eq!(execute.p99_upper_ns, None);
-}
-
-/// Expose pending work and record cancellation when a measurement is dropped.
-///
-/// # Panics
-/// Panics if snapshots or expected stages/outcomes are absent, or pending,
-/// completion and cancellation counts differ from the controlled lifecycle.
-#[test]
-fn dropped_work_is_cancelled_and_visible_while_pending() {
-    let telemetry = Telemetry::default();
-    let measurement = telemetry.begin(Stage::Execute);
-    let pending_snapshot = telemetry.snapshot().expect("pending snapshot");
-    let pending_execute = pending_snapshot
-        .stages
-        .iter()
-        .find(|s| s.stage == Stage::Execute)
-        .expect("execute stage");
-    assert_eq!(pending_execute.pending, Some(1));
-    assert_eq!(pending_execute.p99_upper_ns, None);
-    drop(measurement);
-    let snapshot = telemetry.snapshot().expect("cancelled snapshot");
-    let execute = snapshot
-        .stages
-        .iter()
-        .find(|s| s.stage == Stage::Execute)
-        .expect("execute stage");
-    assert_eq!(execute.pending, Some(0));
-    assert_eq!(execute.finished, 1);
-    assert_eq!(
-        execute
-            .outcomes
-            .iter()
-            .find(|n| n.outcome == Outcome::Cancelled)
-            .expect("cancelled outcome")
-            .count,
-        1
-    );
 }

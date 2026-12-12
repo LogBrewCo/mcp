@@ -20,6 +20,18 @@
 #   scripts/test-proof.sh lines OUTDIR OUT.diff TEST_NAME...
 #     A diff that marks the lines that the named tests cover, for
 #     `scripts/test-proof.sh mutants --in-diff OUT.diff`.
+#   scripts/test-proof.sh names OUTDIR SECONDS
+#     The names of the tests that took less than SECONDS alone in a by-test
+#     run. cargo-mutants stops a test run after `--timeout` seconds, so the
+#     slowest deadline tests cannot run under every mutant.
+#   scripts/test-proof.sh kills MUTANTS_OUTDIR
+#     The outcome of each mutant and the tests that failed under it, named as
+#     by-test names them. Run the mutants with
+#     `-- --all-targets --no-fail-fast -- --exact NAME...`, so every test
+#     binary runs.
+#   scripts/test-proof.sh lost KILLS_FILE TEST_ID...
+#     Each mutant that only the named tests kill, and each mutant that timed
+#     out before a test failed. Removing the named tests can lose these.
 # Coverage needs a nightly toolchain with llvm-tools and cargo-llvm-cov;
 # mutants needs cargo-mutants.
 set -euo pipefail
@@ -182,7 +194,7 @@ lines() {
   for name in "$@"; do
     ids=$(cut -f1 "$dir/results.tsv" | grep -E "__${name}\$" || true)
     [[ -n $ids ]] || { printf 'no coverage for %s\n' "$name" >&2; exit 1; }
-    while read -r id; do grep '^L ' "$dir/tests/$id.cov" | cut -c3-; done <<<"$ids" >>"$target.keys"
+    while read -r id; do awk '/^L / { print substr($0, 3) }' "$dir/tests/$id.cov"; done <<<"$ids" >>"$target.keys"
   done
   sort -t: -k1,1 -k2,2n -u "$target.keys" | awk -F: -v root="$root" '
     function flush() { if (count) { print "@@ -" (first - 1) ",0 +" first "," count " @@"; printf "%s", body } count = 0; body = "" }
@@ -195,6 +207,35 @@ lines() {
     END { flush() }' >"$target"
   rm -f "$target.keys"
   printf '%s lines in %s files\n' "$(grep -c '^+[^+]' "$target" || true)" "$(grep -c '^+++ ' "$target" || true)"
+}
+
+names() {
+  awk -F'\t' -v limit="$2" 'NR == FNR { if ($3 < limit) fast[$1] = 1; next }
+    { exe = $1; sub(/.*\//, "", exe); sub(/-[0-9a-f]*$/, "", exe); id = $2; gsub(/::/, "__", id)
+      if ((exe "__" id) in fast) print $2 }' "$1/results.tsv" "$1/test-list" | sort -u
+}
+
+kills() {
+  local dir=$1/mutants.out summary name log
+  jq -r '.outcomes[] | select(.scenario != "Baseline") | [.summary, .scenario.Mutant.name, .log_path] | @tsv' \
+    "$dir/outcomes.json" | while IFS=$'\t' read -r summary name log; do
+    # cargo test --verbose names each test binary before it runs it.
+    printf '%s\t%s\t%s\n' "$summary" "$name" "$(awk '
+      match($0, /^ +Running `[^ `]+/) { exe = substr($0, RSTART, RLENGTH); sub(/.*\//, "", exe)
+                                       binary = exe ~ /-[0-9a-f]+$/ ? exe : ""; sub(/-[0-9a-f]+$/, "", binary) }
+      binary != "" && /^test .* \.\.\. FAILED$/ { id = $2; gsub(/::/, "__", id); printf "%s%s__%s", sep, binary, id; sep = " " }
+    ' "$dir/$log")"
+  done
+}
+
+lost() {
+  local file=$1
+  shift
+  awk -F'\t' -v named="$*" '
+    BEGIN { n = split(named, list, " "); for (i = 1; i <= n; i++) gone[list[i]] = 1 }
+    { k = split($3, test, " "); by = 0; kept = 0
+      for (i = 1; i <= k; i++) if (test[i] in gone) by = 1; else kept = 1
+      if ((by && !kept) || ($1 == "Timeout" && k == 0)) print }' "$file"
 }
 
 case "${1:-}" in
@@ -215,8 +256,11 @@ by-test) by_test "${2:?Usage: $0 by-test OUTDIR}" ;;
 compare) compare "${2:?Usage: $0 compare BEFORE AFTER}" "${3:?Usage: $0 compare BEFORE AFTER}" ;;
 redundant) redundant "${2:?Usage: $0 redundant OUTDIR}" ;;
 lines) [[ $# -ge 4 ]] || { printf 'Usage: %s lines OUTDIR OUT.diff TEST_NAME...\n' "$0" >&2; exit 2; }; shift; lines "$@" ;;
+names) names "${2:?Usage: $0 names OUTDIR SECONDS}" "${3:?Usage: $0 names OUTDIR SECONDS}" ;;
+kills) kills "${2:?Usage: $0 kills MUTANTS_OUTDIR}" ;;
+lost) [[ $# -ge 3 ]] || { printf 'Usage: %s lost KILLS_FILE TEST_ID...\n' "$0" >&2; exit 2; }; shift; lost "$@" ;;
 *)
-  printf 'Usage: %s coverage | mutants [CARGO_MUTANTS_OPTION...] [-- CARGO_TEST_ARG...] | by-test OUTDIR | compare BEFORE AFTER | redundant OUTDIR | lines OUTDIR OUT.diff TEST_NAME...\n' "$0" >&2
+  printf 'Usage: %s coverage | mutants [CARGO_MUTANTS_OPTION...] [-- CARGO_TEST_ARG...] | by-test OUTDIR | compare BEFORE AFTER | redundant OUTDIR | lines OUTDIR OUT.diff TEST_NAME... | names OUTDIR SECONDS | kills MUTANTS_OUTDIR | lost KILLS_FILE TEST_ID...\n' "$0" >&2
   exit 2
   ;;
 esac

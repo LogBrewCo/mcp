@@ -258,75 +258,86 @@ async fn origin_equivalence_preserves_strict_syntax_and_https_scope() -> TestRes
 ///
 /// # Panics
 ///
-/// Panics if an omitted or different nondefault port is accepted or starts
-/// upstream work, exact port recovery fails, or response privacy changes.
-async fn nondefault_ports_remain_required_for_host_and_origin() -> TestResult<()> {
-    let fixture = Fixture::for_resource("https://resource.example:8443/mcp".to_owned()).await?;
-    for (host, origin) in [
+/// Panics if a nondefault or bracketed IPv6 authority accepts an omitted or
+/// different port or starts upstream work for it, its exact or default-port
+/// equivalent form is rejected, response privacy changes, or execution counts
+/// differ from one.
+async fn configured_authorities_keep_their_exact_port() -> TestResult<()> {
+    let cases: [(&str, &[Case<'_>], Case<'_>); 2] = [
         (
-            b"resource.example".as_slice(),
-            b"https://resource.example:8443".as_slice(),
-        ),
-        (
-            b"resource.example:443".as_slice(),
-            b"https://resource.example:8443".as_slice(),
-        ),
-        (
-            b"resource.example:8443".as_slice(),
-            b"https://resource.example".as_slice(),
-        ),
-        (
-            b"resource.example:8443".as_slice(),
-            b"https://resource.example:443".as_slice(),
-        ),
-    ] {
-        check(
-            &fixture,
-            execution("/mcp", Some(host), Some(origin))?,
-            StatusCode::FORBIDDEN,
-        )
-        .await?;
-    }
-    backend_work(&fixture, 0);
-    check(
-        &fixture,
-        execution(
             "https://resource.example:8443/mcp",
-            Some(b"resource.example:8443"),
-            Some(b"https://resource.example:8443"),
-        )?,
-        StatusCode::OK,
-    )
-    .await?;
-    backend_work(&fixture, 1);
+            &[
+                (
+                    "/mcp",
+                    b"resource.example",
+                    Some(b"https://resource.example:8443"),
+                ),
+                (
+                    "/mcp",
+                    b"resource.example:443",
+                    Some(b"https://resource.example:8443"),
+                ),
+                (
+                    "/mcp",
+                    b"resource.example:8443",
+                    Some(b"https://resource.example"),
+                ),
+                (
+                    "/mcp",
+                    b"resource.example:8443",
+                    Some(b"https://resource.example:443"),
+                ),
+            ],
+            (
+                "https://resource.example:8443/mcp",
+                b"resource.example:8443",
+                Some(b"https://resource.example:8443"),
+            ),
+        ),
+        (
+            "https://[2001:db8::1]/mcp",
+            &[("/mcp", b"[2001:db8::1]:444", None)],
+            (
+                "https://[2001:db8::1]:443/mcp",
+                b"[2001:db8::1]",
+                Some(b"https://[2001:db8::1]:443"),
+            ),
+        ),
+    ];
+    for (resource, rejected, accepted) in cases {
+        exact_port(resource, rejected, accepted).await?;
+    }
     Ok(())
 }
 
-#[tokio::test]
+/// Request URI, Host and optional Origin for one authority case.
+type Case<'case> = (&'case str, &'case [u8], Option<&'case [u8]>);
+
+/// Refuse each rejected case before upstream work, then run the accepted case once.
+///
 /// # Errors
 ///
 /// Returns a fixture, request construction or response-read error.
 ///
 /// # Panics
 ///
-/// Panics if equivalent default IPv6 authorities are rejected, a different port
-/// is accepted, response privacy changes, or execution counts differ from one.
-async fn bracketed_ipv6_authorities_preserve_default_port_equivalence() -> TestResult<()> {
-    let fixture = Fixture::for_resource("https://[2001:db8::1]/mcp".to_owned()).await?;
+/// Panics if a status, response privacy or execution count differs.
+async fn exact_port(resource: &str, rejected: &[Case<'_>], accepted: Case<'_>) -> TestResult<()> {
+    let fixture = Fixture::for_resource(resource.to_owned()).await?;
+    for &(uri, host, origin) in rejected {
+        check(
+            &fixture,
+            execution(uri, Some(host), origin)?,
+            StatusCode::FORBIDDEN,
+        )
+        .await?;
+    }
+    backend_work(&fixture, 0);
+    let (uri, host, origin) = accepted;
     check(
         &fixture,
-        execution(
-            "https://[2001:db8::1]:443/mcp",
-            Some(b"[2001:db8::1]"),
-            Some(b"https://[2001:db8::1]:443"),
-        )?,
+        execution(uri, Some(host), origin)?,
         StatusCode::OK,
-    )
-    .await?;
-    check(
-        &fixture,
-        execution("/mcp", Some(b"[2001:db8::1]:444"), None)?,
-        StatusCode::FORBIDDEN,
     )
     .await?;
     backend_work(&fixture, 1);

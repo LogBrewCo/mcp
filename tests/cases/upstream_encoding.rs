@@ -218,20 +218,13 @@ async fn exercise(http2: bool, execute: bool) -> TestResult<()> {
 
 #[tokio::test]
 /// # Errors
-/// Fails if HTTP/1 execution accepts unsupported coding or loses recovery.
+/// Fails if HTTP/1 or HTTP/2 execution accepts unsupported coding or loses recovery.
 ///
 /// # Panics
 /// Panics if execution data, failure classification or diagnostic privacy changes.
-async fn execution_http1_coding_rejection_and_recovery() -> TestResult<()> {
-    exercise(false, true).await
-}
-
-#[tokio::test]
-/// # Errors
-/// Fails if HTTP/2 execution accepts unsupported coding or loses recovery.
-///
-/// # Panics
-/// Panics if execution data, failure classification or diagnostic privacy changes.
-async fn execution_http2_coding_rejection_and_recovery() -> TestResult<()> {
-    exercise(true, true).await
+async fn execution_coding_rejection_and_recovery() -> TestResult<()> {
+    for http2 in [false, true] {
+        exercise(http2, true).await?;
+    }
+    Ok(())
 }

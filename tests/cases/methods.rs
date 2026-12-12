@@ -182,6 +182,7 @@ async fn absent_cursor_and_discovery_extensions_remain_valid() -> TestResult<()>
         );
         assert_inventory(method, &result)?;
     }
+    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 2);
     ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
     Ok(())
 }
@@ -270,6 +271,15 @@ fn assert_inventory(method: &str, result: &Value) -> TestResult<()> {
             Some(
                 &json!({"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false})
             )
+        );
+    } else {
+        ensure_eq!(
+            result.pointer("/result/supportedVersions"),
+            Some(&json!(["2026-07-28", "2025-11-25", "2025-06-18"]))
+        );
+        ensure_eq!(
+            result.pointer("/result/capabilities"),
+            Some(&json!({"resources":{},"tools":{}}))
         );
     }
     Ok(())

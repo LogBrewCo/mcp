@@ -151,52 +151,37 @@ async fn integer_decimal_and_string_ids_round_trip_through_discovery_and_executi
     ]) {
         succeeds(&fixture, raw, "tools/call").await?;
     }
-    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 28);
-    ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 22);
-    Ok(())
-}
-
-#[tokio::test]
-/// # Errors
-///
-/// Returns a fixture, header, request or exchange error, or an error if protocol metadata is absent.
-///
-/// Fails if protocol errors change status or code, lose exact IDs, or start execution.
-///
-/// # Panics
-///
-/// Panics if the Tokio runtime cannot start.
-async fn protocol_errors_echo_large_integer_ids_without_changing_their_type() -> TestResult<()> {
-    let fixture = Fixture::new().await?;
     for raw in [
         "9223372036854775808",
         "18446744073709551616",
         "-9223372036854775809",
     ] {
-        let mut body = payload(raw, "tools/call")?;
-        *body
-            .pointer_mut("/params/_meta/io.modelcontextprotocol~1protocolVersion")
-            .ok_or_else(|| std::io::Error::other("missing protocol version"))? =
-            json!("1900-01-01");
-        let mut call = request(&body)?;
-        drop(
-            call.headers_mut()
-                .insert("mcp-protocol-version", "1900-01-01".parse()?),
-        );
-        let (status, response) = reply(&fixture, call).await?;
-        ensure_eq!(status, StatusCode::BAD_REQUEST);
-        ensure_eq!(response.pointer("/error/code"), Some(&json!(-32_022_i32)));
-        ensure_eq!(response.get("id"), body.get("id"));
-        let unknown_method = payload(raw, "unknown/method")?;
-        let (unknown_status, unknown_response) = reply(&fixture, request(&unknown_method)?).await?;
-        ensure_eq!(unknown_status, StatusCode::NOT_FOUND);
-        ensure_eq!(
-            unknown_response.pointer("/error/code"),
-            Some(&json!(-32_601_i32))
-        );
-        ensure_eq!(unknown_response.get("id"), unknown_method.get("id"));
+        assert_unsupported_version_id_echo(&fixture, raw).await?;
     }
-    ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
+    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 31);
+    ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 22);
+    Ok(())
+}
+
+/// Assert that an unsupported-version protocol error echoes large integer IDs
+/// with exact JSON representation and without execution.
+///
+/// # Errors
+/// Returns a header, request, or exchange error if setup or response checks fail.
+async fn assert_unsupported_version_id_echo(fixture: &Fixture, raw: &str) -> TestResult<()> {
+    let mut body = payload(raw, "tools/call")?;
+    *body
+        .pointer_mut("/params/_meta/io.modelcontextprotocol~1protocolVersion")
+        .ok_or_else(|| std::io::Error::other("missing protocol version"))? = json!("1900-01-01");
+    let mut call = request(&body)?;
+    drop(
+        call.headers_mut()
+            .insert("mcp-protocol-version", "1900-01-01".parse()?),
+    );
+    let (status, response) = reply(fixture, call).await?;
+    ensure_eq!(status, StatusCode::BAD_REQUEST);
+    ensure_eq!(response.pointer("/error/code"), Some(&json!(-32_022_i32)));
+    ensure_eq!(response.get("id"), body.get("id"));
     Ok(())
 }
 

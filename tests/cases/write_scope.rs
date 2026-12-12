@@ -49,12 +49,126 @@ fn execute(operation: &str) -> Value {
     json!({"name":"execute","arguments":{"operation":operation,"input":{}}})
 }
 
+/// Assert that a `write` refusal returns 403, the runtime insufficient-scope
+/// challenge, `no-store`, and a non-empty JSON denial body.
+///
+/// # Panics
+/// Panics if the refusal status, headers, or JSON body deviate from contract.
+fn assert_write_denial(status: StatusCode, challenges: &[axum::http::HeaderValue], body: &[u8]) {
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(challenges, [WRITE_CHALLENGE]);
+    let parsed: Value = serde_json::from_slice(body).expect("JSON denial");
+    assert_eq!(parsed.get("error"), Some(&json!("insufficient_scope")));
+    assert!(
+        parsed
+            .get("message")
+            .and_then(Value::as_str)
+            .is_some_and(|text| !text.is_empty())
+    );
+    assert!(
+        parsed
+            .get("next")
+            .and_then(Value::as_str)
+            .is_some_and(|text| !text.is_empty())
+    );
+}
+
+/// Check write-tool refusal equivalence, write-grant execution, and `tools/list` filtering.
+///
+/// # Panics
+/// Panics if tool listing, write-tool refusal equivalence, or grant boundaries
+/// deviate from the scope contract.
+async fn assert_write_grants_and_inventory(fixture: &Fixture) {
+    fixture.grant("read").expect("grant");
+    assert_eq!(listed(fixture).await.expect("read list"), ["logs_read"]);
+    let before = fixture.state().calls().load(Ordering::SeqCst);
+    let mut refusals = Vec::new();
+    for call in [
+        execute("issues.update.v1"),
+        json!({"name":"issues_update","arguments":{}}),
+    ] {
+        let response = fixture
+            .router()
+            .clone()
+            .oneshot(request_message(1, "tools/call", call, TOKEN).expect("request"))
+            .await
+            .expect("scope challenge");
+        let status = response.status();
+        let challenges: Vec<_> = response
+            .headers()
+            .get_all("WWW-Authenticate")
+            .iter()
+            .cloned()
+            .collect();
+        let body = to_bytes(response.into_body(), 1024).await.expect("body");
+        refusals.push((status, challenges, body));
+    }
+    assert_eq!(refusals.first(), refusals.get(1));
+    let refusal = refusals.first().expect("refusal");
+    assert_write_denial(refusal.0, &refusal.1, &refusal.2);
+    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), before);
+
+    fixture.grant("read write").expect("grant");
+    assert_eq!(
+        listed(fixture).await.expect("write list"),
+        ["issues_update", "logs_read"]
+    );
+    for (scope, call) in [
+        ("read write", json!({"name":"issues_update","arguments":{}})),
+        ("read write", execute("issues.update.v1")),
+        ("read write", execute("logs.read.v1")),
+        ("write read", execute("issues.update.v1")),
+        ("extra:scope write read", execute("issues.update.v1")),
+    ] {
+        fixture.grant(scope).expect("grant");
+        let (status, result) = fixture
+            .request("tools/call", call, TOKEN)
+            .await
+            .expect("execution");
+        assert_eq!(status, StatusCode::OK, "{scope}");
+        assert_eq!(
+            result.pointer("/result/structuredContent/data/count"),
+            Some(&json!(3_i32))
+        );
+    }
+    assert_eq!(
+        Some(fixture.state().calls().load(Ordering::SeqCst)),
+        before.checked_add(5)
+    );
+    fixture.grant("write").expect("grant");
+    let response = fixture
+        .router()
+        .clone()
+        .oneshot(
+            request_message(1, "tools/call", execute("issues.update.v1"), TOKEN).expect("request"),
+        )
+        .await
+        .expect("read scope challenge");
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(
+        response
+            .headers()
+            .get("WWW-Authenticate")
+            .expect("challenge"),
+        format!(
+            "Bearer resource_metadata=\"{METADATA}\", scope=\"read write\", error=\"insufficient_scope\""
+        )
+        .as_str()
+    );
+    assert_eq!(
+        Some(fixture.state().calls().load(Ordering::SeqCst)),
+        before.checked_add(5)
+    );
+}
+
 #[tokio::test]
 /// # Panics
 ///
-/// Panics if a token without `write` runs a write operation, reaches the API,
-/// gets a challenge other than the MCP runtime insufficient-scope form, or
-/// loses its read access or operation discovery.
+/// Panics if a token without `write` runs a write operation (via `execute` or
+/// its own tool), reaches the API, gets offered write tools in `tools/list`,
+/// gets a challenge other than the MCP runtime insufficient-scope form, loses
+/// read access or discovery, fails with `read` and `write`, or succeeds with
+/// `write` alone.
 async fn write_operations_need_the_write_scope_and_reads_do_not() {
     let fixture = Fixture::with_catalog(catalog().expect("catalog"))
         .await
@@ -71,13 +185,6 @@ async fn write_operations_need_the_write_scope_and_reads_do_not() {
             )
             .await
             .expect("scope challenge");
-        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{scope}");
-        let challenges: Vec<_> = response
-            .headers()
-            .get_all("WWW-Authenticate")
-            .iter()
-            .collect();
-        assert_eq!(challenges, [WRITE_CHALLENGE]);
         assert_eq!(
             response.headers().get("Cache-Control").expect("cache"),
             "no-store"
@@ -89,21 +196,15 @@ async fn write_operations_need_the_write_scope_and_reads_do_not() {
                 .expect("content type"),
             "application/json"
         );
+        let status = response.status();
+        let challenges: Vec<_> = response
+            .headers()
+            .get_all("WWW-Authenticate")
+            .iter()
+            .cloned()
+            .collect();
         let body = to_bytes(response.into_body(), 1024).await.expect("body");
-        let parsed: Value = serde_json::from_slice(&body).expect("JSON denial");
-        assert_eq!(parsed.get("error"), Some(&json!("insufficient_scope")));
-        assert!(
-            parsed
-                .get("message")
-                .and_then(Value::as_str)
-                .is_some_and(|text| !text.is_empty())
-        );
-        assert!(
-            parsed
-                .get("next")
-                .and_then(Value::as_str)
-                .is_some_and(|text| !text.is_empty())
-        );
+        assert_write_denial(status, &challenges, &body);
         assert_eq!(fixture.state().calls().load(Ordering::SeqCst), calls);
         let (read_status, read) = fixture
             .request("tools/call", execute("logs.read.v1"), TOKEN)
@@ -130,124 +231,7 @@ async fn write_operations_need_the_write_scope_and_reads_do_not() {
     }
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 4);
     assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 12);
-}
-
-#[tokio::test]
-/// # Panics
-///
-/// Panics if a token with `read` and `write` cannot run both operations, or a
-/// token with `write` but not `read` is accepted.
-async fn read_and_write_grant_runs_both_operations_and_write_alone_is_refused() {
-    let fixture = Fixture::with_catalog(catalog().expect("catalog"))
-        .await
-        .expect("fixture");
-    for (scope, operation) in [
-        ("read write", "issues.update.v1"),
-        ("read write", "logs.read.v1"),
-        ("write read", "issues.update.v1"),
-        ("extra:scope write read", "issues.update.v1"),
-    ] {
-        fixture.grant(scope).expect("grant");
-        let (status, result) = fixture
-            .request("tools/call", execute(operation), TOKEN)
-            .await
-            .expect("execution");
-        assert_eq!(status, StatusCode::OK, "{scope} {operation}");
-        assert_eq!(
-            result.pointer("/result/structuredContent/data/count"),
-            Some(&json!(3_i32))
-        );
-    }
-    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 4);
-    fixture.grant("write").expect("grant");
-    let response = fixture
-        .router()
-        .clone()
-        .oneshot(
-            request_message(1, "tools/call", execute("issues.update.v1"), TOKEN).expect("request"),
-        )
-        .await
-        .expect("read scope challenge");
-    assert_eq!(response.status(), StatusCode::FORBIDDEN);
-    assert_eq!(
-        response
-            .headers()
-            .get("WWW-Authenticate")
-            .expect("challenge"),
-        format!(
-            "Bearer resource_metadata=\"{METADATA}\", scope=\"read write\", error=\"insufficient_scope\""
-        )
-        .as_str()
-    );
-    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 4);
-}
-
-#[tokio::test]
-/// # Panics
-///
-/// Panics if a write operation's own tool runs, or reaches the API, without
-/// the `write` scope, or is refused differently from `execute` with that
-/// operation, or does not run with `read` and `write`.
-async fn write_operation_tool_is_refused_like_execute_without_the_write_scope() {
-    let fixture = Fixture::with_catalog(catalog().expect("catalog"))
-        .await
-        .expect("fixture");
-    fixture.grant("read").expect("grant");
-    let mut refusals = Vec::new();
-    for call in [
-        execute("issues.update.v1"),
-        json!({"name":"issues_update","arguments":{}}),
-    ] {
-        let response = fixture
-            .router()
-            .clone()
-            .oneshot(request_message(1, "tools/call", call, TOKEN).expect("request"))
-            .await
-            .expect("scope challenge");
-        let status = response.status();
-        let challenges: Vec<_> = response
-            .headers()
-            .get_all("WWW-Authenticate")
-            .iter()
-            .cloned()
-            .collect();
-        let body = to_bytes(response.into_body(), 1024).await.expect("body");
-        refusals.push((status, challenges, body));
-    }
-    assert_eq!(refusals.first(), refusals.get(1));
-    let refusal = refusals.first().expect("refusal");
-    assert_eq!(refusal.0, StatusCode::FORBIDDEN);
-    assert_eq!(refusal.1.as_slice(), [WRITE_CHALLENGE]);
-    let parsed: Value = serde_json::from_slice(&refusal.2).expect("JSON denial");
-    assert_eq!(parsed.get("error"), Some(&json!("insufficient_scope")));
-    assert!(
-        parsed
-            .get("message")
-            .and_then(Value::as_str)
-            .is_some_and(|text| !text.is_empty())
-    );
-    assert!(
-        parsed
-            .get("next")
-            .and_then(Value::as_str)
-            .is_some_and(|text| !text.is_empty())
-    );
-    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
-    fixture.grant("read write").expect("grant");
-    let (write_status, result) = fixture
-        .request(
-            "tools/call",
-            json!({"name":"issues_update","arguments":{}}),
-            TOKEN,
-        )
-        .await
-        .expect("write tool");
-    assert_eq!(write_status, StatusCode::OK);
-    assert_eq!(
-        result.pointer("/result/structuredContent/data/count"),
-        Some(&json!(3_i32))
-    );
-    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 1);
+    assert_write_grants_and_inventory(&fixture).await;
 }
 
 /// The tool names that `tools/list` returns for the granted token.
@@ -266,21 +250,4 @@ async fn listed(fixture: &Fixture) -> TestResult<Vec<String>> {
         .iter()
         .filter_map(|tool| tool.get("name").and_then(Value::as_str).map(str::to_owned))
         .collect())
-}
-
-#[tokio::test]
-/// # Panics
-///
-/// Panics if a token without `write` is offered a tool that changes data, or a
-/// token with `write` does not see every tool.
-async fn tool_list_offers_write_tools_only_to_tokens_that_can_run_them() {
-    let fixture = Fixture::with_catalog(catalog().expect("catalog"))
-        .await
-        .expect("fixture");
-    fixture.grant("read").expect("grant");
-    assert_eq!(listed(&fixture).await.expect("read list"), ["logs_read"]);
-    fixture.grant("read write").expect("grant");
-    let all = ["issues_update", "logs_read"];
-    assert_eq!(listed(&fixture).await.expect("write list"), all);
-    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
 }

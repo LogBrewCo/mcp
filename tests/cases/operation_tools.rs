@@ -62,6 +62,13 @@ fn expected_tools(catalog: &Value) -> TestResult<Vec<(Value, Value)>> {
                 drop(tool.insert("title".to_owned(), title.clone()));
             }
             let tool_name = family.replace('.', "_");
+            let mut meta = Map::new();
+            if matches!(
+                tool_name.as_str(),
+                "projects_list" | "issues_list" | "issues_investigate"
+            ) {
+                drop(meta.insert("anthropic/alwaysLoad".to_owned(), json!(true)));
+            }
             let ui_uri = match tool_name.as_str() {
                 "issues_investigate" => Some("ui://logbrew/issue-detail"),
                 "traces_investigate" => Some("ui://logbrew/trace-waterfall"),
@@ -70,7 +77,10 @@ fn expected_tools(catalog: &Value) -> TestResult<Vec<(Value, Value)>> {
                 _ => None,
             };
             if let Some(uri) = ui_uri {
-                drop(tool.insert("_meta".to_owned(), json!({"ui":{"resourceUri":uri}})));
+                drop(meta.insert("ui".to_owned(), json!({"resourceUri":uri})));
+            }
+            if !meta.is_empty() {
+                drop(tool.insert("_meta".to_owned(), Value::Object(meta)));
             }
             for (field, value) in [
                 ("name", json!(tool_name)),
@@ -376,6 +386,36 @@ fn collect_def_gaps(
     }
 }
 
+/// Verify `anthropic/alwaysLoad` metadata appears only on read-only tools as
+/// `true` and stays within the 4,096-character description cap.
+///
+/// # Errors
+/// Returns an error if `anthropic/alwaysLoad` is not `true`, appears on a write
+/// tool, or marks a tool whose description exceeds 4,096 characters.
+fn check_always_load_meta(name: &str, tool: &Value) -> TestResult<()> {
+    const MAX_ALWAYS_LOAD_CHARS: usize = 4_096;
+    let Some(always_load) = tool.pointer("/_meta/anthropic~1alwaysLoad") else {
+        return Ok(());
+    };
+    ensure!(
+        always_load == &json!(true),
+        "deferred tool {name} must omit anthropic/alwaysLoad instead of setting {always_load}"
+    );
+    ensure!(
+        tool.pointer("/annotations/readOnlyHint") == Some(&json!(true)),
+        "write tool {name} must not set anthropic/alwaysLoad"
+    );
+    let description = tool
+        .get("description")
+        .and_then(Value::as_str)
+        .ok_or("description")?;
+    ensure!(
+        description.chars().count() <= MAX_ALWAYS_LOAD_CHARS,
+        "always-loaded tool {name} description exceeds {MAX_ALWAYS_LOAD_CHARS} chars"
+    );
+    Ok(())
+}
+
 /// Assert that every UI-bound tool is read-only and binds exactly the set of
 /// listed `ui://` resources.
 ///
@@ -447,12 +487,19 @@ async fn assert_tool_schemas_and_budgets(
     const MAX_LIST_BYTES: usize = 40_000;
     const MAX_CORE_BYTES: usize = 35_000;
     const MAX_READ_ONLY_BYTES: usize = 31_000;
+    const MAX_ALWAYS_LOAD_CHARS: usize = 4_096;
+
+    ensure!(
+        logbrew_mcp::protocol::INSTRUCTIONS.chars().count() <= MAX_ALWAYS_LOAD_CHARS,
+        "initialize instructions exceed {MAX_ALWAYS_LOAD_CHARS} chars"
+    );
 
     let mut missing = Vec::new();
     let mut null_defaults = Vec::new();
     let mut core = Vec::with_capacity(tools.len());
     for tool in tools {
         let name = tool.get("name").and_then(Value::as_str).ok_or("name")?;
+        check_always_load_meta(name, tool)?;
         let input_schema = tool.get("inputSchema").ok_or("inputSchema")?;
         assert_no_top_level_combinators(tool)?;
         drop(

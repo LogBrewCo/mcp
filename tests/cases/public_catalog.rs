@@ -211,6 +211,243 @@ async fn anonymous_tool_calls_and_other_requests_get_the_oauth_challenge() -> Te
     Ok(())
 }
 
+/// Build one POST request to the supplied URI with optional bearer token and
+/// legacy or current protocol headers.
+///
+/// # Errors
+/// Returns an HTTP request construction error.
+fn auth_probe_request(
+    uri: &str,
+    method: &str,
+    token: Option<&str>,
+    protocol_version: Option<&str>,
+    body: &Value,
+) -> Result<Request<Body>, axum::http::Error> {
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("Host", "resource.example")
+        .header("Content-Type", "application/json")
+        .header("Accept", "application/json, text/event-stream");
+    if let Some(version) = protocol_version {
+        builder = builder.header("MCP-Protocol-Version", version);
+    }
+    if let Some(token) = token {
+        builder = builder.header(header::AUTHORIZATION, token);
+    }
+    builder.body(Body::from(body.to_string()))
+}
+
+/// Assert every unauthenticated `/mcp?auth=required` request gets the RFC 9728 challenge.
+///
+/// # Errors
+/// Returns a request or assertion error.
+async fn assert_auth_required_challenges(fixture: &Fixture, initialize: &Value) -> TestResult<()> {
+    let initialized = json!({"jsonrpc":"2.0","method":"notifications/initialized"});
+    let mut requests = vec![
+        auth_probe_request("/mcp?auth=required", "POST", None, None, initialize)?,
+        auth_probe_request(
+            "/mcp?auth=required",
+            "POST",
+            None,
+            Some("2025-11-25"),
+            &initialized,
+        )?,
+        Request::builder()
+            .method("GET")
+            .uri("/mcp?auth=required")
+            .header("Host", "resource.example")
+            .header("Accept", "application/json, text/event-stream")
+            .body(Body::empty())?,
+    ];
+    for (method, params) in [
+        ("server/discover", json!({})),
+        ("tools/list", json!({})),
+        ("resources/list", json!({})),
+        ("resources/templates/list", json!({})),
+        ("resources/read", json!({"uri":"ui://logbrew/issue-detail"})),
+        (
+            "tools/call",
+            json!({"name":"execute","arguments":{"operation":"logs.read.v1","input":{}}}),
+        ),
+    ] {
+        let mut request = request_message(2, method, params, TOKEN)?;
+        *request.uri_mut() = "/mcp?auth=required".parse()?;
+        requests.push(request);
+    }
+    for request in requests {
+        let reply = anonymous(fixture, request).await?;
+        ensure_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        ensure_eq!(
+            reply.challenge.as_ref().map(HeaderValue::as_bytes),
+            Some(CHALLENGE.as_bytes())
+        );
+        ensure_eq!(
+            reply.content_type.as_ref().map(HeaderValue::as_bytes),
+            Some(b"application/json".as_slice())
+        );
+        ensure_eq!(
+            reply.cache_control.as_ref().map(HeaderValue::as_bytes),
+            Some(b"no-store".as_slice())
+        );
+        ensure_eq!(reply.body.get("error"), Some(&json!("unauthorized")));
+        ensure!(has_text(&reply.body, "message") && has_text(&reply.body, "next"));
+    }
+    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 0);
+    ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
+    Ok(())
+}
+
+/// Assert authenticated `initialize`, notification, and tool call work on `/mcp?auth=required`.
+///
+/// # Errors
+/// Returns a request, router, body-read, JSON, or assertion error.
+async fn assert_auth_required_bearer_flow(fixture: &Fixture, initialize: &Value) -> TestResult<()> {
+    let bearer = format!("Bearer {TOKEN}");
+    let init_resp = fixture
+        .router()
+        .clone()
+        .oneshot(auth_probe_request(
+            "/mcp?auth=required",
+            "POST",
+            Some(&bearer),
+            None,
+            initialize,
+        )?)
+        .await?;
+    ensure_eq!(init_resp.status(), StatusCode::OK);
+    let init_bytes = to_bytes(init_resp.into_body(), 16 << 10).await?;
+    let init_json: Value = serde_json::from_slice(&init_bytes)?;
+    ensure_eq!(
+        init_json.pointer("/result/protocolVersion"),
+        Some(&json!("2025-11-25"))
+    );
+    let initialized = json!({"jsonrpc":"2.0","method":"notifications/initialized"});
+    let notify_resp = fixture
+        .router()
+        .clone()
+        .oneshot(auth_probe_request(
+            "/mcp?auth=required",
+            "POST",
+            Some(&bearer),
+            Some("2025-11-25"),
+            &initialized,
+        )?)
+        .await?;
+    ensure_eq!(notify_resp.status(), StatusCode::ACCEPTED);
+    let mut call_req = request_message(
+        3,
+        "tools/call",
+        json!({"name":"execute","arguments":{"operation":"logs.read.v1","input":{}}}),
+        TOKEN,
+    )?;
+    *call_req.uri_mut() = "/mcp?auth=required".parse()?;
+    let call_resp = fixture.router().clone().oneshot(call_req).await?;
+    ensure_eq!(call_resp.status(), StatusCode::OK);
+    let call_bytes = to_bytes(call_resp.into_body(), 16 << 10).await?;
+    let call_json: Value = serde_json::from_slice(&call_bytes)?;
+    ensure_eq!(
+        call_json.pointer("/result/structuredContent/data/count"),
+        Some(&json!(3_i32))
+    );
+    ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 1);
+    Ok(())
+}
+
+#[tokio::test]
+/// # Errors
+///
+/// Returns an error if `/mcp?auth=required` permits any unauthenticated method,
+/// alters the RFC 9728 OAuth challenge, fails valid bearer requests, or accepts
+/// unsupported query parameters.
+///
+/// # Panics
+///
+/// Panics if the Tokio runtime cannot start.
+async fn auth_required_query_challenges_every_unauthenticated_method_and_accepts_bearer_tokens()
+-> TestResult<()> {
+    let fixture = Fixture::new().await?;
+    let initialize = json!({"jsonrpc":"2.0","id":1_u32,"method":"initialize","params":{
+        "protocolVersion":"2025-11-25","capabilities":{},
+        "clientInfo":{"name":"synthetic-probe","version":"1"}}});
+    assert_auth_required_challenges(&fixture, &initialize).await?;
+
+    let metadata_response = fixture
+        .router()
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/.well-known/oauth-protected-resource/mcp")
+                .header("Host", "resource.example")
+                .body(Body::empty())?,
+        )
+        .await?;
+    ensure_eq!(metadata_response.status(), StatusCode::OK);
+    let metadata_bytes = to_bytes(metadata_response.into_body(), 16 << 10).await?;
+    let metadata: Value = serde_json::from_slice(&metadata_bytes)?;
+    ensure_eq!(
+        metadata.get("resource"),
+        Some(&json!("https://resource.example/mcp"))
+    );
+
+    for uri in [
+        "/mcp?",
+        "/mcp?auth=optional",
+        "/mcp?auth=required&extra=1",
+        "/mcp?AUTH=required",
+    ] {
+        let reply = anonymous(
+            &fixture,
+            auth_probe_request(uri, "POST", None, None, &initialize)?,
+        )
+        .await?;
+        ensure!(
+            reply.status == StatusCode::BAD_REQUEST,
+            "{uri}: {}",
+            reply.status
+        );
+        ensure_eq!(reply.body.get("error"), Some(&json!("invalid_request")));
+    }
+
+    let malformed = fixture
+        .router()
+        .clone()
+        .oneshot(auth_probe_request(
+            "/mcp?auth=required",
+            "POST",
+            Some("Bearer bad token"),
+            None,
+            &initialize,
+        )?)
+        .await?;
+    ensure_eq!(malformed.status(), StatusCode::BAD_REQUEST);
+
+    fixture.state().active().store(false, Ordering::SeqCst);
+    let rejected = fixture
+        .router()
+        .clone()
+        .oneshot(auth_probe_request(
+            "/mcp?auth=required",
+            "POST",
+            Some(&format!("Bearer {TOKEN}")),
+            None,
+            &initialize,
+        )?)
+        .await?;
+    ensure_eq!(rejected.status(), StatusCode::UNAUTHORIZED);
+    ensure!(
+        rejected
+            .headers()
+            .get(header::WWW_AUTHENTICATE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.contains("error=\"invalid_token\""))
+    );
+    fixture.state().active().store(true, Ordering::SeqCst);
+
+    assert_auth_required_bearer_flow(&fixture, &initialize).await
+}
+
 fn has_text(value: &Value, key: &str) -> bool {
     value
         .get(key)

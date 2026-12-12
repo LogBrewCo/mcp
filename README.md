@@ -19,8 +19,11 @@ reconnect with the new URL to move a client to it.
   scope lets the agent read. Operations that change data need the separate
   `write` scope, which you can decline when you approve the connection. A
   client can list the tools before you sign in. Every tool call needs the
-  token. If you decline `write`, the tool list leaves out the tools that change
-  data, so the agent does not call a tool that it cannot run.
+  token. Clients that start OAuth only after an HTTP 401 on `initialize` can
+  append `?auth=required` to the endpoint URL so every request without a valid
+  token returns HTTP 401 with the OAuth challenge. If you decline `write`, the
+  tool list leaves out the tools that change data, so the agent does not call a
+  tool that it cannot run.
 - **Changes:** Without the `write` scope, the agent cannot change anything.
   With it, the agent can resolve, reopen, archive, prioritize and assign
   issues, and create projects and project keys, acting as you and within your
@@ -60,6 +63,11 @@ The `initialize` result also has `instructions` for the agent: start with
 `issues_list` and `issues_investigate`, read logs and requests with
 `logs_list` and `traces_investigate`, check releases and product analytics,
 and filter list calls before paging with `next_cursor`.
+
+Three read-only entry tools (`projects_list`, `issues_list`, and
+`issues_investigate`) set `_meta["anthropic/alwaysLoad"]: true`, so clients
+with tool search load them upfront while keeping all other read and write tools
+deferred.
 
 The operations read issues (investigation, lists, activity, owners and
 ownership rules), logs, traces, spans, metrics, product actions, releases,
@@ -422,7 +430,11 @@ has 1 to 2048 printable ASCII characters. Without a token, a client can send
 return only the public tool list, static read-only `ui://` app templates, and
 server details, never project data, and the server does not contact the
 authorization server or the API for them. Every other request without a token,
-every tool call included, gets HTTP 401 with the challenge. Every request with a token, and every tool
+every tool call included, gets HTTP 401 with the challenge. Adding
+`?auth=required` to the endpoint URL requires a valid bearer token on every
+method, including `initialize` and `tools/list`, and returns HTTP 401 with the
+same challenge when no token is sent. Other query parameters on the MCP
+endpoint return HTTP 400. Every request with a token, and every tool
 call, needs the delegated `read` scope. An operation whose permission is `write` also needs the
 separately granted `write` scope. With a token that has no `write` scope,
 `tools/list` leaves out the tools of `write` operations. Without `write`, a call to a write operation, by

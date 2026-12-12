@@ -76,14 +76,18 @@ async fn guarded(
     if request.uri().path() != shared.path {
         return next.run(request).await;
     }
-    if request.uri().query().is_some() {
-        return transport::json_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_request",
-            "Query parameters are not accepted on the MCP endpoint.",
-            "Remove query parameters from the URL and send parameters in the JSON-RPC body.",
-        );
-    }
+    let auth_required = match request.uri().query() {
+        None => false,
+        Some("auth=required") => true,
+        Some(_) => {
+            return transport::json_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_request",
+                "Only the auth=required query parameter is accepted on the MCP endpoint.",
+                "Remove unsupported query parameters from the URL and send parameters in the JSON-RPC body.",
+            );
+        }
+    };
     // Admission comes before a request slot or introspection is spent.
     let peer = request
         .extensions()
@@ -106,13 +110,23 @@ async fn guarded(
         .extensions()
         .get::<crate::delivery::Connection>()
         .cloned();
-    let response = authorized(shared, resource, request, next, ticket, introspect_trace).await;
+    let response = authorized(
+        shared,
+        resource,
+        auth_required,
+        request,
+        next,
+        ticket,
+        introspect_trace,
+    )
+    .await;
     responses::hold(response, permit, connection, &shared.telemetry)
 }
 
 async fn authorized(
     shared: &Shared,
     resource: &Resource,
+    auth_required: bool,
     mut request: Request,
     next: Next,
     ticket: Ticket,
@@ -121,6 +135,9 @@ async fn authorized(
     let token = match bearer::parse(request.headers()) {
         Ok(token) => Zeroizing::new(token.to_owned()),
         Err(bearer::Rejection::Missing) => {
+            if auth_required {
+                return unauthorized(resource);
+            }
             let work = async {
                 match public_request(request).await {
                     Some(request) => prepared_request(shared, resource, false, request, next).await,

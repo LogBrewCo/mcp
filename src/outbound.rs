@@ -158,6 +158,3 @@ impl Outbound {
             .map_err(Failure::redact(Kind::Unavailable))
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -419,6 +419,16 @@ on its own. Then `redundant OUTDIR` lists the candidates, and
 covering. `lines OUTDIR OUT.diff TEST...` writes the lines that the named tests
 cover as a diff, for `mutants --in-diff OUT.diff -- --test BINARY -- TEST...`.
 
+To find the tests that catch each mutant, run `names OUTDIR 5`. It prints the
+tests that take less than 5 seconds alone, so each mutant run stays in the
+30 second limit. Give these names to
+`mutants --cap-lints true --timeout 30 --jobs 2 --output DIR -- --all-targets --no-fail-fast -- --exact NAME... --test-threads=2`.
+`--cap-lints true` stops denied lints from making mutants unviable. Then
+`kills DIR` prints each mutant with the tests that failed under it, and
+`lost KILLS_FILE TEST_ID...` prints each mutant that only the named tests
+catch, and each mutant that timed out before a test failed. Before you remove
+the named tests, run the other tests on each mutant that `lost` prints.
+
 `server.json` describes the hosted server for the MCP Registry. Check it with
 `mcp-publisher validate` after you change it.
 

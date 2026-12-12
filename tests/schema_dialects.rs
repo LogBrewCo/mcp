@@ -60,58 +60,50 @@ fn check_tuple(catalog: &Catalog) -> Result<(), Box<dyn core::error::Error + Sen
     Ok(())
 }
 
-/// Check legacy tuple validation and exact discovery schema preservation.
+/// Check tuple validation and exact discovery schema preservation for legacy
+/// `items` arrays and for implicit or explicit 2020-12 `prefixItems`.
 ///
 /// # Panics
 /// Fails when a supported dialect cannot load, validates an unexpected tuple
 /// or changes the schema returned by discovery.
 #[test]
-fn declared_legacy_dialects_preserve_input_and_output_tuple_contracts() {
+fn supported_dialects_preserve_input_and_output_tuple_contracts() {
+    let prefix_items = json!({"type":"object","required":["values"],"additionalProperties":false,
+        "properties":{"values":{"type":"array","minItems":1_i32,
+            "prefixItems":[{"type":"string"}],"items":false}}});
+    let mut schemas = vec![prefix_items.clone()];
+    for dialect in [
+        "https://json-schema.org/draft/2020-12/schema",
+        "http://json-schema.org/draft/2020-12/schema#",
+    ] {
+        let mut schema = prefix_items.clone();
+        drop(
+            schema
+                .as_object_mut()
+                .expect("schema")
+                .insert("$schema".to_owned(), json!(dialect)),
+        );
+        schemas.push(schema);
+    }
     for dialect in [
         "http://json-schema.org/draft-04/schema#",
         "http://json-schema.org/draft-06/schema#",
         "http://json-schema.org/draft-07/schema#",
         "https://json-schema.org/draft/2019-09/schema",
     ] {
-        let schema = json!({"$schema":dialect,"type":"object",
+        schemas.push(json!({"$schema":dialect,"type":"object",
             "required":["values"],"additionalProperties":false,
             "properties":{"values":{"type":"array","minItems":1_i32,
-                "items":[{"type":"string"}],"additionalItems":false}}});
-        let catalog = load(&schema).expect("declared tuple dialect");
-        check_tuple(&catalog).expect("legacy tuple validation");
+                "items":[{"type":"string"}],"additionalItems":false}}}));
+    }
+    for schema in schemas {
+        let catalog = load(&schema).expect("supported tuple dialect");
+        check_tuple(&catalog).expect("tuple validation");
         let found = catalog
             .search(&json!({"operation":"logs.read.v1","output_schema":true}))
             .expect("discovered contract");
         assert_eq!(found.get("input_schema"), Some(&schema));
         assert_eq!(found.get("output_schema"), Some(&schema));
-    }
-}
-
-/// Check implicit and explicit 2020-12 prefix-item validation.
-///
-/// # Panics
-/// Fails when a supported schema cannot load or tuple validation changes.
-#[test]
-fn absent_and_explicit_2020_dialects_preserve_prefix_item_contracts() {
-    let base = json!({"type":"object","required":["values"],"additionalProperties":false,
-        "properties":{"values":{"type":"array","minItems":1_i32,
-            "prefixItems":[{"type":"string"}],"items":false}}});
-    for dialect in [
-        None,
-        Some("https://json-schema.org/draft/2020-12/schema"),
-        Some("http://json-schema.org/draft/2020-12/schema#"),
-    ] {
-        let mut schema = base.clone();
-        if let Some(dialect) = dialect {
-            drop(
-                schema
-                    .as_object_mut()
-                    .expect("schema")
-                    .insert("$schema".to_owned(), json!(dialect)),
-            );
-        }
-        check_tuple(&load(&schema).expect("2020-12 tuple contract"))
-            .expect("2020-12 tuple validation");
     }
 }
 

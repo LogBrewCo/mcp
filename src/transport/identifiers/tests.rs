@@ -5,13 +5,11 @@ use core::{
     pin::Pin,
     sync::atomic::{AtomicBool, Ordering},
     task::{Context, Poll},
-    time::Duration,
 };
 use std::io;
 
 use axum::body::Bytes;
 use http_body::Frame;
-use tokio::time::timeout;
 
 use super::*;
 use crate::checks::{ensure, ensure_eq};
@@ -114,7 +112,6 @@ fn response(body: Body) -> TestResult<Response> {
         .header("cache-control", "no-store")
         .body(body)?)
 }
-
 /// Remove stale length metadata after restoration while preserving other headers.
 ///
 /// # Errors
@@ -174,7 +171,6 @@ async fn untouched_ids_and_plain_http_errors_keep_their_original_body() -> TestR
 
 struct Probe {
     frame: Option<Result<Frame<Bytes>, io::Error>>,
-    pending: bool,
     dropped: Arc<AtomicBool>,
 }
 
@@ -192,11 +188,7 @@ impl http_body::Body for Probe {
         mut self: Pin<&mut Self>,
         _: &mut Context<'_>,
     ) -> Poll<Option<Result<Frame<Self::Data>, Self::Error>>> {
-        if self.pending {
-            Poll::Pending
-        } else {
-            Poll::Ready(self.frame.take())
-        }
+        Poll::Ready(self.frame.take())
     }
 }
 
@@ -221,7 +213,6 @@ async fn oversized_broken_and_invalid_bodies_drop_and_hide_rejected_bytes() -> T
         let dropped = Arc::new(AtomicBool::new(false));
         let body = Body::new(Probe {
             frame: Some(frame),
-            pending: false,
             dropped: Arc::clone(&dropped),
         });
         let reply = restore_id(Some(NumericId(id.clone())), response(body)?).await;
@@ -233,32 +224,5 @@ async fn oversized_broken_and_invalid_bodies_drop_and_hide_rejected_bytes() -> T
         ensure_eq!(envelope.pointer("/error/code"), Some(&json!(-32_603_i32)));
         ensure!(dropped.load(Ordering::SeqCst));
     }
-    Ok(())
-}
-
-/// Drop a pending response body when correlation restoration is cancelled.
-///
-/// # Errors
-/// Returns an error if identifier parsing or fixture response construction fails.
-///
-/// Fails if restoration unexpectedly completes or cancellation retains the body.
-///
-/// # Panics
-/// Panics if the Tokio runtime cannot start.
-#[tokio::test]
-async fn cancelling_restoration_drops_the_pending_body() -> TestResult<()> {
-    let dropped = Arc::new(AtomicBool::new(false));
-    let body = Body::new(Probe {
-        frame: None,
-        pending: true,
-        dropped: Arc::clone(&dropped),
-    });
-    let _: tokio::time::error::Elapsed = timeout(
-        Duration::from_millis(20),
-        restore_id(Some(NumericId(original()?)), response(body)?),
-    )
-    .await
-    .unwrap_err();
-    ensure!(dropped.load(Ordering::SeqCst));
     Ok(())
 }

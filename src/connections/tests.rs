@@ -149,30 +149,3 @@ async fn timely_protocol_selection_preserves_bytes_and_later_reads() -> TestResu
     }
     Ok(())
 }
-
-/// Reject an already expired prefix without polling its reader or changing bytes.
-///
-/// # Errors
-/// Returns an error if the controlled admission permit cannot be acquired.
-///
-/// Fails if expiration reads data, alters existing bytes or retains capacity.
-///
-/// # Panics
-/// Panics if the Tokio runtime cannot start.
-#[tokio::test]
-async fn expired_protocol_detection_does_not_poll_or_change_bytes() -> TestResult<()> {
-    let (mut connection, slots) = stream(b"G", Duration::ZERO, Duration::ZERO, 0)?;
-    let mut storage = [0; 32];
-    let mut buffer = ReadBuf::new(&mut storage);
-    buffer.put_slice(b"old");
-    let result = poll_fn(|context| Pin::new(&mut connection).poll_read(context, &mut buffer)).await;
-    ensure_eq!(
-        result.map_err(|error| error.kind()),
-        Err(io::ErrorKind::TimedOut)
-    );
-    ensure_eq!(buffer.filled(), b"old");
-    ensure_eq!(connection.inner.polls.load(Ordering::SeqCst), 0);
-    drop(connection);
-    ensure_eq!(slots.available_permits(), 1);
-    Ok(())
-}

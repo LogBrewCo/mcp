@@ -76,51 +76,43 @@ fn pattern_catalog(pattern: &str) -> Result<Arc<Catalog>, logbrew_mcp::Failure> 
 #[test]
 /// # Panics
 ///
-/// Panics if contract patterns reject ECMAScript whitespace or accept characters
-/// outside that set on either the input or output boundary.
-fn unicode_whitespace_patterns_preserve_input_and_output_contracts() {
-    let catalog = pattern_catalog(r"^\s+$").expect("whitespace contract");
-    for accepted in [
-        "\t", "\n", "\u{b}", "\u{c}", "\r", " ", "\u{a0}", "\u{1680}", "\u{2000}", "\u{2001}",
-        "\u{2002}", "\u{2003}", "\u{2004}", "\u{2005}", "\u{2006}", "\u{2007}", "\u{2008}",
-        "\u{2009}", "\u{200a}", "\u{2028}", "\u{2029}", "\u{202f}", "\u{205f}", "\u{3000}",
-        "\u{feff}",
+/// Panics if a contract pattern rejects ECMAScript whitespace, turns literal
+/// characters into Rust set operators, or accepts characters outside its class
+/// on either the input or output boundary.
+fn contract_patterns_keep_ecmascript_classes_on_input_and_output() {
+    for (pattern, accepted, rejected) in [
+        (
+            r"^\s+$",
+            [
+                "\t", "\n", "\u{b}", "\u{c}", "\r", " ", "\u{a0}", "\u{1680}", "\u{2000}",
+                "\u{2001}", "\u{2002}", "\u{2003}", "\u{2004}", "\u{2005}", "\u{2006}", "\u{2007}",
+                "\u{2008}", "\u{2009}", "\u{200a}", "\u{2028}", "\u{2029}", "\u{202f}", "\u{205f}",
+                "\u{3000}", "\u{feff}",
+            ]
+            .as_slice(),
+            ["", "A", "\u{85}", "\u{200b}"].as_slice(),
+        ),
+        (
+            "^[a&&b~~c]+$",
+            ["a", "&", "b", "~", "c", "a&b~c", "a&&b~~c"].as_slice(),
+            ["", "d", "a-d", "\n"].as_slice(),
+        ),
     ] {
-        let value = json!({"text":accepted});
-        catalog
-            .input("logs.read.v1", &value)
-            .expect("permitted input");
-        catalog
-            .output("logs.read.v1", &value)
-            .expect("permitted output");
-    }
-    for rejected in ["", "A", "\u{85}", "\u{200b}"] {
-        let value = json!({"text":rejected});
-        assert!(catalog.input("logs.read.v1", &value).is_err());
-        assert!(catalog.output("logs.read.v1", &value).is_err());
-    }
-}
-
-#[test]
-/// # Panics
-///
-/// Panics if literal characters in contract patterns become Rust set operators
-/// or characters outside the declared class pass either validation boundary.
-fn character_class_literals_preserve_input_and_output_contracts() {
-    let catalog = pattern_catalog("^[a&&b~~c]+$").expect("literal character contract");
-    for accepted in ["a", "&", "b", "~", "c", "a&b~c", "a&&b~~c"] {
-        let value = json!({"text":accepted});
-        catalog
-            .input("logs.read.v1", &value)
-            .expect("permitted input");
-        catalog
-            .output("logs.read.v1", &value)
-            .expect("permitted output");
-    }
-    for rejected in ["", "d", "a-d", "\n"] {
-        let value = json!({"text":rejected});
-        assert!(catalog.input("logs.read.v1", &value).is_err());
-        assert!(catalog.output("logs.read.v1", &value).is_err());
+        let catalog = pattern_catalog(pattern).expect("pattern contract");
+        for text in accepted {
+            let value = json!({"text":text});
+            catalog
+                .input("logs.read.v1", &value)
+                .expect("permitted input");
+            catalog
+                .output("logs.read.v1", &value)
+                .expect("permitted output");
+        }
+        for text in rejected {
+            let value = json!({"text":text});
+            assert!(catalog.input("logs.read.v1", &value).is_err(), "{pattern}");
+            assert!(catalog.output("logs.read.v1", &value).is_err(), "{pattern}");
+        }
     }
 }
 

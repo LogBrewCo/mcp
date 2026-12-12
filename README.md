@@ -411,7 +411,13 @@ credentials.
 Before you remove or merge tests, run `scripts/test-proof.sh coverage` and
 `scripts/test-proof.sh mutants` with the affected files, on the base commit and
 on your change. Missed lines and branches must not grow, and cargo-mutants must
-catch the same mutants.
+catch the same mutants. To find tests that other tests already cover, run
+`scripts/test-proof.sh by-test OUTDIR` on each commit. It records the test
+count, the suite time, and the lines and branch outcomes that each test covers
+on its own. Then `redundant OUTDIR` lists the candidates, and
+`compare BEFORE AFTER` shows each line or branch outcome that the change stops
+covering. `lines OUTDIR OUT.diff TEST...` writes the lines that the named tests
+cover as a diff, for `mutants --in-diff OUT.diff -- --test BINARY -- TEST...`.
 
 `server.json` describes the hosted server for the MCP Registry. Check it with
 `mcp-publisher validate` after you change it.

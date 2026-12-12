@@ -65,9 +65,15 @@ fn execute() -> Value {
 #[tokio::test]
 /// # Panics
 ///
-/// Panics if a 2025-06-18 or 2025-11-25 client cannot initialize, list the two
-/// tools and execute a read without a session, or if the server creates a session.
+/// Panics if a 2025-06-18 or 2025-11-25 client cannot initialize, list the tool
+/// and execute a read without a session, or if the server creates a session.
+/// Also panics if `initialize` names the server differently from the registry
+/// entry in `server.json` (clients show this title and icon for the
+/// connection), omits light or dark HTTPS SVG/PNG icons, or drops the
+/// instructions that tell an agent where to start.
 async fn legacy_clients_initialize_list_and_execute_without_sessions() {
+    let registry: Value =
+        serde_json::from_str(include_str!("../../server.json")).expect("server.json");
     for version in ["2025-06-18", "2025-11-25"] {
         let fixture = Fixture::new().await.expect("fixture");
         let (init_status, init, init_headers) =
@@ -84,6 +90,24 @@ async fn legacy_clients_initialize_list_and_execute_without_sessions() {
         assert_eq!(
             init_headers.get("Cache-Control").map(HeaderValue::as_bytes),
             Some(b"no-store".as_slice())
+        );
+        let info = init.pointer("/result/serverInfo").expect("serverInfo");
+        assert_eq!(info.get("version"), Some(&json!(env!("CARGO_PKG_VERSION"))));
+        for field in ["title", "version", "description", "icons", "websiteUrl"] {
+            assert_eq!(
+                info.get(field),
+                registry.get(field),
+                "{version}: serverInfo.{field}"
+            );
+        }
+        assert_registry_icons(
+            info.get("icons")
+                .and_then(Value::as_array)
+                .expect("icons array"),
+        );
+        assert_eq!(
+            init.pointer("/result/instructions"),
+            Some(&json!(logbrew_mcp::protocol::INSTRUCTIONS))
         );
 
         let initialized = json!({"jsonrpc":"2.0","method":"notifications/initialized"});
@@ -160,37 +184,6 @@ fn assert_registry_icons(icons: &[Value]) {
         ("image/png", "dark"),
     ]);
     assert_eq!(coverage, expected);
-}
-
-#[tokio::test]
-/// # Panics
-///
-/// Panics if `initialize` names the server differently from the registry entry
-/// in `server.json` (clients show this title and icon for the connection),
-/// omits light or dark HTTPS SVG/PNG icons, or drops the instructions that
-/// tell an agent where to start.
-async fn initialize_reports_the_registry_identity() {
-    let registry: Value =
-        serde_json::from_str(include_str!("../../server.json")).expect("server.json");
-    let fixture = Fixture::new().await.expect("fixture");
-    let (status, init, _) = send(&fixture, None, Some(TOKEN), &initialize("2025-11-25"))
-        .await
-        .expect("initialize");
-    assert_eq!(status, StatusCode::OK, "{init}");
-    let info = init.pointer("/result/serverInfo").expect("serverInfo");
-    assert_eq!(info.get("version"), Some(&json!(env!("CARGO_PKG_VERSION"))));
-    for field in ["title", "version", "description", "icons", "websiteUrl"] {
-        assert_eq!(info.get(field), registry.get(field), "serverInfo.{field}");
-    }
-    assert_registry_icons(
-        info.get("icons")
-            .and_then(Value::as_array)
-            .expect("icons array"),
-    );
-    assert_eq!(
-        init.pointer("/result/instructions"),
-        Some(&json!(logbrew_mcp::protocol::INSTRUCTIONS))
-    );
 }
 
 #[tokio::test]

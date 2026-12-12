@@ -8,6 +8,15 @@ at `https://logbrew.co/mcp`. Versions follow
 
 ### Added
 
+- A client on MCP protocol `2026-07-28` gets the 4 LogBrew agent skills
+  (`debug-production`, `instrument-app`, `product-analytics`, and
+  `verify-release`) from the server through the Skills extension
+  (`io.modelcontextprotocol/skills`, SEP-2640), so there is no plugin to
+  install. `server/discover` declares the extension, `skills/list` and
+  `skills/get` return each skill with the SHA-256 digest and size of its
+  files, and `resources/read` returns each file. A client can list and read
+  the skills before sign-in. Clients on `2025-11-25` and `2025-06-18` see no
+  change.
 - `projects_list`, `issues_list`, and `issues_investigate` now set
   `_meta["anthropic/alwaysLoad"]: true`, so clients with tool search load them
   upfront while keeping all other read and write tools deferred.

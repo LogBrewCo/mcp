@@ -96,6 +96,33 @@ themes, and sets strict read-only CSP metadata (`_meta.ui.csp` and
 domains. Clients that do not support MCP Apps use the standard structured text
 result unchanged.
 
+### Agent skills
+
+A client on MCP protocol `2026-07-28` that supports the Skills extension
+(`io.modelcontextprotocol/skills`, SEP-2640) gets the 4 LogBrew agent skills
+from the same connection, so there is no plugin to install:
+
+| Skill | What the agent does with it |
+| --- | --- |
+| `debug-production` | Finds why production broke from the error, stack trace, and logs, names the cause and the affected release, and fixes the bug with the smallest change. |
+| `instrument-app` | Adds LogBrew error tracking, structured logging, and tracing to an app, and reads the first event back to verify delivery. |
+| `product-analytics` | Answers questions about signups, conversion funnels, drop-off, user journeys, and retention, with example sessions behind each number. |
+| `verify-release` | Compares the new release with the previous one and decides Go, Rollback, or Wait. |
+
+`server/discover` declares the extension. `skills/list` and `skills/get`
+return each skill with the URI of its `SKILL.md` (`skill://<name>/SKILL.md`),
+its frontmatter, and the SHA-256 digest and size of each of its files.
+`resources/read` returns each file as `text/markdown`. A client can list and
+read the skills before you sign in, because they hold no account data.
+
+The files are a copy of the skills in
+[LogBrewCo/observability](https://github.com/LogBrewCo/observability) at the
+commit that `plugins/logbrew/skills.lock` names, and they are part of the
+server binary. The server answers a `skill://` URI only when it is the exact
+URI of one of these files. `resources/list` does not list the skill files.
+Clients on `2025-11-25` and `2025-06-18` get no skills capability and no
+skills methods.
+
 ## Supported clients
 
 Any MCP client that completes LogBrew authorization can connect. The client can
@@ -389,6 +416,12 @@ catch the same mutants.
 `server.json` describes the hosted server for the MCP Registry. Check it with
 `mcp-publisher validate` after you change it.
 
+To update the agent skills, run `scripts/sync-skills.sh COMMIT` with the full
+commit ID from LogBrewCo/observability. The script replaces
+`plugins/logbrew/skills` and writes `plugins/logbrew/skills.lock`. Then make
+the file table in `src/protocol/agent_skills.rs` list the same files. Tests fail
+when the server serves other files or other bytes than the lock file lists.
+
 The dependency policy in `deny.toml` covers normal, build and test dependencies
 across the resolved graph. It checks security advisories, license requirements
 and registry sources, rejects wildcard versions, and constrains reviewed
@@ -397,7 +430,7 @@ preserve incompatible upstream APIs; no dependency subtree is excluded. Unused
 license and source allowances fail the check, and every warning fails.
 
 The toolchain file pins rustfmt and Clippy with Rust 1.100.1. The server uses
-the official MCP Rust SDK, rmcp 3.12.0, with Axum and Tokio. Cargo.lock records
+the official MCP Rust SDK, rmcp 3.12.1, with Axum and Tokio. Cargo.lock records
 the resolved dependency graph.
 
 The operation validator accepts object-rooted JSON, rejects duplicate

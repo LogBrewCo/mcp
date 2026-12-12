@@ -13,7 +13,9 @@ use axum::{
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
-use super::{Authority, CursorSupplied, OriginalArguments, RequestTrace, Resource, Shared};
+use super::{
+    Authority, CursorSupplied, OriginalArguments, RequestTrace, Resource, Shared, agent_skills,
+};
 use crate::{
     REQUEST_BYTES,
     admission::Ticket,
@@ -194,9 +196,10 @@ async fn authorized(
 /// Methods a client may send without a token.
 ///
 /// They return only the public tool catalog, static read-only `ui://` app
-/// templates, and protocol metadata, never project data, so a client can
-/// inspect the server before it signs in. Every `tools/call` still needs a
-/// verified token, and its 401 challenge starts the client's OAuth flow.
+/// templates, the published agent skills, and protocol metadata, never project
+/// data, so a client can inspect the server before it signs in. Every
+/// `tools/call` still needs a verified token, and its 401 challenge starts the
+/// client's OAuth flow.
 const PUBLIC_METHODS: [&str; 7] = [
     "initialize",
     "notifications/initialized",
@@ -217,9 +220,16 @@ async fn public_request(request: Request) -> Option<Request> {
     let bytes = to_bytes(body, REQUEST_BYTES).await.ok()?;
     let value = strict_json::object(&bytes, REQUEST_BYTES).ok()?;
     let method = value.get("method").and_then(Value::as_str)?;
-    PUBLIC_METHODS
-        .contains(&method)
-        .then(|| Request::from_parts(parts, Body::from(bytes)))
+    let public = match method {
+        // Protocol versions without the Skills extension keep the challenge.
+        "skills/list" | "skills/get" => agent_skills::served(
+            value
+                .pointer("/params/_meta/io.modelcontextprotocol~1protocolVersion")
+                .and_then(Value::as_str),
+        ),
+        _ => PUBLIC_METHODS.contains(&method),
+    };
+    public.then(|| Request::from_parts(parts, Body::from(bytes)))
 }
 
 /// Validate and bind a request body before SDK dispatch. `write` says whether
@@ -285,7 +295,7 @@ async fn prepared_request(
         // Keep cursor presence when the SDK drops a malformed optional value.
         if matches!(
             value.get("method").and_then(Value::as_str),
-            Some("tools/list" | "resources/list" | "resources/templates/list")
+            Some("tools/list" | "resources/list" | "resources/templates/list" | "skills/list")
         ) && value.pointer("/params/cursor").is_some()
         {
             let _previous_cursor = parts.extensions.insert(CursorSupplied);

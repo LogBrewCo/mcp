@@ -14,10 +14,12 @@ use axum::{
 use rmcp::{
     ErrorData, RoleServer, ServerHandler,
     model::{
-        CallToolRequestParams, CallToolResponse, CustomRequest, CustomResult, ErrorCode, Icon,
-        IconTheme, ListResourceTemplatesResult, ListResourcesResult, ListToolsResult,
+        CallToolRequestParams, CallToolResponse, CustomRequest, CustomResult, ErrorCode,
+        GetSkillRequestMethod, GetSkillRequestParams, GetSkillResult, Icon, IconTheme,
+        InitializeRequestParams, InitializeResult, ListResourceTemplatesResult,
+        ListResourcesResult, ListSkillsRequestMethod, ListSkillsResult, ListToolsResult,
         PaginatedRequestParams, ProtocolVersion, ReadResourceRequestParams, ReadResourceResponse,
-        ReadResourceResult, Resource as McpResource, ServerCapabilities, ServerConfig, Tool,
+        ReadResourceResult, Resource as McpResource, ServerCapabilities, ServerConfig, Skill, Tool,
     },
     service::RequestContext,
     transport::streamable_http_server::{
@@ -28,6 +30,7 @@ use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 use zeroize::Zeroizing;
 
+mod agent_skills;
 mod apps;
 mod authority;
 mod boundary;
@@ -93,6 +96,8 @@ struct Shared {
     tools: Vec<Tool>,
     /// Static read-only MCP Apps (`ui://`) resources advertised by `resources/list`.
     ui_resources: Vec<McpResource>,
+    /// The published agent skills that clients on 2026-07-28 and later list.
+    skills: Vec<Skill>,
     upstream: Upstream,
     /// Distinct hosts that share one path; the request's host selects one.
     resources: Vec<Resource>,
@@ -118,10 +123,63 @@ impl ServerHandler for Tools {
             ServerCapabilities::builder()
                 .enable_resources()
                 .enable_tools()
+                .enable_skills()
                 .build(),
         )
         .with_server_info(server_info())
         .with_instructions(INSTRUCTIONS)
+    }
+
+    // `initialize` agrees only on versions before 2026-07-28, which predate the
+    // Skills extension, so its answer keeps the capabilities those clients know.
+    fn initialize(
+        &self,
+        request: InitializeRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> impl core::future::Future<Output = Result<InitializeResult, ErrorData>>
+    + rmcp::service::MaybeSendFuture
+    + '_ {
+        context.peer.set_peer_info(request.clone());
+        core::future::ready(self.negotiate_initialize(&request).map(|mut info| {
+            info.capabilities = ServerCapabilities::builder()
+                .enable_resources()
+                .enable_tools()
+                .build();
+            info
+        }))
+    }
+
+    fn list_skills(
+        &self,
+        request: Option<PaginatedRequestParams>,
+        context: RequestContext<RoleServer>,
+    ) -> impl core::future::Future<Output = Result<ListSkillsResult, ErrorData>>
+    + rmcp::service::MaybeSendFuture
+    + '_ {
+        let result = if !serves_skills(&context) {
+            Err(ErrorData::method_not_found::<ListSkillsRequestMethod>())
+        } else if has_cursor(request.as_ref(), &context) {
+            Err(ErrorData::invalid_params("invalid skill cursor", None))
+        } else {
+            Ok(agent_skills::list(&self.0.skills))
+        };
+        core::future::ready(result)
+    }
+
+    fn get_skill(
+        &self,
+        request: GetSkillRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> impl core::future::Future<Output = Result<GetSkillResult, ErrorData>>
+    + rmcp::service::MaybeSendFuture
+    + '_ {
+        let result = if serves_skills(&context) {
+            agent_skills::get(&self.0.skills, &request.uri)
+                .ok_or_else(|| ErrorData::invalid_params("unknown skill", None))
+        } else {
+            Err(ErrorData::method_not_found::<GetSkillRequestMethod>())
+        };
+        core::future::ready(result)
     }
 
     fn list_tools(
@@ -198,11 +256,16 @@ impl ServerHandler for Tools {
     fn read_resource(
         &self,
         request: ReadResourceRequestParams,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> impl core::future::Future<Output = Result<ReadResourceResponse, ErrorData>>
     + rmcp::service::MaybeSendFuture
     + '_ {
-        let result = apps::read(&request.uri).map_or_else(
+        let contents = apps::read(&request.uri).or_else(|| {
+            serves_skills(&context)
+                .then(|| agent_skills::read(&request.uri))
+                .flatten()
+        });
+        let result = contents.map_or_else(
             || Err(ErrorData::resource_not_found("unknown resource", None)),
             |contents| Ok(ReadResourceResult::new(vec![contents]).into()),
         );
@@ -219,21 +282,23 @@ impl ServerHandler for Tools {
     fn on_custom_request(
         &self,
         request: CustomRequest,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> impl core::future::Future<Output = Result<CustomResult, ErrorData>>
     + rmcp::service::MaybeSendFuture
     + '_ {
         // The SDK routes malformed typed requests through this fallback too.
-        let error = if matches!(
-            request.method.as_str(),
+        let known = match request.method.as_str() {
             "server/discover"
-                | "tools/list"
-                | "tools/call"
-                | "resources/list"
-                | "resources/templates/list"
-                | "resources/read"
-                | "ping"
-        ) {
+            | "tools/list"
+            | "tools/call"
+            | "resources/list"
+            | "resources/templates/list"
+            | "resources/read"
+            | "ping" => true,
+            "skills/list" | "skills/get" => serves_skills(&context),
+            _ => false,
+        };
+        let error = if known {
             ErrorData::invalid_params("invalid method parameters", None)
         } else {
             ErrorData::new(ErrorCode::METHOD_NOT_FOUND, "unknown method", None)
@@ -499,6 +564,7 @@ pub fn router(
     let shared = Arc::new(Shared {
         tools,
         ui_resources: apps::resources(),
+        skills: agent_skills::skills()?,
         catalog,
         upstream,
         resources: parsed,
@@ -550,6 +616,16 @@ fn has_cursor(
         .get::<axum::http::request::Parts>()
         .is_some_and(|parts| parts.extensions.get::<CursorSupplied>().is_some());
     supplied || request.is_some_and(|params| params.cursor.is_some())
+}
+
+/// Whether the request's protocol version has the Skills extension.
+fn serves_skills(context: &RequestContext<RoleServer>) -> bool {
+    agent_skills::served(
+        context
+            .protocol_version()
+            .as_ref()
+            .map(ProtocolVersion::as_str),
+    )
 }
 
 /// The identity `initialize` reports and the Server Card repeats.

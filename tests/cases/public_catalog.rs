@@ -103,7 +103,9 @@ async fn anonymous_clients_discover_and_list_the_signed_in_catalog() -> TestResu
     );
     ensure_eq!(
         discovery.body.pointer("/result/capabilities"),
-        Some(&json!({"resources":{},"tools":{}}))
+        Some(
+            &json!({"extensions":{"io.modelcontextprotocol/skills":{}},"resources":{},"tools":{}})
+        )
     );
     ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), verifies);
     ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
@@ -266,6 +268,11 @@ async fn assert_auth_required_challenges(fixture: &Fixture, initialize: &Value) 
         ("resources/list", json!({})),
         ("resources/templates/list", json!({})),
         ("resources/read", json!({"uri":"ui://logbrew/issue-detail"})),
+        ("skills/list", json!({})),
+        (
+            "skills/get",
+            json!({"uri":"skill://debug-production/SKILL.md"}),
+        ),
         (
             "tools/call",
             json!({"name":"execute","arguments":{"operation":"logs.read.v1","input":{}}}),

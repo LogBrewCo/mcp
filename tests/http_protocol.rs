@@ -70,6 +70,8 @@ mod scope_grants;
 mod scopes;
 #[path = "cases/search_contract.rs"]
 mod search_contract;
+#[path = "cases/skills.rs"]
+mod skills;
 #[path = "cases/telemetry.rs"]
 mod telemetry;
 #[path = "cases/telemetry_export.rs"]

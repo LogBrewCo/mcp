@@ -121,7 +121,7 @@ by_test() {
   done <"$out/exes" >"$out/test-list"
   export out tools ignore root real
   export -f one now reduce
-  tr '\n' '\0' <"$out/test-list" | xargs -0 -n 1 -P "${BY_TEST_JOBS:-2}" bash -c 'one "$1"' sh
+  tr '\n' '\0' <"$out/test-list" | xargs -0 -n 1 -P "${BY_TEST_JOBS:-2}" bash -c "one \"\$1\"" sh
   find "$out/profiles" -name profdata >"$out/profdata-list"
   "$tools/llvm-profdata" merge -sparse -f "$out/profdata-list" -o "$out/all.profdata"
   "$tools/llvm-cov" report -summary-only -instr-profile "$out/all.profdata" \

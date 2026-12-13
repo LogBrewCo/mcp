@@ -40,10 +40,10 @@ runs_in = "CI check job (scripts/check-all.sh)"
 config = "Cargo.toml lints; rust-toolchain.toml (minimal profile with clippy and rustfmt)"
 conflicts = "none known"
 exceptions = "none"
-runtime = "the whole check step: push n=15, max 209 s; pull request n=16, max 207 s; p99 unsupported"
-findings = "unknown: test failures are fixed before merge and not recorded; count them from failed runs at the next check"
+runtime = "the whole check step: push n=17, max 222 s; pull request n=23, max 221 s; p99 unsupported"
+findings = "2026-12-13: 36 of 371 CI runs from 2026-10-14 to 2026-12-12 failed, all on pull requests and fixed before merge: 6 on failing tests and 1 on a compile error (the rest under clippy, rustfmt, shellcheck, tombi, cargo-deny, and tool-matrix); rust-toolchain.toml pins 1.100.1, the latest stable"
 replaces = "none"
-checked = 2026-11-21
+checked = 2026-12-13
 
 [[tool]]
 id = "clippy"
@@ -57,9 +57,9 @@ config = "Cargo.toml [lints], clippy.toml; every warning fails"
 conflicts = "none known"
 exceptions = "none"
 runtime = "inside the check step (see rust); separate timing not yet recorded"
-findings = "unknown: lints are fixed before merge; record them from failed runs at the next check"
+findings = "2026-12-13: 10 of the 36 failed CI runs from 2026-10-14 to 2026-12-12 failed on lints, all on pull requests and fixed before merge; clippy passes with -D warnings on 1.100.1, the latest stable"
 replaces = "none"
-checked = 2026-11-21
+checked = 2026-12-13
 
 [[tool]]
 id = "rustfmt"
@@ -73,9 +73,9 @@ config = "defaults; cargo fmt --all -- --check"
 conflicts = "none known"
 exceptions = "none"
 runtime = "inside the check step (see rust)"
-findings = "unknown: formatting is fixed before merge"
+findings = "2026-12-13: 3 of the 36 failed CI runs from 2026-10-14 to 2026-12-12 failed on formatting, all on pull requests and fixed before merge"
 replaces = "none"
-checked = 2026-11-21
+checked = 2026-12-13
 
 [[tool]]
 id = "tombi"
@@ -89,9 +89,9 @@ config = "tombi.toml; bundled offline schema graph in tools/quality/schemastore;
 conflicts = "none known"
 exceptions = "array-order exceptions recorded with the bundled schema graph"
 runtime = "inside the check step (see rust)"
-findings = "seeded 2026-11-19: tables and dotted keys out of order pass lint, and tombi format, the TOML formatter, still puts them in order (format --check fails until the file is formatted); a misaligned key fails format --check; seeded 2026-11-19: an unknown key in Cargo.toml fails lint with the bundled schema graph (SchemaStore a59b634, cargo.json updated); 1.7.2 was affected by GHSA-6wm9-v9g6-3gfp (fixed in 1.8.0), which --offline already blocked here"
+findings = "seeded 2026-11-19: tables and dotted keys out of order pass lint, and tombi format, the TOML formatter, still puts them in order (format --check fails until the file is formatted); a misaligned key fails format --check; seeded 2026-11-19: an unknown key in Cargo.toml fails lint with the bundled schema graph (SchemaStore a59b634, cargo.json updated); 1.7.2 was affected by GHSA-6wm9-v9g6-3gfp (fixed in 1.8.0), which --offline already blocked here. 2026-12-13: 1 of the 36 failed CI runs from 2026-10-14 to 2026-12-12 failed on TOML formatting. 1.11.3 stays, and its archive hash matches the release asset: 1.11.4 (2026-12-03) moves date and time parsing from Chrono to Jiff and is marked breaking, and 1.12.0 (2026-12-09) changes multiline string formatting and is inside the 7-day cooldown; the next update moves to 1.12 after its cooldown, with the schema graph recheck. No advisory affects 1.11.3; lint and format --check pass"
 replaces = "none"
-checked = 2026-11-19
+checked = 2026-12-13
 
 [[tool]]
 id = "check-all"
@@ -104,10 +104,10 @@ runs_in = "CI check job; locally before every change"
 config = "checks each tool version before use; every diagnostic of every tool fails the script"
 conflicts = "none known"
 exceptions = "none"
-runtime = "push n=15, max 209 s; pull request n=16, max 207 s; p99 unsupported"
-findings = "see the tools it runs"
+runtime = "push n=17, max 222 s; pull request n=23, max 221 s; p99 unsupported"
+findings = "see the tools it runs; 2026-12-13: passes locally with ShellCheck 0.12.0 and the other pinned tools"
 replaces = "none"
-checked = 2026-11-19
+checked = 2026-12-13
 
 [[tool]]
 id = "actionlint"
@@ -120,26 +120,26 @@ runs_in = "CI check job (scripts/check-all.sh)"
 config = "defaults, no config file; lints every file in .github/workflows; runs the pinned ShellCheck on run: steps; every finding fails"
 conflicts = "none known"
 exceptions = "actionlint itself passes -e SC1091,SC2194,SC2050,SC2153,SC2154,SC2157,SC2043 to ShellCheck for run: steps, because it replaces each ${{ }} expression with a placeholder; scripts/*.sh get the full ShellCheck run"
-runtime = "new; record from CI runs at the next check"
-findings = "0 on 2026-11-19; seeded 2026-11-19: an undefined github context property in a workflow fails the check"
+runtime = "inside the check step; local run on 2026-12-13: 0.2 s (n=1, p99 unsupported)"
+findings = "0 on 2026-12-13 with ShellCheck 0.12.0 on run: steps; 1.7.12 is still the latest release, and its archive hash matches the release asset; seeded 2026-12-13: an undefined github context property in a workflow fails the check"
 replaces = "none"
-checked = 2026-11-19
+checked = 2026-12-13
 
 [[tool]]
 id = "shellcheck"
 risk = "shell script defects: quoting, word splitting, unset variables, wrong tests, and portability errors"
 tool = "ShellCheck"
-version = "0.11.0"
-pins = ["scripts/check-all.sh::require_version shellcheck \"version: @VERSION@\"", ".github/workflows/ci.yml::b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6  shellcheck-v@VERSION@.linux.x86_64.tar.gz"]
+version = "0.12.0"
+pins = ["scripts/check-all.sh::require_version shellcheck \"version: @VERSION@\"", ".github/workflows/ci.yml::11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e  shellcheck-v@VERSION@.linux.x86_64.tar.gz"]
 commands = ["shellcheck"]
 runs_in = "CI check job (scripts/check-all.sh)"
 config = "every tracked *.sh file (git ls-files); --external-sources --severity=info, so error, warning, and info findings fail and style suggestions do not run"
 conflicts = "none known"
 exceptions = "none"
-runtime = "new; record from CI runs at the next check"
-findings = "0 on 2026-11-19 in 8 scripts; seeded 2026-11-19: an unquoted variable (SC2086, info) in a tracked script fails the check"
+runtime = "inside the check step; local run on 2026-12-13: 2.0 s for 13 scripts (n=1, p99 unsupported)"
+findings = "0 on 2026-12-13 in 13 scripts with 0.12.0, whose archive hash matches the release asset; 4 of the 36 failed CI runs from 2026-10-14 to 2026-12-12 failed on findings, all on pull requests; seeded 2026-12-13: an unquoted variable (SC2086, info) fails the check, and so does grep -q in a pipeline under pipefail (SC2337, new in 0.12.0), which 0.11.0 passed"
 replaces = "none"
-checked = 2026-11-19
+checked = 2026-12-13
 
 [[tool]]
 id = "public-guard"
@@ -153,9 +153,9 @@ config = "scripts/public-guard.toml"
 conflicts = "none known"
 exceptions = "false positives are fixed in their own pull request"
 runtime = "scan: n=11, max 6 s; self-test: push n=6, max 30 s; pull request n=7, max 29 s; p99 unsupported"
-findings = "unknown: findings are fixed before merge; one self-test case flaked once"
+findings = "unknown: findings are fixed before merge; one self-test case flaked once; 2026-12-13: gitleaks 8.30.1 is still the latest release, both pinned archive hashes match its release assets, and no advisory names it"
 replaces = "none"
-checked = 2026-11-19
+checked = 2026-12-13
 
 [[tool]]
 id = "actions-checkout"
@@ -169,9 +169,9 @@ config = "persist-credentials: false where the job needs no push"
 conflicts = "none known"
 exceptions = "none"
 runtime = "at most 2 s per run"
-findings = "not a check; supply-chain pin"
+findings = "not a check; supply-chain pin; 2026-12-13: v7.0.1 is still the latest release, the pinned commit matches its tag, and no advisory names it"
 replaces = "none"
-checked = 2026-11-19
+checked = 2026-12-13
 
 [[tool]]
 id = "tool-matrix"
@@ -184,10 +184,10 @@ runs_in = "CI check job (scripts/check-all.sh)"
 config = "this file"
 conflicts = "reads commands with a small shell reader; a command built at run time is invisible to it"
 exceptions = "none"
-runtime = "new; record from CI runs at the next check"
-findings = "seeded: an unlisted command, a changed pin, a changed action commit, a stale or future date, and a missing field each fail"
+runtime = "inside the check step; local run on 2026-12-13: check 1.1 s, seeded tests 21.6 s (n=1, p99 unsupported)"
+findings = "seeded: an unlisted command, a changed pin, a changed action commit, a stale or future date, and a missing field each fail; 2026-12-13: 4 of the 36 failed CI runs from 2026-10-14 to 2026-12-12 failed on this check, all on pull requests; the seeded tests pass, and this file passes with 0 warnings"
 replaces = "none"
-checked = 2026-11-19
+checked = 2026-12-13
 
 [[tool]]
 id = "dependabot-coverage"
@@ -200,10 +200,10 @@ runs_in = "CI check job (scripts/check-all.sh)"
 config = ".github/dependabot.yml"
 conflicts = "reads a YAML subset with a small awk reader; a glob in `directories` fails, so every directory is listed"
 exceptions = "none"
-runtime = "new; record from CI runs at the next check"
-findings = "seeded: an unlisted manifest directory, an unlisted Cargo workspace root, a listed directory without a manifest, a glob, a second entry for one ecosystem, a weekly schedule, a missing cooldown, and ungrouped updates each fail"
+runtime = "inside the check step; local run on 2026-12-13: check under 0.1 s, seeded tests 1.0 s (n=1, p99 unsupported)"
+findings = "seeded: an unlisted manifest directory, an unlisted Cargo workspace root, a listed directory without a manifest, a glob, a second entry for one ecosystem, a weekly schedule, a missing cooldown, and ungrouped updates each fail; 2026-12-13: the seeded tests pass, and .github/dependabot.yml covers every manifest"
 replaces = "none"
-checked = 2026-11-21
+checked = 2026-12-13
 
 [[tool]]
 id = "suppressions"
@@ -216,10 +216,10 @@ runs_in = "CI check job (scripts/check-all.sh)"
 config = "the pattern in scripts/check-suppressions.sh"
 conflicts = "none known"
 exceptions = "none"
-runtime = "new; record from CI runs at the next check"
-findings = "seeded: each suppression form fails with its path and line; a clean repository passes; a directory outside Git fails"
+runtime = "inside the check step; local run on 2026-12-13: check 0.2 s, seeded tests 2.1 s (n=1, p99 unsupported)"
+findings = "seeded: each suppression form fails with its path and line; a clean repository passes; a directory outside Git fails; 2026-12-13: 0 suppressions in tracked source files, and the seeded tests pass"
 replaces = "none"
-checked = 2026-11-19
+checked = 2026-12-13
 
 [[tool]]
 id = "openssf-scorecard"
@@ -233,25 +233,25 @@ config = "publish_results: true; results go to the OpenSSF API and to code scann
 conflicts = "none known"
 exceptions = "none"
 runtime = "scorecard job, the last 15 successful runs: max 87 s; p99 unsupported"
-findings = "2026-11-25: score 7.3 of 10 (Scorecard v5.6.0 on main, 2026-11-24). Vulnerabilities 9: RUSTSEC-2026-0543, chrono is unmaintained, through rmcp (#98). Maintained 0: the repository is less than 90 days old. Code-Review 0 and Contributors 0 (one maintainer merges without review); Branch-Protection 4; CII-Best-Practices 0 (no badge); Packaging and Signed-Releases not scored (no packaging workflow, no releases); Fuzzing passes"
+findings = "2026-12-13: score 8.3 of 10 (Scorecard v5.7.0 on main, 2026-12-13). Vulnerabilities 10: 0 known. Maintained 10. CII-Best-Practices 5 (passing badge). Code-Review 0 and Contributors 0 (one maintainer merges without review); Branch-Protection 4; Packaging and Signed-Releases not scored (no packaging workflow, no releases); Fuzzing and SAST pass. scorecard-action v2.6.0 is the latest release; codeql-action v4.39.6 (2026-12-09) is inside the 7-day cooldown, so v4.39.5 stays"
 replaces = "none"
-checked = 2026-11-25
+checked = 2026-12-13
 
 [[tool]]
 id = "zizmor"
 risk = "GitHub Actions workflows, actions, and Dependabot settings that an attacker can turn against the repository: template injection, broad token permissions, persisted credentials, dangerous triggers, cache poisoning, and unpinned or known-vulnerable actions"
 tool = "zizmor through zizmorcore/zizmor-action"
-version = "1.32.0"
+version = "1.33.1"
 unpinned = "the zizmor workflow pins zizmorcore/zizmor-action to a commit with a version comment; that commit's lock file pins zizmor by version and wheel hashes, so a Dependabot update of the action updates zizmor"
 uses = ["zizmorcore/zizmor-action"]
 runs_in = "zizmor workflow: every pull request and push to main"
 config = ".github/zizmor.yml; regular persona with online audits; every finding fails the run"
 conflicts = "none known"
 exceptions = "dangerous-triggers in public-guard.yml and public-text-guard.yml: the guard needs the term list on fork pull requests and never runs their content; .github/zizmor.yml gives each reason"
-runtime = "not yet recorded; the workflow is new"
-findings = "2026-11-21 before: 6 (3 dangerous-triggers, 3 dependabot-cooldown); after: 0, with the 3 dangerous-triggers ignored; a seeded workflow with template injection and an unpinned action fails the run"
+runtime = "audit step: push n=17, max 7 s; pull request n=23, max 6 s; p99 unsupported"
+findings = "2026-11-21 before: 6 (3 dangerous-triggers, 3 dependabot-cooldown); after: 0, with the 3 dangerous-triggers ignored; a seeded workflow with template injection and an unpinned action fails the run. 2026-12-13: zizmor-action v0.9.2 installs zizmor 1.33.1, whose wheel hashes match PyPI; 0 findings with online audits, 3 ignored, and the new dangerous-checkout audit finds nothing"
 replaces = "none"
-checked = 2026-11-21
+checked = 2026-12-13
 
 [[tool]]
 id = "fuzzing"
@@ -264,7 +264,7 @@ runs_in = "Fuzz workflow: every pull request (changed code) and push to main (ev
 config = ".clusterfuzzlite/ and fuzz/; the image pins its Rust nightly"
 conflicts = "none known"
 exceptions = "none"
-runtime = "not yet recorded; the workflow is new"
-findings = "2026-11-23: each target ran 300 s on a local build before the workflow landed; see the pull request that added it"
+runtime = "build step: push n=17, max 383 s; pull request n=23, max 390 s; fuzz step: push n=17, max 347 s; pull request n=23, max 333 s; p99 unsupported"
+findings = "2026-11-23: each target ran 300 s on a local build before the workflow landed; see the pull request that added it. 2026-12-13: build_fuzzers v1 still resolves to the pinned commit; 39 of the last 40 runs passed, and 1 was cancelled"
 replaces = "none"
-checked = 2026-11-23
+checked = 2026-12-13

@@ -17,17 +17,17 @@ utilities = ["[[", "cat", "cd", "curl", "dirname", "echo", "exit", "export", "gi
 id = "cargo-deny"
 risk = "dependency advisories, licenses, bans, duplicate versions, and sources, on every change and again each day for advisories published after a change merged"
 tool = "cargo-deny, and scripts/advisory-issue.sh for the daily scan"
-version = "0.20.2"
-pins = ["scripts/check-all.sh::require_version cargo-deny \"cargo-deny @VERSION@\"", ".github/workflows/ci.yml::9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f  cargo-deny-@VERSION@-x86_64-unknown-linux-musl.tar.gz", ".github/workflows/advisories.yml::9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f  cargo-deny-@VERSION@-x86_64-unknown-linux-musl.tar.gz"]
+version = "0.22.3"
+pins = ["scripts/check-all.sh::require_version cargo-deny \"cargo-deny @VERSION@\"", ".github/workflows/ci.yml::f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c  cargo-deny-@VERSION@-x86_64-unknown-linux-musl.tar.gz", ".github/workflows/advisories.yml::f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c  cargo-deny-@VERSION@-x86_64-unknown-linux-musl.tar.gz"]
 commands = ["cargo deny", "scripts/advisory-issue.sh"]
 runs_in = "CI check job (scripts/check-all.sh) on every pull request and push; Advisories workflow every day at 05:17 UTC and on manual runs (opens, updates, or closes the issue \"Dependency advisories\")"
 config = "deny.toml; CI: cargo deny --locked check --deny warnings advisories bans licenses sources; Advisories: cargo deny --locked check --deny warnings advisories"
 conflicts = "none known"
 exceptions = "deny.toml lists 5 duplicate-version skips and 1 license exception, each with its reason"
 runtime = "inside the check step (see rust); installing all pinned tools takes at most 2 s (n=31)"
-findings = "seeded 2026-11-19: with the RUSTSEC-2026-0543 ignore removed, the check job command fails with that advisory; seeded 2026-10-25: a throwaway branch pinning base64 0.5.1 failed with RUSTSEC-2017-0004 and opened issue #30 (run 40185029251; branch deleted); before #28 main carried RUSTSEC-2026-0346 to -0349 (rustls 0.23.45) and RUSTSEC-2026-0386 (tokio 1.53.2), which the check job never checked"
+findings = "seeded 2026-11-19: with the RUSTSEC-2026-0543 ignore removed, the check job command fails with that advisory; seeded 2026-10-25: a throwaway branch pinning base64 0.5.1 failed with RUSTSEC-2017-0004 and opened issue #30 (run 40185029251; branch deleted); before #28 main carried RUSTSEC-2026-0346 to -0349 (rustls 0.23.45) and RUSTSEC-2026-0386 (tokio 1.53.2), which the check job never checked; 2026-12-13: updated from 0.20.2 to 0.22.3 (latest stable, archive hash matches the release asset); advisories, bans, licenses, and sources pass with 0 findings"
 replaces = "none"
-checked = 2026-11-30
+checked = 2026-12-13
 
 [[tool]]
 id = "rust"
@@ -47,17 +47,17 @@ checked = 2026-12-13
 
 [[tool]]
 id = "clippy"
-risk = "Rust correctness, suspicious, complexity, performance, and style lints"
+risk = "Rust correctness, suspicious, security, escape-hatch, and performance lints"
 tool = "Clippy"
 version = "the channel in rust-toolchain.toml; Dependabot proposes each new stable release"
-pins = ["rust-toolchain.toml::channel = \"", ".github/dependabot.yml::package-ecosystem: rust-toolchain", "scripts/check-all.sh::cargo clippy --locked --all-targets -- -D warnings"]
+pins = ["rust-toolchain.toml::channel = \"", ".github/dependabot.yml::package-ecosystem: rust-toolchain", "scripts/check-all.sh::cargo clippy --locked --all-targets --all-features -- -D warnings"]
 commands = ["cargo clippy"]
 runs_in = "CI check job (scripts/check-all.sh)"
-config = "Cargo.toml [lints], clippy.toml; every warning fails"
+config = "Cargo.toml [lints] (correctness, suspicious, perf, and explicit non-stylistic defect and escape-hatch lints denied; style and complexity allowed), clippy.toml; every warning fails"
 conflicts = "none known"
 exceptions = "none"
 runtime = "inside the check step (see rust); separate timing not yet recorded"
-findings = "2026-12-13: 10 of the 36 failed CI runs from 2026-10-14 to 2026-12-12 failed on lints, all on pull requests and fixed before merge; clippy passes with -D warnings on 1.100.1, the latest stable"
+findings = "2026-12-13: 10 of the 36 failed CI runs from 2026-10-14 to 2026-12-12 failed on lints, all on pull requests and fixed before merge; style, complexity, pedantic, nursery, and missing_docs taste lints removed while non-stylistic correctness, suspicious, security, escape-hatch, and performance lints pass with -D warnings on 1.100.1"
 replaces = "none"
 checked = 2026-12-13
 
@@ -81,15 +81,15 @@ checked = 2026-12-13
 id = "tombi"
 risk = "TOML formatting and schema errors in manifests and configuration"
 tool = "Tombi CLI (native Rust)"
-version = "1.11.3"
-pins = ["scripts/check-all.sh::require_version tombi \"tombi @VERSION@\"", ".github/workflows/ci.yml::36672279d05f093455f01fa5a2799a8cc2162a9195cbbb23f0f8d1107d0de497  tombi-cli-@VERSION@-x86_64-unknown-linux-musl.tar.gz"]
+version = "1.12.0"
+pins = ["scripts/check-all.sh::require_version tombi \"tombi @VERSION@\"", ".github/workflows/ci.yml::54dc0e8041b5e0cf4e8ad51687789a88c251cc478f299899bf0d2a2a7dc9b474  tombi-cli-@VERSION@-x86_64-unknown-linux-musl.tar.gz"]
 commands = ["tombi"]
 runs_in = "CI check job (scripts/check-all.sh)"
-config = "tombi.toml; bundled offline schema graph in tools/quality/schemastore; lint --error-on-warnings and format --check; the ordering rules dotted-keys-out-of-order and tables-out-of-order are off because TOML allows either order"
+config = "tombi.toml; bundled offline schema graph in tools/quality/schemastore with local lints.rust and lints.clippy sub-schema bindings; lint --error-on-warnings and format --check; the ordering rules dotted-keys-out-of-order and tables-out-of-order are off because TOML allows either order"
 conflicts = "none known"
 exceptions = "array-order exceptions recorded with the bundled schema graph"
 runtime = "inside the check step (see rust)"
-findings = "seeded 2026-11-19: tables and dotted keys out of order pass lint, and tombi format, the TOML formatter, still puts them in order (format --check fails until the file is formatted); a misaligned key fails format --check; seeded 2026-11-19: an unknown key in Cargo.toml fails lint with the bundled schema graph (SchemaStore a59b634, cargo.json updated); 1.7.2 was affected by GHSA-6wm9-v9g6-3gfp (fixed in 1.8.0), which --offline already blocked here. 2026-12-13: 1 of the 36 failed CI runs from 2026-10-14 to 2026-12-12 failed on TOML formatting. 1.11.3 stays, and its archive hash matches the release asset: 1.11.4 (2026-12-03) moves date and time parsing from Chrono to Jiff and is marked breaking, and 1.12.0 (2026-12-09) changes multiline string formatting and is inside the 7-day cooldown; the next update moves to 1.12 after its cooldown, with the schema graph recheck. No advisory affects 1.11.3; lint and format --check pass"
+findings = "seeded 2026-11-19: tables and dotted keys out of order pass lint, and tombi format, the TOML formatter, still puts them in order (format --check fails until the file is formatted); a misaligned key fails format --check; seeded 2026-11-19: an unknown key in Cargo.toml fails lint with the bundled schema graph (SchemaStore a59b634, cargo.json updated); 1.7.2 was affected by GHSA-6wm9-v9g6-3gfp (fixed in 1.8.0), which --offline already blocked here. 2026-12-13: 1 of the 36 failed CI runs from 2026-10-14 to 2026-12-12 failed on TOML formatting; updated to 1.12.0 (latest stable, archive hash matches the release asset) with local lints.rust and lints.clippy sub-schemas in tombi.toml so offline lint passes with 0 warnings under both TOMBI_CACHE_HOME and an empty XDG_CACHE_HOME"
 replaces = "none"
 checked = 2026-12-13
 

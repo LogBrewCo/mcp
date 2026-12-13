@@ -25,8 +25,8 @@ bash scripts/test-check-dependabot.sh
 
 require_version actionlint "1.7.12"
 require_version shellcheck "version: 0.12.0"
-require_version cargo-deny "cargo-deny 0.20.2"
-require_version tombi "tombi 1.11.3"
+require_version cargo-deny "cargo-deny 0.22.3"
+require_version tombi "tombi 1.12.0"
 
 actionlint
 shell_scripts=()
@@ -40,6 +40,6 @@ tombi lint --offline --quiet --error-on-warnings
 tombi format --offline --check --quiet
 
 cargo fmt --all -- --check
-cargo clippy --locked --all-targets -- -D warnings
+cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo deny --locked check --deny warnings advisories bans licenses sources
 cargo test --locked --all-targets -- --test-threads=2

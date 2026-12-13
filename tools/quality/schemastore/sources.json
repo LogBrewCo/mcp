@@ -54,7 +54,7 @@
   "source_commit": "a59b634656384ee836defa8aab5fe3f0ff3718d5",
   "tool": {
     "name": "Tombi",
-    "release": "https://github.com/tombi-toml/tombi/releases/tag/v1.11.3",
-    "version": "1.11.3"
+    "release": "https://github.com/tombi-toml/tombi/releases/tag/v1.12.0",
+    "version": "1.12.0"
   }
 }

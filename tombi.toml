@@ -29,6 +29,16 @@ targets = ["dependencies.tokio.features", "dev-dependencies.reqwest.features", "
 # Preserve declared array order. Review after a manifest, schema or tool change.
 array-values-order.enabled = false
 
+[[schemas]]
+root = "lints.rust"
+path = "tools/quality/schemastore/cache/https/www.schemastore.org/cargo-lints-rust.json"
+include = ["**/Cargo.toml"]
+
+[[schemas]]
+root = "lints.clippy"
+path = "tools/quality/schemastore/cache/https/www.schemastore.org/cargo-lints-clippy.json"
+include = ["**/Cargo.toml"]
+
 [[overrides]]
 [overrides.files]
 include = ["**/Cargo.lock"]

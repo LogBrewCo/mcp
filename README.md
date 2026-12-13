@@ -436,8 +436,8 @@ permission to access another project or perform another action.
 
 ## Development
 
-Use Rust 1.100.1, cargo-deny 0.20.2, Tombi 1.11.3, actionlint 1.7.12 and
-ShellCheck 0.11.0. Run every required gate from the repository root:
+Use Rust 1.100.1, cargo-deny 0.22.3, Tombi 1.12.0, actionlint 1.7.12 and
+ShellCheck 0.12.0. Run every required gate from the repository root:
 
 ```sh
 scripts/check-all.sh

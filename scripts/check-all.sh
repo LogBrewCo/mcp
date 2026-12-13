@@ -24,7 +24,7 @@ bash scripts/check-dependabot.sh
 bash scripts/test-check-dependabot.sh
 
 require_version actionlint "1.7.12"
-require_version shellcheck "version: 0.11.0"
+require_version shellcheck "version: 0.12.0"
 require_version cargo-deny "cargo-deny 0.20.2"
 require_version tombi "tombi 1.11.3"
 

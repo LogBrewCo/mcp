@@ -235,6 +235,7 @@ async fn direct_upstream_calls_reject_malformed_bearers_and_preserve_identity_ru
         credential_id: "synthetic-credential-reference".to_owned(),
         client_id: "synthetic-client".to_owned(),
         write: false,
+        expires_at: u64::MAX,
     };
     for token in ["synthetic:token", "A=Z", "=", "", "A Z", "A\tZ", "\u{e9}"] {
         ensure_eq!(

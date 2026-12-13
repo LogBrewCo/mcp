@@ -50,6 +50,7 @@ pub async fn operation(upstream: &Upstream, execute: bool) -> Result<(), Failure
             credential_id: "synthetic-credential".to_owned(),
             client_id: "synthetic-client".to_owned(),
             write: false,
+            expires_at: u64::MAX,
         };
         let value = upstream
             .execute(&principal, TOKEN, "logs.read.v1", &json!({}), None)

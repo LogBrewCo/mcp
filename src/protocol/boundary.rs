@@ -221,8 +221,9 @@ async fn public_request(request: Request) -> Option<Request> {
     let value = strict_json::object(&bytes, REQUEST_BYTES).ok()?;
     let method = value.get("method").and_then(Value::as_str)?;
     let public = match method {
-        // Protocol versions without the Skills extension keep the challenge.
-        "skills/list" | "skills/get" => agent_skills::served(
+        // Protocol versions without the Skills and Events extensions keep the
+        // challenge. `events/list` describes event types and holds no data.
+        "skills/list" | "skills/get" | "events/list" => agent_skills::served(
             value
                 .pointer("/params/_meta/io.modelcontextprotocol~1protocolVersion")
                 .and_then(Value::as_str),

@@ -21,6 +21,7 @@ mod operations;
 mod snapshot;
 mod trace;
 pub use export::Exporter;
+pub(crate) use export::rfc3339;
 pub use operations::{CatalogSnapshot, OperationSnapshot};
 pub use snapshot::{LatencyBucket, OutcomeCount, Snapshot, StageSnapshot};
 pub(crate) use trace::{IncomingTrace, TraceHeaders, TraceParent};

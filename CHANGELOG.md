@@ -8,6 +8,16 @@ at `https://logbrew.co/mcp`. Versions follow
 
 ### Added
 
+- A client on MCP protocol `2026-07-28` can subscribe to new, regressed, and
+  reopened issues and fired alert rules of 1 project through the Events
+  extension (`io.modelcontextprotocol/events`, SEP-3415). `events/poll` serves
+  clients without a callback URL. `events/subscribe` sends each event to a
+  public `https` callback, signed with Standard Webhooks, after the endpoint
+  echoes a signed challenge, and never follows redirects or retries after `410`
+  or `413`. A subscription gets events only from projects that its token can
+  read and ends when that access ends. `server/discover` declares the
+  extension when the catalog includes `projects.activity.v1`. Clients on
+  `2025-11-25` and `2025-06-18` see no change.
 - A client on MCP protocol `2026-07-28` gets the 4 LogBrew agent skills
   (`debug-production`, `instrument-app`, `product-analytics`, and
   `verify-release`) from the server through the Skills extension

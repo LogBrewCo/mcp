@@ -35,6 +35,7 @@ mod apps;
 mod authority;
 mod boundary;
 mod compact;
+mod events;
 mod tools;
 
 use boundary::boundary;
@@ -47,6 +48,7 @@ use crate::{
     error::Kind,
     telemetry::{IncomingTrace, Outcome, SpanContext, Stage, Telemetry, TraceHeaders},
     upstream::{Principal, READ_SCOPE, Upstream, WRITE_SCOPE, canonical_https},
+    webhooks::Webhooks,
 };
 
 // 2025-06-18 and 2025-11-25 clients use the `initialize` handshake and are served
@@ -99,6 +101,9 @@ struct Shared {
     /// The published agent skills that clients on 2026-07-28 and later list.
     skills: Vec<Skill>,
     upstream: Upstream,
+    /// The client for Events webhook deliveries and its live subscriptions.
+    webhooks: Webhooks,
+    subscriptions: events::Subscriptions,
     /// Distinct hosts that share one path; the request's host selects one.
     resources: Vec<Resource>,
     issuer: String,
@@ -118,16 +123,19 @@ impl ServerHandler for Tools {
         Cow::Borrowed(SUPPORTED_PROTOCOL_VERSIONS)
     }
 
+    // Only `server/discover`, on 2026-07-28 and later, reports these.
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(
-            ServerCapabilities::builder()
-                .enable_resources()
-                .enable_tools()
-                .enable_skills()
-                .build(),
-        )
-        .with_server_info(server_info())
-        .with_instructions(INSTRUCTIONS)
+        let mut capabilities = ServerCapabilities::builder()
+            .enable_resources()
+            .enable_tools()
+            .enable_skills()
+            .build();
+        if self.0.catalog.contains(events::ACTIVITY) {
+            events::declare(&mut capabilities);
+        }
+        ServerConfig::new(capabilities)
+            .with_server_info(server_info())
+            .with_instructions(INSTRUCTIONS)
     }
 
     // `initialize` agrees only on versions before 2026-07-28, which predate the
@@ -279,13 +287,24 @@ impl ServerHandler for Tools {
             .find(|tool| tool.name == name)
     }
 
-    fn on_custom_request(
+    async fn on_custom_request(
         &self,
         request: CustomRequest,
         context: RequestContext<RoleServer>,
-    ) -> impl core::future::Future<Output = Result<CustomResult, ErrorData>>
-    + rmcp::service::MaybeSendFuture
-    + '_ {
+    ) -> Result<CustomResult, ErrorData> {
+        if let Some(method) = request.method.strip_prefix("events/")
+            && serves_skills(&context)
+            && self.0.catalog.contains(events::ACTIVITY)
+        {
+            let authority = context
+                .extensions
+                .get::<axum::http::request::Parts>()
+                .and_then(|parts| parts.extensions.get::<Authority>())
+                .cloned();
+            return events::handle(Arc::clone(&self.0), method, request.params, authority)
+                .await
+                .map(CustomResult);
+        }
         // The SDK routes malformed typed requests through this fallback too.
         let known = match request.method.as_str() {
             "server/discover"
@@ -298,12 +317,11 @@ impl ServerHandler for Tools {
             "skills/list" | "skills/get" => serves_skills(&context),
             _ => false,
         };
-        let error = if known {
+        Err(if known {
             ErrorData::invalid_params("invalid method parameters", None)
         } else {
             ErrorData::new(ErrorCode::METHOD_NOT_FOUND, "unknown method", None)
-        };
-        core::future::ready(Err(error))
+        })
     }
 
     async fn call_tool(
@@ -516,6 +534,7 @@ impl Shared {
 pub fn router(
     catalog: Arc<Catalog>,
     upstream: Upstream,
+    webhooks: Webhooks,
     resources: Vec<String>,
     issuer: String,
     admission: Admission,
@@ -567,6 +586,8 @@ pub fn router(
         skills: agent_skills::skills()?,
         catalog,
         upstream,
+        webhooks,
+        subscriptions: events::Subscriptions::default(),
         resources: parsed,
         issuer,
         path: path.clone(),

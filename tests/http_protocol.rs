@@ -22,6 +22,8 @@ mod clients;
 mod count;
 #[path = "cases/crawlers.rs"]
 mod crawlers;
+#[path = "cases/events.rs"]
+mod events;
 #[path = "cases/headers.rs"]
 mod headers;
 #[path = "support/hpack.rs"]

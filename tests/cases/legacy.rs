@@ -23,7 +23,7 @@ type TestResult<T> = Result<T, Box<dyn core::error::Error + Send + Sync>>;
 ///
 /// # Panics
 /// Fails if the response repeats the synthetic delegated credential.
-async fn send(
+pub async fn send(
     fixture: &Fixture,
     version: Option<&str>,
     token: Option<&str>,
@@ -51,7 +51,7 @@ async fn send(
     Ok((status, value, headers))
 }
 
-fn initialize(version: &str) -> Value {
+pub fn initialize(version: &str) -> Value {
     json!({"jsonrpc":"2.0","id":1_u32,"method":"initialize","params":{
         "protocolVersion":version,"capabilities":{},
         "clientInfo":{"name":"synthetic-legacy","version":"1"}}})

@@ -25,6 +25,7 @@ pub mod startup;
 pub mod telemetry;
 mod transport;
 pub mod upstream;
+pub mod webhooks;
 
 /// Maximum bytes in one complete protocol request.
 pub const REQUEST_BYTES: usize = 64 << 10;

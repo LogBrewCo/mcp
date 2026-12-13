@@ -1231,6 +1231,9 @@
       "name": "logs_investigate"
     },
     {
+      "_meta": {
+        "anthropic/alwaysLoad": true
+      },
       "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,

@@ -65,7 +65,7 @@ fn expected_tools(catalog: &Value) -> TestResult<Vec<(Value, Value)>> {
             let mut meta = Map::new();
             if matches!(
                 tool_name.as_str(),
-                "projects_list" | "issues_list" | "issues_investigate"
+                "projects_list" | "issues_list" | "issues_investigate" | "logs_list"
             ) {
                 drop(meta.insert("anthropic/alwaysLoad".to_owned(), json!(true)));
             }
@@ -111,8 +111,10 @@ fn expected_tools(catalog: &Value) -> TestResult<Vec<(Value, Value)>> {
 /// listed operation tool repeats the shared `outputSchema`, a UI-bound tool is
 /// not read-only or mismatches `resources/list`, any tool input schema fails
 /// Draft 2020-12 compilation or uses top-level combinators, any parameter
-/// lacks a description or keeps `"default": null`, or the serialized
-/// `tools/list` payload exceeds its byte budget for full or read-only scopes.
+/// lacks a description or keeps `"default": null`, the instructions and the
+/// descriptions of always-loaded tools total over 4,096 characters, or the
+/// serialized `tools/list` payload exceeds its byte budget for full or
+/// read-only scopes.
 ///
 /// # Panics
 ///
@@ -386,36 +388,6 @@ fn collect_def_gaps(
     }
 }
 
-/// Verify `anthropic/alwaysLoad` metadata appears only on read-only tools as
-/// `true` and stays within the 4,096-character description cap.
-///
-/// # Errors
-/// Returns an error if `anthropic/alwaysLoad` is not `true`, appears on a write
-/// tool, or marks a tool whose description exceeds 4,096 characters.
-fn check_always_load_meta(name: &str, tool: &Value) -> TestResult<()> {
-    const MAX_ALWAYS_LOAD_CHARS: usize = 4_096;
-    let Some(always_load) = tool.pointer("/_meta/anthropic~1alwaysLoad") else {
-        return Ok(());
-    };
-    ensure!(
-        always_load == &json!(true),
-        "deferred tool {name} must omit anthropic/alwaysLoad instead of setting {always_load}"
-    );
-    ensure!(
-        tool.pointer("/annotations/readOnlyHint") == Some(&json!(true)),
-        "write tool {name} must not set anthropic/alwaysLoad"
-    );
-    let description = tool
-        .get("description")
-        .and_then(Value::as_str)
-        .ok_or("description")?;
-    ensure!(
-        description.chars().count() <= MAX_ALWAYS_LOAD_CHARS,
-        "always-loaded tool {name} description exceeds {MAX_ALWAYS_LOAD_CHARS} chars"
-    );
-    Ok(())
-}
-
 /// Assert that every UI-bound tool is read-only and binds exactly the set of
 /// listed `ui://` resources.
 ///
@@ -474,11 +446,12 @@ fn assert_no_top_level_combinators(tool: &Value) -> TestResult<()> {
     Ok(())
 }
 
-/// Check parameter hygiene, top-level combinators, Draft 2020-12 compilation, and byte budgets.
+/// Check parameter hygiene, top-level combinators, Draft 2020-12 compilation,
+/// the upfront character budget, and byte budgets.
 ///
 /// # Errors
-/// Returns a schema, request, JSON, or assertion error if any schema hygiene or
-/// size budget check fails.
+/// Returns a schema, request, JSON, or assertion error if any schema hygiene,
+/// character budget, or size budget check fails.
 async fn assert_tool_schemas_and_budgets(
     fixture: &Fixture,
     result: &Value,
@@ -487,11 +460,20 @@ async fn assert_tool_schemas_and_budgets(
     const MAX_LIST_BYTES: usize = 40_000;
     const MAX_CORE_BYTES: usize = 35_000;
     const MAX_READ_ONLY_BYTES: usize = 31_000;
-    const MAX_ALWAYS_LOAD_CHARS: usize = 4_096;
+    // Clients with tool search cut upfront text at 4,096 characters. The
+    // instructions and every always-loaded description share that one cap.
+    const MAX_UPFRONT_CHARS: usize = 4_096;
 
+    let upfront_chars: usize = tools
+        .iter()
+        .filter(|tool| tool.pointer("/_meta/anthropic~1alwaysLoad").is_some())
+        .filter_map(|tool| tool.get("description").and_then(Value::as_str))
+        .chain([logbrew_mcp::protocol::INSTRUCTIONS])
+        .map(|text| text.chars().count())
+        .sum();
     ensure!(
-        logbrew_mcp::protocol::INSTRUCTIONS.chars().count() <= MAX_ALWAYS_LOAD_CHARS,
-        "initialize instructions exceed {MAX_ALWAYS_LOAD_CHARS} chars"
+        upfront_chars <= MAX_UPFRONT_CHARS,
+        "instructions and always-loaded descriptions total {upfront_chars} chars (limit {MAX_UPFRONT_CHARS})"
     );
 
     let mut missing = Vec::new();
@@ -499,7 +481,6 @@ async fn assert_tool_schemas_and_budgets(
     let mut core = Vec::with_capacity(tools.len());
     for tool in tools {
         let name = tool.get("name").and_then(Value::as_str).ok_or("name")?;
-        check_always_load_meta(name, tool)?;
         let input_schema = tool.get("inputSchema").ok_or("inputSchema")?;
         assert_no_top_level_combinators(tool)?;
         drop(

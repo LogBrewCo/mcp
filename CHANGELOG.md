@@ -27,9 +27,9 @@ at `https://logbrew.co/mcp`. Versions follow
   files, and `resources/read` returns each file. A client can list and read
   the skills before sign-in. Clients on `2025-11-25` and `2025-06-18` see no
   change.
-- `projects_list`, `issues_list`, and `issues_investigate` now set
-  `_meta["anthropic/alwaysLoad"]: true`, so clients with tool search load them
-  upfront while keeping all other read and write tools deferred.
+- `projects_list`, `issues_list`, `issues_investigate`, and `logs_list` now
+  set `_meta["anthropic/alwaysLoad"]: true`, so clients with tool search load
+  them upfront while keeping all other read and write tools deferred.
 - The `/mcp` endpoint now accepts `?auth=required` to require a valid bearer
   token on every method, including `initialize` and `tools/list`. Requests to
   `/mcp?auth=required` without a token return HTTP 401 with the RFC 9728

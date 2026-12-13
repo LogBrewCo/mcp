@@ -64,10 +64,10 @@ The `initialize` result also has `instructions` for the agent: start with
 `logs_list` and `traces_investigate`, check releases and product analytics,
 and filter list calls before paging with `next_cursor`.
 
-Three read-only entry tools (`projects_list`, `issues_list`, and
-`issues_investigate`) set `_meta["anthropic/alwaysLoad"]: true`, so clients
-with tool search load them upfront while keeping all other read and write tools
-deferred.
+Four read-only entry tools (`projects_list`, `issues_list`,
+`issues_investigate`, and `logs_list`) set `_meta["anthropic/alwaysLoad"]: true`,
+so clients with tool search load them upfront while keeping all other read and
+write tools deferred.
 
 The operations read issues (investigation, lists, activity, owners and
 ownership rules), logs, traces, spans, metrics, product actions, releases,

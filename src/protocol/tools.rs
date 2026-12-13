@@ -158,7 +158,12 @@ pub(super) fn definition(name: &str, catalog: &Catalog) -> Tool {
 }
 
 /// Read-only entry tools preloaded upfront by MCP clients with tool search.
-const ALWAYS_LOAD_TOOLS: [&str; 3] = ["projects_list", "issues_list", "issues_investigate"];
+const ALWAYS_LOAD_TOOLS: [&str; 4] = [
+    "projects_list",
+    "issues_list",
+    "issues_investigate",
+    "logs_list",
+];
 
 /// The tool for one operation: its summary, compacted input schema, title and hints.
 ///

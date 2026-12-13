@@ -112,9 +112,9 @@ fn expected_tools(catalog: &Value) -> TestResult<Vec<(Value, Value)>> {
 /// not read-only or mismatches `resources/list`, any tool input schema fails
 /// Draft 2020-12 compilation or uses top-level combinators, any parameter
 /// lacks a description or keeps `"default": null`, the instructions and the
-/// descriptions of always-loaded tools total over 4,096 characters, or the
-/// serialized `tools/list` payload exceeds its byte budget for full or
-/// read-only scopes.
+/// descriptions of always-loaded tools total over 4,096 characters, one
+/// serialized tool exceeds 4,800 bytes, or the serialized `tools/list` payload
+/// exceeds its byte budget for full or read-only scopes.
 ///
 /// # Panics
 ///
@@ -458,6 +458,7 @@ async fn assert_tool_schemas_and_budgets(
     tools: &[Value],
 ) -> TestResult<()> {
     const MAX_LIST_BYTES: usize = 40_000;
+    const MAX_TOOL_BYTES: usize = 4_800;
     const MAX_CORE_BYTES: usize = 35_000;
     const MAX_READ_ONLY_BYTES: usize = 31_000;
     // Clients with tool search cut upfront text at 4,096 characters. The
@@ -478,9 +479,14 @@ async fn assert_tool_schemas_and_budgets(
 
     let mut missing = Vec::new();
     let mut null_defaults = Vec::new();
+    let mut oversized = Vec::new();
     let mut core = Vec::with_capacity(tools.len());
     for tool in tools {
         let name = tool.get("name").and_then(Value::as_str).ok_or("name")?;
+        let tool_bytes = serde_json::to_vec(tool)?.len();
+        if tool_bytes > MAX_TOOL_BYTES {
+            oversized.push(format!("{name} ({tool_bytes} bytes)"));
+        }
         let input_schema = tool.get("inputSchema").ok_or("inputSchema")?;
         assert_no_top_level_combinators(tool)?;
         drop(
@@ -515,6 +521,11 @@ async fn assert_tool_schemas_and_budgets(
     ensure!(
         list_bytes <= MAX_LIST_BYTES,
         "tools/list serialized to {list_bytes} bytes (limit {MAX_LIST_BYTES})"
+    );
+    ensure!(
+        oversized.is_empty(),
+        "tools over {MAX_TOOL_BYTES} bytes: {}",
+        oversized.join(", ")
     );
     ensure!(
         core_bytes <= MAX_CORE_BYTES,

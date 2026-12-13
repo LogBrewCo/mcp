@@ -25,6 +25,7 @@ use logbrew_mcp::{
     protocol,
     telemetry::Telemetry,
     upstream::{MachineCredential, Upstream, UpstreamOptions},
+    webhooks::Webhooks,
 };
 use rustls::pki_types::{CertificateDer, pem::PemObject as _};
 use serde_json::{Value, json};
@@ -71,6 +72,7 @@ pub struct StateData {
     tracestates: Mutex<Vec<Option<String>>>,
     introspection_traceparents: Mutex<Vec<Option<String>>>,
     introspection_tracestates: Mutex<Vec<Option<String>>>,
+    requests: Mutex<Vec<Value>>,
 }
 
 impl StateData {
@@ -96,6 +98,13 @@ impl StateData {
 
     pub const fn release(&self) -> &tokio::sync::Notify {
         &self.release
+    }
+
+    /// The operation and input of each execution request, in arrival order.
+    pub fn requests(&self) -> Vec<Value> {
+        self.requests
+            .lock()
+            .map_or_else(|_| Vec::new(), |seen| seen.clone())
     }
 
     /// The `traceparent` header of each execution request, in arrival order.
@@ -156,6 +165,8 @@ impl axum::response::IntoResponse for Reply {
 
 pub struct Fixture {
     state: Arc<StateData>,
+    /// The PEM certificate and key that the synthetic HTTPS servers present.
+    tls: (String, String),
     catalog: Arc<Catalog>,
     router: Router,
     telemetry: Telemetry,
@@ -173,6 +184,12 @@ impl Drop for Fixture {
 impl Fixture {
     pub const fn state(&self) -> &Arc<StateData> {
         &self.state
+    }
+
+    /// The PEM certificate and private key for another synthetic `localhost`
+    /// HTTPS server that the router trusts.
+    pub fn tls(&self) -> (&str, &str) {
+        (&self.tls.0, &self.tls.1)
     }
 
     pub const fn router(&self) -> &Router {
@@ -300,6 +317,7 @@ impl Fixture {
             tracestates: Mutex::new(Vec::new()),
             introspection_traceparents: Mutex::new(Vec::new()),
             introspection_tracestates: Mutex::new(Vec::new()),
+            requests: Mutex::new(Vec::new()),
         });
         let backend = Router::new()
             .route("/introspect", post(introspect))
@@ -331,14 +349,21 @@ impl Fixture {
         };
         let catalog = Catalog::load(&artifact, &Sha256::digest(&artifact).into())?;
         let telemetry = upstream.telemetry();
-        let router =
-            protocol::router(Arc::clone(&catalog), upstream, resources, issuer, admission)?;
+        let router = protocol::router(
+            Arc::clone(&catalog),
+            upstream,
+            Webhooks::loopback(CertificateDer::from_pem_slice(pem.as_bytes())?)?,
+            resources,
+            issuer,
+            admission,
+        )?;
         let future = axum_server::from_tcp_rustls(listener, tls)?
             .handle(handle.clone())
             .serve(backend.into_make_service());
         let task = tokio::spawn(future);
         let fixture = Self {
             state,
+            tls: (pem, certificate.signing_key.serialize_pem()),
             catalog,
             router,
             telemetry,
@@ -624,6 +649,12 @@ async fn execute(
         Some(state.client_id.as_str())
     );
     record_trace_headers(&headers, &state.traceparents, &state.tracestates)?;
+    if let Some(request) = input.get("request") {
+        let Ok(mut seen) = state.requests.lock() else {
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        };
+        seen.push(request.clone());
+    }
     discard_count(state.calls.fetch_add(1, Ordering::SeqCst));
     discard_count(state.active_executions.fetch_add(1, Ordering::SeqCst));
     let _active = ExecutionGuard(Arc::clone(&state.active_executions));

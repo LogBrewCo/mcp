@@ -19,6 +19,7 @@ use logbrew_mcp::admission::Admission;
 use logbrew_mcp::catalog::Catalog;
 use logbrew_mcp::protocol;
 use logbrew_mcp::upstream::{MachineCredential, Upstream, UpstreamOptions};
+use logbrew_mcp::webhooks::Webhooks;
 use rustls::pki_types::{CertificateDer, pem::PemObject as _};
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
@@ -92,8 +93,14 @@ impl EvalServer {
             rejected_token_seconds: 0,
             trusted_proxy: None,
         };
-        let router =
-            protocol::router(load_catalog()?, up, vec![RESOURCE.to_owned()], issuer, open)?;
+        let router = protocol::router(
+            load_catalog()?,
+            up,
+            Webhooks::new()?,
+            vec![RESOURCE.to_owned()],
+            issuer,
+            open,
+        )?;
         let app = Router::new()
             .route("/introspect", post(introspect))
             .route("/execute", post(execute))

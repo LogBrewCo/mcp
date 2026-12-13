@@ -20,6 +20,7 @@ use crate::{
     json as strict_json, protocol,
     telemetry::Exporter,
     upstream::{MachineCredential, Upstream, UpstreamOptions},
+    webhooks::Webhooks,
 };
 
 /// Versioned operator configuration contains secret-file references only.
@@ -227,6 +228,7 @@ impl Service {
         let router = protocol::router(
             catalog,
             upstream,
+            Webhooks::new()?,
             config.resources,
             config.issuer,
             config.admission,

@@ -71,6 +71,7 @@ pub(super) fn claims(value: &Value, issuer: &str, resource: &str) -> Result<Veri
         credential_id: text("jti")?.to_owned(),
         client_id: text("client_id")?.to_owned(),
         write: scope.split(' ').any(|entry| entry == WRITE_SCOPE),
+        expires_at: expires,
     };
     let audience = value.get("aud").ok_or(Kind::Unavailable)?;
     let audience_matches = if let Some(single) = audience.as_str() {

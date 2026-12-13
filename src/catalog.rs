@@ -145,6 +145,11 @@ impl Catalog {
         json!({"definition_sha256":self.digest})
     }
 
+    /// Whether the catalog has the operation.
+    pub(crate) fn contains(&self, id: &str) -> bool {
+        self.entries.contains_key(id)
+    }
+
     pub(crate) fn operation_ids(&self) -> impl ExactSizeIterator<Item = &str> {
         self.entries.keys().map(String::as_str)
     }

@@ -123,6 +123,44 @@ URI of one of these files. `resources/list` does not list the skill files.
 Clients on `2025-11-25` and `2025-06-18` get no skills capability and no
 skills methods.
 
+### Issue events
+
+A client on MCP protocol `2026-07-28` that supports the Events extension
+(`io.modelcontextprotocol/events`, SEP-3415) can subscribe to issue events, so
+an agent can act when an error appears or comes back:
+
+| Event | When it fires |
+| --- | --- |
+| `issue.created` | A new issue appears in the project. |
+| `issue.regressed` | A resolved issue happens again. |
+| `issue.reopened` | A resolved or archived issue becomes unresolved again. |
+| `alert_rule.fired` | One of the project's alert rules fires. |
+
+Each event takes 1 argument, `project_id`. The payload is small: the issue ID,
+title, project ID, and a link to the issue in LogBrew, and the rule ID and name
+for `alert_rule.fired`. The agent reads the rest with `issues_investigate`.
+
+- `events/poll` returns the events after the client's cursor. A `null` cursor
+  starts from now.
+- `events/subscribe` sends each event to an `https` callback URL on port 443,
+  signed with Standard Webhooks and the `whsec_` secret that the client
+  supplies. Before the first event, the server sends a signed challenge that
+  the endpoint must echo. The server does not send to private, loopback, or
+  other addresses that are not public, checks the address again on each
+  request, and does not follow redirects. It retries a failed delivery 3 times
+  in about 10 minutes, but never after `410` or `413`.
+- A subscription gets events only from projects that the token can read. When
+  the connection loses access to the project, the server sends a signed
+  `terminated` message and ends the subscription. A grant lasts at most 1 hour
+  and never past the token's expiry: the client calls `events/subscribe` again
+  before `refreshBefore`, with its current token. After a server restart, that
+  call continues from the client's cursor.
+
+`server/discover` declares the extension when the operation catalog includes
+`projects.activity.v1`, the operation that reads a project's issue and alert
+activity in order. Clients on `2025-11-25` and `2025-06-18` get no events
+capability and no events methods.
+
 ## Supported clients
 
 Any MCP client that completes LogBrew authorization can connect. The client can

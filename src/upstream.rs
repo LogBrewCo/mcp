@@ -87,6 +87,8 @@ pub struct Principal {
     pub client_id: String,
     /// Whether the token also carries the `write` scope.
     pub write: bool,
+    /// When the token expires, in Unix seconds.
+    pub expires_at: u64,
 }
 
 impl Principal {

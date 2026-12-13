@@ -94,7 +94,7 @@ reason = "Reviewed features; a release that enables another feature fails the ch
 
 [[bans.features]]
 crate = "digest"
-allow = ["alloc", "block-api", "default", "oid"]
+allow = ["alloc", "block-api", "default", "mac", "oid"]
 reason = "Reviewed features; a release that enables another feature fails the check"
 
 [[bans.features]]

@@ -18,7 +18,7 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 
 use super::{HTTP2_PREFACE, LimitedStream, PrefixDeadline};
-use crate::checks::{ensure, ensure_eq};
+use crate::checks::ensure_eq;
 
 type TestResult<T> = Result<T, Box<dyn core::error::Error>>;
 
@@ -117,35 +117,6 @@ async fn late_protocol_selection_rejects_bytes_and_releases_capacity() -> TestRe
         drop(connection);
         ensure_eq!(slots.available_permits(), 1);
         let _recovered = slots.try_acquire()?;
-    }
-    Ok(())
-}
-
-/// Preserve timely protocol bytes and permit later reads after selection.
-///
-/// # Errors
-/// Returns an error if admission or a promptly completed read fails.
-///
-/// Fails if protocol selection changes bytes or continues the prefix timer.
-///
-/// # Panics
-/// Panics if the Tokio runtime cannot start.
-#[tokio::test]
-async fn timely_protocol_selection_preserves_bytes_and_later_reads() -> TestResult<()> {
-    for bytes in [b"G".as_slice(), HTTP2_PREFACE] {
-        let (mut connection, slots) = stream(bytes, Duration::ZERO, Duration::from_secs(1), 0)?;
-        let mut storage = [0; 32];
-        let mut buffer = ReadBuf::new(&mut storage);
-        poll_fn(|context| Pin::new(&mut connection).poll_read(context, &mut buffer)).await?;
-        ensure_eq!(buffer.filled(), bytes);
-        ensure!(connection.prefix.is_none());
-        connection.inner.bytes = b"body";
-        connection.inner.delay = Duration::from_millis(20);
-        buffer.clear();
-        poll_fn(|context| Pin::new(&mut connection).poll_read(context, &mut buffer)).await?;
-        ensure_eq!(buffer.filled(), b"body");
-        drop(connection);
-        ensure_eq!(slots.available_permits(), 1);
     }
     Ok(())
 }

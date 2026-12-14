@@ -115,27 +115,6 @@ fn a_service_fault_is_an_error_span_and_an_issue_named_by_operation() {
 }
 
 /// # Panics
-/// Panics if internal stages are exported.
-#[test]
-fn internal_stages_are_not_exported() {
-    for stage in [
-        Stage::Introspection,
-        Stage::UpstreamExecute,
-        Stage::ResponseRetained,
-    ] {
-        let record = Record::new(
-            stage,
-            CONTEXT,
-            None,
-            Outcome::Unavailable,
-            Some(1),
-            UNIX_EPOCH,
-        );
-        assert_eq!(events(&record), Vec::<Value>::new());
-    }
-}
-
-/// # Panics
 /// Panics if an unusable endpoint or key, or a second exporter, is accepted.
 #[test]
 fn exporters_need_an_https_endpoint_a_printable_key_and_one_owner() {

@@ -112,9 +112,9 @@ fn expected_tools(catalog: &Value) -> TestResult<Vec<(Value, Value)>> {
 /// not read-only or mismatches `resources/list`, any tool input schema fails
 /// Draft 2020-12 compilation or uses top-level combinators, any parameter
 /// lacks a description or keeps `"default": null`, the instructions and the
-/// descriptions of always-loaded tools total over 4,096 characters, one
-/// serialized tool exceeds 4,800 bytes, or the serialized `tools/list` payload
-/// exceeds its byte budget for full or read-only scopes.
+/// descriptions of always-loaded tools total over 4,096 characters, or the
+/// serialized `tools/list` payload exceeds its byte budget for full or
+/// read-only scopes.
 ///
 /// # Panics
 ///

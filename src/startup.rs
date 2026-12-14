@@ -60,6 +60,9 @@ pub struct Config {
     /// Ingest key file reference for `telemetry_endpoint`.
     #[serde(default)]
     pub telemetry_key_file: Option<String>,
+    /// Optional PEM certificate file trusted by upstream and telemetry clients.
+    #[serde(default)]
+    pub upstream_ca_file: Option<String>,
 }
 
 impl core::fmt::Debug for Config {
@@ -208,12 +211,20 @@ impl Service {
         let catalog = Catalog::load(&catalog_bytes, &digest)?;
         let service_credential =
             credential(&config.service_client_id, &config.service_secret_file)?;
-        let upstream = Upstream::new(UpstreamOptions {
-            introspection_endpoint: config.introspection_endpoint,
-            execution_endpoint: config.execution_endpoint,
-            issuer: config.issuer.clone(),
-            service_credential,
-        })?;
+        let upstream_ca = config
+            .upstream_ca_file
+            .as_deref()
+            .map(upstream_certificate)
+            .transpose()?;
+        let upstream = Upstream::with_certificate(
+            UpstreamOptions {
+                introspection_endpoint: config.introspection_endpoint,
+                execution_endpoint: config.execution_endpoint,
+                issuer: config.issuer.clone(),
+                service_credential,
+            },
+            upstream_ca.clone(),
+        )?;
         let telemetry = match (
             config.telemetry_endpoint.as_ref(),
             config.telemetry_key_file.as_ref(),
@@ -221,7 +232,7 @@ impl Service {
             (Some(endpoint), Some(key_file)) => Some(upstream.telemetry().export(
                 endpoint,
                 &read_file(Path::new(key_file), 8 << 10, 0o600)?,
-                None,
+                upstream_ca,
             )?),
             _ => None,
         };
@@ -268,4 +279,19 @@ fn credential(id: &str, path: &str) -> Result<MachineCredential, Failure> {
     let bytes = read_file(Path::new(path), 8 << 10, 0o600)?;
     let secret = core::str::from_utf8(&bytes).map_err(Failure::redact(Kind::Configuration))?;
     MachineCredential::new(id.to_owned(), Zeroizing::new(secret.to_owned()))
+}
+
+/// Load one PEM-encoded upstream CA certificate.
+///
+/// # Errors
+/// Rejects unsafe, unreadable, empty, malformed, or multi-certificate files.
+fn upstream_certificate(path: &str) -> Result<rustls::pki_types::CertificateDer<'static>, Failure> {
+    let bytes = read_file(Path::new(path), 256 << 10, 0o644)?;
+    let mut certificates = rustls::pki_types::CertificateDer::pem_slice_iter(&bytes)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(Failure::redact(Kind::Configuration))?;
+    if certificates.len() != 1 {
+        return Err(Kind::Configuration.into());
+    }
+    certificates.pop().ok_or_else(|| Kind::Configuration.into())
 }

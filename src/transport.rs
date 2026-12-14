@@ -5,6 +5,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse as _, Response},
 };
+use base64::Engine as _;
 use serde::{Serialize, de::IgnoredAny};
 use serde_json::{Value, json};
 
@@ -103,7 +104,68 @@ pub fn prepare(headers: &HeaderMap, body: &Value) -> Option<Response> {
     if headers.get_all("mcp-protocol-version").iter().count() > 1 {
         return Some(rpc_error(body, -32020, "duplicate protocol version header"));
     }
+    if let Some(response) = validate_event_name_header(headers, body) {
+        return Some(response);
+    }
     None
+}
+
+fn validate_event_name_header(headers: &HeaderMap, body: &Value) -> Option<Response> {
+    let method = body.get("method").and_then(Value::as_str)?;
+    if !matches!(
+        method,
+        "events/poll" | "events/subscribe" | "events/unsubscribe" | "events/stream"
+    ) {
+        return None;
+    }
+    let mut values = headers.get_all("mcp-name").iter();
+    let header = match (values.next(), values.next()) {
+        (_, Some(_)) => return Some(rpc_error(body, -32_020, "invalid request headers")),
+        (Some(value), None) => Some(value),
+        (None, None) => None,
+    };
+    let expected = body.pointer("/params/name").and_then(Value::as_str);
+    let required = client_declares_events(body);
+    let Some(header) = header else {
+        return required.then(|| rpc_error(body, -32_020, "invalid request headers"));
+    };
+    let Some(decoded) = decode_mcp_name(header) else {
+        return Some(rpc_error(body, -32_020, "invalid request headers"));
+    };
+    let matches = match expected {
+        Some(name) => decoded == name,
+        None => !required && decoded.is_empty(),
+    };
+    (!matches).then(|| rpc_error(body, -32_020, "invalid request headers"))
+}
+
+fn decode_mcp_name(header: &HeaderValue) -> Option<String> {
+    let raw = header.to_str().ok()?;
+    if let Some(encoded) = raw
+        .strip_prefix("=?base64?")
+        .and_then(|rest| rest.strip_suffix("?="))
+    {
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(encoded)
+            .ok()?;
+        String::from_utf8(bytes).ok()
+    } else {
+        Some(raw.to_owned())
+    }
+}
+
+fn client_declares_events(body: &Value) -> bool {
+    body.pointer("/params/_meta/io.modelcontextprotocol~1clientCapabilities")
+        .and_then(Value::as_object)
+        .is_some_and(|capabilities| {
+            capabilities.contains_key("io.modelcontextprotocol/events")
+                || capabilities
+                    .get("extensions")
+                    .and_then(Value::as_object)
+                    .is_some_and(|extensions| {
+                        extensions.contains_key("io.modelcontextprotocol/events")
+                    })
+        })
 }
 
 fn valid_id(id: &Value) -> bool {

@@ -347,6 +347,7 @@ impl ServerHandler for Tools {
                     .0
                     .catalog
                     .tool_operation(name)
+                    .filter(|&id| id != events::ACTIVITY)
                     .ok_or_else(|| ErrorData::invalid_params("unknown tool", None))?;
                 (
                     Stage::Execute,
@@ -578,6 +579,7 @@ pub fn router(
     telemetry.register_catalog(&catalog);
     let tools = catalog
         .tools()
+        .filter(|(_, operation)| operation.id != events::ACTIVITY)
         .map(|(name, operation)| operation_definition(name, operation))
         .collect();
     let shared = Arc::new(Shared {

@@ -74,6 +74,10 @@ const ROTATION: Duration = Duration::from_secs(300);
 const VERIFIED_FOR: Duration = Duration::from_secs(3_600);
 /// Delivery attempts per event: the first and 3 retries, about 10 minutes.
 const ATTEMPTS: u32 = 4;
+/// Rolling attempt window for circuit-breaker suspension (> 95% failure over >= 100 attempts).
+const HEALTH_WINDOW: u8 = 100;
+const SUSPEND_FAILURES: u32 = 95;
+const HEALTH_WINDOW_MASK: u128 = u128::MAX.wrapping_shr(28);
 const PER_CREDENTIAL: usize = 16;
 const SUBSCRIPTIONS: usize = 1_024;
 /// Challenge POSTs per callback host per minute.
@@ -446,6 +450,72 @@ async fn poll(
     )
 }
 
+/// Rolling per-subscription delivery health for circuit-breaker suspension.
+#[derive(Default)]
+struct DeliveryHealth {
+    suspended: bool,
+    recent_failures: u128,
+    attempts: u8,
+    last_delivery_at: Option<SystemTime>,
+    last_error: Option<Refusal>,
+    failed_since: Option<SystemTime>,
+}
+
+impl DeliveryHealth {
+    fn record_success(&mut self, at: SystemTime) {
+        self.recent_failures = self.recent_failures.wrapping_shl(1) & HEALTH_WINDOW_MASK;
+        self.attempts = self.attempts.saturating_add(1).min(HEALTH_WINDOW);
+        self.last_delivery_at = Some(at);
+        self.last_error = None;
+        self.failed_since = None;
+    }
+
+    fn record_failure(&mut self, error: Refusal, at: SystemTime) -> bool {
+        self.recent_failures = (self.recent_failures.wrapping_shl(1) | 1_u128) & HEALTH_WINDOW_MASK;
+        self.attempts = self.attempts.saturating_add(1).min(HEALTH_WINDOW);
+        self.last_error = Some(error);
+        if self.failed_since.is_none() {
+            self.failed_since = Some(at);
+        }
+        if self.attempts >= HEALTH_WINDOW && self.recent_failures.count_ones() > SUSPEND_FAILURES {
+            self.suspended = true;
+        }
+        self.suspended
+    }
+
+    fn status(&self) -> Value {
+        let mut status = Map::new();
+        drop(status.insert("active".to_owned(), json!(!self.suspended)));
+        drop(
+            status.insert(
+                "lastDeliveryAt".to_owned(),
+                self.last_delivery_at
+                    .map_or(Value::Null, |at| json!(rfc3339(at))),
+            ),
+        );
+        drop(
+            status.insert(
+                "lastError".to_owned(),
+                self.last_error
+                    .map_or(Value::Null, |error| json!(error.reason())),
+            ),
+        );
+        if let Some(since) = self.failed_since {
+            drop(status.insert("failedSince".to_owned(), json!(rfc3339(since))));
+        }
+        Value::Object(status)
+    }
+
+    const fn reactivate(&mut self) {
+        if self.suspended {
+            self.suspended = false;
+            self.recent_failures = 0;
+            self.attempts = 0;
+            self.failed_since = None;
+        }
+    }
+}
+
 /// A webhook subscription's mutable part.
 struct Grant {
     principal: Principal,
@@ -456,6 +526,7 @@ struct Grant {
     expires: Instant,
     /// Safe to persist: every event before it was accepted or abandoned.
     cursor: String,
+    health: DeliveryHealth,
 }
 
 /// What a delivery round needs from the grant, read under its lock.
@@ -464,6 +535,7 @@ struct Current {
     token: Arc<Zeroizing<String>>,
     secrets: Vec<Secret>,
     cursor: String,
+    suspended: bool,
 }
 
 struct Subscription {
@@ -491,14 +563,18 @@ impl Subscription {
             token: Arc::clone(&grant.token),
             secrets: grant.secrets.iter().take(signing).cloned().collect(),
             cursor: grant.cursor.clone(),
+            suspended: grant.health.suspended,
         })
     }
 
     /// Renew the grant with the caller's authority, keep a replaced secret
-    /// for `ROTATION`, and return the watermark to resume from.
-    fn refresh(&self, secret: Secret, authority: Authority, expires: Instant) -> String {
+    /// for `ROTATION`, reactivate if suspended, and return the watermark and
+    /// observed delivery status.
+    fn refresh(&self, secret: Secret, authority: Authority, expires: Instant) -> (String, Value) {
         let now = Instant::now();
         let mut grant = self.grant();
+        let status = grant.health.status();
+        grant.health.reactivate();
         if grant
             .secrets
             .first()
@@ -513,7 +589,7 @@ impl Subscription {
         grant.expires = expires;
         let cursor = grant.cursor.clone();
         drop(grant);
-        cursor
+        (cursor, status)
     }
 }
 
@@ -570,13 +646,7 @@ impl Subscriptions {
     /// Whether `credential` may not add a subscription: the process or the
     /// credential holds its most.
     fn full(&self, credential: &str) -> bool {
-        let live = self.live();
-        live.len() >= SUBSCRIPTIONS
-            || live
-                .values()
-                .filter(|other| other.credential_id == credential)
-                .count()
-                >= PER_CREDENTIAL
+        is_full(&self.live(), credential)
     }
 
     /// Count one challenge to `host`; refuse past the per-minute limit.
@@ -721,18 +791,14 @@ async fn subscribe(
     );
     let existing = shared.subscriptions.live().get(&key).cloned();
     if let Some(existing) = existing.filter(|existing| existing.current().is_some()) {
-        let watermark = existing.refresh(secret, authority, expires);
+        let (watermark, delivery_status) = existing.refresh(secret, authority, expires);
         return Ok(
             json!({"resultType":"complete","id":id,"refreshBefore":refresh_before,
-            "cursor":watermark,"truncated":false}),
+            "cursor":watermark,"truncated":false,"deliveryStatus":delivery_status}),
         );
     }
     if shared.subscriptions.full(credential) {
-        return Err(error(
-            RESOURCE_EXHAUSTED,
-            "too many subscriptions; unsubscribe one first",
-            Some(json!({"limit":"subscriptions","max":PER_CREDENTIAL})),
-        ));
+        return Err(quota_exceeded());
     }
     verify(&shared, credential, &url, &id, &secret).await?;
     let subscription = Arc::new(Subscription {
@@ -742,19 +808,41 @@ async fn subscribe(
         url,
         credential_id: credential.to_owned(),
         grant: Mutex::new(Grant {
-            principal: authority.principal,
-            token: authority.token,
-            secrets: vec![secret],
+            principal: authority.principal.clone(),
+            token: Arc::clone(&authority.token),
+            secrets: vec![secret.clone()],
             rotated_until: now,
             expires,
             cursor: start.cursor.clone(),
+            health: DeliveryHealth::default(),
         }),
         stop: CancellationToken::new(),
     });
-    let replaced = shared
-        .subscriptions
-        .live()
-        .insert(key, Arc::clone(&subscription));
+    let (existing_live, replaced) = {
+        let mut live = shared.subscriptions.live();
+        if let Some(existing) = live
+            .get(&key)
+            .filter(|existing| existing.current().is_some())
+            .cloned()
+        {
+            drop(live);
+            (Some(existing), None)
+        } else if !live.contains_key(&key) && is_full(&live, credential) {
+            drop(live);
+            return Err(quota_exceeded());
+        } else {
+            let replaced = live.insert(key, Arc::clone(&subscription));
+            drop(live);
+            (None, replaced)
+        }
+    };
+    if let Some(existing) = existing_live {
+        let (watermark, delivery_status) = existing.refresh(secret, authority, expires);
+        return Ok(
+            json!({"resultType":"complete","id":id,"refreshBefore":refresh_before,
+            "cursor":watermark,"truncated":false,"deliveryStatus":delivery_status}),
+        );
+    }
     if let Some(replaced) = replaced {
         replaced.stop.cancel();
     }
@@ -896,23 +984,43 @@ async fn run(shared: Arc<Shared>, subscription: Arc<Subscription>) {
         let Some(current) = subscription.current() else {
             break;
         };
-        let next = match read(
-            &shared,
-            &current.principal,
-            &current.token,
-            &subscription.target,
-            (Some(&current.cursor), None),
-            POLL_BATCH,
-        )
-        .await
-        {
-            Ok(page) => forward(&shared, &subscription, &page, interval).await,
-            Err(failure) if lost(&failure) => {
-                shared.subscriptions.retire(&subscription);
-                terminate(&shared, &subscription).await;
-                return;
+        let next = if current.suspended {
+            match read(
+                &shared,
+                &current.principal,
+                &current.token,
+                &subscription.target,
+                (Some(&current.cursor), None),
+                0,
+            )
+            .await
+            {
+                Err(failure) if lost(&failure) => {
+                    shared.subscriptions.retire(&subscription);
+                    terminate(&shared, &subscription).await;
+                    return;
+                }
+                Ok(_) | Err(_) => Some(interval),
             }
-            Err(_) => Some(interval),
+        } else {
+            match read(
+                &shared,
+                &current.principal,
+                &current.token,
+                &subscription.target,
+                (Some(&current.cursor), None),
+                POLL_BATCH,
+            )
+            .await
+            {
+                Ok(page) => forward(&shared, &subscription, &page, interval).await,
+                Err(failure) if lost(&failure) => {
+                    shared.subscriptions.retire(&subscription);
+                    terminate(&shared, &subscription).await;
+                    return;
+                }
+                Err(_) => Some(interval),
+            }
         };
         let Some(next) = next else {
             return;
@@ -920,6 +1028,12 @@ async fn run(shared: Arc<Shared>, subscription: Arc<Subscription>) {
         delay = next;
     }
     shared.subscriptions.retire(&subscription);
+}
+
+enum DeliveryStep {
+    Continue,
+    Suspended,
+    Stopped,
 }
 
 /// Whether the token can no longer read the project.
@@ -940,17 +1054,23 @@ async fn forward(
     interval: Duration,
 ) -> Option<Duration> {
     for item in &page.activity {
-        if let Some(occurrence) = item.occurrence(&subscription.target)
-            && !announce(shared, subscription, occurrence).await
-        {
-            return None;
+        if let Some(occurrence) = item.occurrence(&subscription.target) {
+            match announce(shared, subscription, occurrence).await {
+                DeliveryStep::Continue => {}
+                DeliveryStep::Suspended => return Some(interval),
+                DeliveryStep::Stopped => return None,
+            }
         }
         subscription.grant().cursor.clone_from(&item.cursor);
     }
     subscription.grant().cursor.clone_from(&page.cursor);
     let gap = json!({"type":"gap","cursor":page.cursor}).to_string();
-    if page.truncated && !deliver(shared, subscription, "gap", gap.as_bytes()).await {
-        return None;
+    if page.truncated {
+        match deliver(shared, subscription, "gap", gap.as_bytes()).await {
+            DeliveryStep::Continue => {}
+            DeliveryStep::Suspended => return Some(interval),
+            DeliveryStep::Stopped => return None,
+        }
     }
     Some(if page.has_more {
         Duration::ZERO
@@ -960,47 +1080,70 @@ async fn forward(
 }
 
 /// Deliver one occurrence with the watermark before it as its cursor.
-/// `false` once the subscription stopped.
 async fn announce(
     shared: &Shared,
     subscription: &Subscription,
     mut occurrence: Map<String, Value>,
-) -> bool {
+) -> DeliveryStep {
     let watermark = subscription.grant().cursor.clone();
     drop(occurrence.insert("cursor".to_owned(), json!(watermark)));
     let body = Value::Object(occurrence).to_string();
     deliver(shared, subscription, "", body.as_bytes()).await
 }
 
-/// Deliver one body with bounded retries. `false` once the subscription stopped.
-async fn deliver(shared: &Shared, subscription: &Subscription, kind: &str, body: &[u8]) -> bool {
+/// Deliver one body with bounded jittered retries and rolling health tracking.
+async fn deliver(
+    shared: &Shared,
+    subscription: &Subscription,
+    kind: &str,
+    body: &[u8],
+) -> DeliveryStep {
     let Some(message) = shared.webhooks.message_id(kind) else {
-        return true;
+        return DeliveryStep::Continue;
     };
     let mut delay = shared.webhooks.pace().retry;
     for attempt in 1..=ATTEMPTS {
-        let Some(secrets) = subscription.current().map(|current| current.secrets) else {
-            return false;
+        let Some(current) = subscription.current() else {
+            return DeliveryStep::Stopped;
         };
-        let outcome = shared
+        if current.suspended {
+            return DeliveryStep::Suspended;
+        }
+        let (outcome, refusal) = shared
             .webhooks
-            .deliver(
+            .deliver_outcome(
                 &subscription.url,
                 &subscription.id,
                 &message,
-                &secrets,
+                &current.secrets,
                 body,
             )
             .await;
+        let suspended = {
+            let mut grant = subscription.grant();
+            let now = SystemTime::now();
+            match (outcome, refusal) {
+                (Outcome::Accepted, _) => {
+                    grant.health.record_success(now);
+                    false
+                }
+                (_, Some(error)) => grant.health.record_failure(error, now),
+                (_, None) => false,
+            }
+        };
+        if suspended {
+            return DeliveryStep::Suspended;
+        }
         if outcome != Outcome::Retry || attempt == ATTEMPTS {
             break;
         }
-        if !wait(subscription, delay).await {
-            return false;
+        let wait_for = shared.webhooks.jitter(delay);
+        if !wait(subscription, wait_for).await {
+            return DeliveryStep::Stopped;
         }
         delay = delay.saturating_mul(4);
     }
-    true
+    DeliveryStep::Continue
 }
 
 /// Tell the endpoint once that access ended, then forget the subscription.
@@ -1022,6 +1165,23 @@ async fn terminate(shared: &Shared, subscription: &Subscription) {
             body.as_bytes(),
         )
         .await;
+}
+
+fn is_full(live: &BTreeMap<[u8; 32], Arc<Subscription>>, credential: &str) -> bool {
+    live.len() >= SUBSCRIPTIONS
+        || live
+            .values()
+            .filter(|other| other.credential_id == credential)
+            .count()
+            >= PER_CREDENTIAL
+}
+
+fn quota_exceeded() -> ErrorData {
+    error(
+        RESOURCE_EXHAUSTED,
+        "too many subscriptions; unsubscribe one first",
+        Some(json!({"limit":"subscriptions","max":PER_CREDENTIAL})),
+    )
 }
 
 fn error(code: i32, message: &'static str, data: Option<Value>) -> ErrorData {

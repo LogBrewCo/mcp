@@ -19,7 +19,7 @@ use hyper_util::client::legacy::connect::dns::Name;
 use rustls::pki_types::{CertificateDer, pem::PemObject as _};
 use tower_service::Service as _;
 
-use super::{BODY_BYTES, Outcome, PublicResolver, Secret, Webhooks, public, sign};
+use super::{BODY_BYTES, Outcome, Pace, PublicResolver, Refusal, Secret, Webhooks, public, sign};
 
 /// # Panics
 /// Panics if the signature differs from the Standard Webhooks reference vector.
@@ -234,5 +234,34 @@ async fn redirects_are_not_followed_and_oversized_bodies_are_not_sent() {
         (moved.load(Ordering::SeqCst), target.load(Ordering::SeqCst)),
         (1, 0)
     );
+    let system_only = Webhooks::build(
+        None,
+        true,
+        Pace {
+            poll: Duration::from_secs(1),
+            retry: Duration::from_secs(1),
+        },
+    )
+    .expect("system trust client");
+    assert_eq!(
+        system_only
+            .post(
+                &url,
+                "sub_1",
+                "msg_tls",
+                &[Secret::parse("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw").expect("secret")],
+                b"{}",
+            )
+            .await,
+        Err(Refusal::TlsError)
+    );
+    let base = Duration::from_secs(30);
+    for _ in 0_u32..64_u32 {
+        let jittered = webhooks.jitter(base);
+        assert!(
+            jittered >= Duration::from_secs(24) && jittered <= Duration::from_secs(36),
+            "jitter out of [0.8, 1.2]: {jittered:?}"
+        );
+    }
     handle.shutdown();
 }

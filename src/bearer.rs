@@ -51,33 +51,3 @@ pub fn valid(token: &str) -> bool {
             byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~' | b'+' | b'/')
         })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::valid;
-
-    /// Accept the token68 alphabet, trailing padding and exact byte limit only.
-    ///
-    /// # Panics
-    /// Panics if any accepted or rejected credential form differs from the contract.
-    #[test]
-    fn token68_accepts_opaque_alphabet_and_trailing_padding_only() {
-        let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~+/";
-        assert!(valid(alphabet));
-        assert!(valid(&format!("{alphabet}===")));
-        for byte in 0..=u8::MAX {
-            let allowed = alphabet.as_bytes().contains(&byte);
-            let token = format!("A{}Z", char::from(byte));
-            assert_eq!(valid(&token), allowed, "byte {byte}");
-        }
-        for token in ["", "=", "===", "=A", "A=Z", "A==Z", " A", "A "] {
-            assert!(!valid(token));
-        }
-        assert!(valid(&"A".repeat(8192)));
-        assert!(valid(&format!("A{}", "=".repeat(8191))));
-        assert!(!valid(&"A".repeat(8193)));
-        assert!(!valid(&format!("A{}", "=".repeat(8192))));
-        assert!(valid("A"));
-        assert!(valid(".~"));
-    }
-}

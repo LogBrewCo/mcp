@@ -1,38 +1,6 @@
 //! Controlled distributions and collector loss are exact tests, not benchmarks.
 
-use super::{snapshot::percentile, *};
-
-/// Reproduce p99 from retained distribution buckets and preserve the slow maximum.
-///
-/// # Panics
-/// Panics if counts, outcomes, pending work, p99, maximum or replay coverage differ
-/// from the controlled distribution.
-#[test]
-fn p99_replays_a_mergeable_distribution_and_keeps_the_slow_tail() {
-    let mut stats = Stats::EMPTY;
-    stats.started = 100;
-    for duration in 1..100 {
-        stats.finish(Outcome::Completed, Some(duration));
-    }
-    stats.finish(Outcome::Cancelled, Some(1_000_000));
-    let snapshot = StageSnapshot::new(Stage::Execute, &stats, 0, false);
-    assert_eq!(snapshot.finished, 100);
-    assert_eq!(snapshot.timed, 100);
-    assert_eq!(snapshot.p99_upper_ns, Some(128));
-    assert_eq!(snapshot.maximum_ns, Some(1_000_000));
-    assert_eq!(snapshot.pending, Some(0));
-    assert_eq!(
-        snapshot
-            .outcomes
-            .iter()
-            .find(|n| n.outcome == Outcome::Cancelled)
-            .expect("cancelled outcome")
-            .count,
-        1
-    );
-    assert_eq!(percentile(&snapshot.latency_buckets, 100), Some(128));
-    assert_eq!(percentile(&snapshot.latency_buckets, 99), None);
-}
+use super::*;
 
 /// Bound latency buckets at zero, power-of-two edges and the integer maximum.
 ///

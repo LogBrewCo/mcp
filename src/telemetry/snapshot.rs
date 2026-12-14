@@ -109,7 +109,7 @@ fn upper_bound(index: usize) -> u64 {
     }
 }
 
-pub(super) fn percentile(buckets: &[LatencyBucket], finished: u64) -> Option<u64> {
+fn percentile(buckets: &[LatencyBucket], finished: u64) -> Option<u64> {
     if finished == 0
         || buckets
             .iter()

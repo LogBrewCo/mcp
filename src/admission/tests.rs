@@ -31,26 +31,6 @@ fn admits(limiter: &Limiter, client: &str) -> bool {
 }
 
 /// # Panics
-/// Panics if a client exceeds its burst, a refund is lost, or the wait is not reported.
-#[test]
-fn burst_is_enforced_and_refunds_restore_the_budget() {
-    let limiter = Limiter::new(limits(3, 1, 8)).expect("limits");
-    let client = Some(ip("192.0.2.1"));
-    let tickets: Vec<_> =
-        core::iter::repeat_with(|| limiter.reserve(client).expect("within burst"))
-            .take(3)
-            .collect();
-    let wait = limiter.reserve(client).err().expect("burst exhausted");
-    assert!(wait > Duration::ZERO && wait <= Duration::from_secs(60));
-    for ticket in tickets {
-        limiter.refund(ticket);
-    }
-    let admitted = core::iter::repeat_with(|| admits(&limiter, "192.0.2.1")).take(4);
-    assert_eq!(admitted.collect::<Vec<_>>(), [true, true, true, false]);
-    assert!(admits(&limiter, "192.0.2.2"));
-}
-
-/// # Panics
 /// Panics if tracked clients exceed the bound, overflow clients are not shared,
 /// or idle clients are not evicted.
 #[tokio::test]

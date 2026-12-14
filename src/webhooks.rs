@@ -281,6 +281,29 @@ impl Webhooks {
         Some(URL_SAFE_NO_PAD.encode(bytes))
     }
 
+    /// Scale `base` by a uniform random factor in `[0.8, 1.2]`.
+    #[must_use]
+    pub fn jitter(&self, base: Duration) -> Duration {
+        const MIN_SCALE: u128 = 262_140;
+        const DENOM: u128 = 327_675;
+        let mut bytes = [0_u8; 2];
+        if self.random.fill(&mut bytes).is_err() {
+            return base;
+        }
+        let scale =
+            MIN_SCALE.saturating_add(u128::from(u16::from_be_bytes(bytes)).saturating_mul(2));
+        let nanos = base
+            .as_nanos()
+            .saturating_mul(scale)
+            .checked_div(DENOM)
+            .unwrap_or_else(|| base.as_nanos());
+        let secs =
+            u64::try_from(nanos.checked_div(1_000_000_000).unwrap_or_default()).unwrap_or(u64::MAX);
+        let subsec =
+            u32::try_from(nanos.checked_rem(1_000_000_000).unwrap_or_default()).unwrap_or_default();
+        Duration::new(secs, subsec)
+    }
+
     /// POST one signed message. Each call signs with a fresh timestamp, with
     /// every secret in `secrets`.
     ///
@@ -350,13 +373,31 @@ impl Webhooks {
         secrets: &[Secret],
         body: &[u8],
     ) -> Outcome {
+        self.deliver_outcome(url, subscription, message, secrets, body)
+            .await
+            .0
+    }
+
+    /// Deliver one event body and return both the retry decision and failure category.
+    pub(crate) async fn deliver_outcome(
+        &self,
+        url: &Url,
+        subscription: &str,
+        message: &str,
+        secrets: &[Secret],
+        body: &[u8],
+    ) -> (Outcome, Option<Refusal>) {
         if body.len() > BODY_BYTES {
-            return Outcome::Final;
+            return (Outcome::Final, None);
         }
         match self.post(url, subscription, message, secrets, body).await {
-            Ok((status, _)) if status.is_success() => Outcome::Accepted,
-            Ok((StatusCode::GONE | StatusCode::PAYLOAD_TOO_LARGE, _)) => Outcome::Final,
-            Ok(_) | Err(_) => Outcome::Retry,
+            Ok((status, _)) if status.is_success() => (Outcome::Accepted, None),
+            Ok((StatusCode::GONE | StatusCode::PAYLOAD_TOO_LARGE, _)) => {
+                (Outcome::Final, Some(Refusal::Http4xx))
+            }
+            Ok((status, _)) if status.is_client_error() => (Outcome::Retry, Some(Refusal::Http4xx)),
+            Ok(_) => (Outcome::Retry, Some(Refusal::Http5xx)),
+            Err(refusal) => (Outcome::Retry, Some(refusal)),
         }
     }
 }
@@ -382,11 +423,14 @@ fn refusal(error: &hyper_util::client::legacy::Error) -> Refusal {
         if current.downcast_ref::<rustls::Error>().is_some() {
             return Refusal::TlsError;
         }
-        if current
-            .downcast_ref::<io::Error>()
-            .is_some_and(|io| io.kind() == io::ErrorKind::TimedOut)
-        {
-            return Refusal::Timeout;
+        if let Some(io) = current.downcast_ref::<io::Error>() {
+            if io.kind() == io::ErrorKind::TimedOut {
+                return Refusal::Timeout;
+            }
+            if let Some(inner) = io.get_ref() {
+                cause = Some(inner);
+                continue;
+            }
         }
         cause = current.source();
     }

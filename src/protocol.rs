@@ -96,6 +96,8 @@ struct Shared {
     catalog: Arc<Catalog>,
     /// The listed tools: one per operation family, built once from the catalog.
     tools: Vec<Tool>,
+    /// The read-only subset of `tools`, built once from the catalog.
+    read_only_tools: Vec<Tool>,
     /// Static read-only MCP Apps (`ui://`) resources advertised by `resources/list`.
     ui_resources: Vec<McpResource>,
     /// The published agent skills that clients on 2026-07-28 and later list.
@@ -210,20 +212,11 @@ impl ServerHandler for Tools {
             .get::<axum::http::request::Parts>()
             .and_then(|parts| parts.extensions.get::<Authority>())
             .is_some_and(|authority| !authority.principal.write);
-        let tools = self
-            .0
-            .tools
-            .iter()
-            .filter(|tool| {
-                !read_only
-                    || self
-                        .0
-                        .catalog
-                        .tool_operation(&tool.name)
-                        .is_none_or(|id| !self.0.catalog.needs_write(id))
-            })
-            .cloned()
-            .collect();
+        let tools = if read_only {
+            self.0.read_only_tools.clone()
+        } else {
+            self.0.tools.clone()
+        };
         core::future::ready(Ok(ListToolsResult::with_all_items(tools)))
     }
 
@@ -577,13 +570,21 @@ pub fn router(
         .with_allowed_origins(origins);
     let telemetry = upstream.telemetry();
     telemetry.register_catalog(&catalog);
-    let tools = catalog
+    let mut tools = Vec::new();
+    let mut read_only_tools = Vec::new();
+    for (name, operation) in catalog
         .tools()
         .filter(|(_, operation)| operation.id != events::ACTIVITY)
-        .map(|(name, operation)| operation_definition(name, operation))
-        .collect();
+    {
+        let tool = operation_definition(name, operation);
+        if !catalog.needs_write(&operation.id) {
+            read_only_tools.push(tool.clone());
+        }
+        tools.push(tool);
+    }
     let shared = Arc::new(Shared {
         tools,
+        read_only_tools,
         ui_resources: apps::resources(),
         skills: agent_skills::skills()?,
         catalog,

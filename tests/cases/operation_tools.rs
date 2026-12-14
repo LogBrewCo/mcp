@@ -106,15 +106,16 @@ fn expected_tools(catalog: &Value) -> TestResult<Vec<(Value, Value)>> {
 /// Returns a catalog, fixture, request, schema or JSON error.
 ///
 /// Fails if the tool list for a token with `read` and `write` differs from the
-/// newest operation of each catalog family, a tool's description, title,
-/// hints, or advertised input parameter keys differ from its catalog entry, a
-/// listed operation tool repeats the shared `outputSchema`, a UI-bound tool is
-/// not read-only or mismatches `resources/list`, any tool input schema fails
-/// Draft 2020-12 compilation or uses top-level combinators, any parameter
-/// lacks a description or keeps `"default": null`, the instructions and the
-/// descriptions of always-loaded tools total over 4,096 characters, or the
-/// serialized `tools/list` payload exceeds its byte budget for full or
-/// read-only scopes.
+/// newest operation of each catalog family, a read-only token's tool list
+/// differs from the exact read-only subset of the full list, a tool's
+/// description, title, hints, or advertised input parameter keys differ from
+/// its catalog entry, a listed operation tool repeats the shared
+/// `outputSchema`, a UI-bound tool is not read-only or mismatches
+/// `resources/list`, any tool input schema fails Draft 2020-12 compilation or
+/// uses top-level combinators, any parameter lacks a description or keeps
+/// `"default": null`, the instructions and the descriptions of always-loaded
+/// tools total over 4,096 characters, or the serialized `tools/list` payload
+/// exceeds its byte budget for full or read-only scopes.
 ///
 /// # Panics
 ///
@@ -536,10 +537,35 @@ async fn assert_tool_schemas_and_budgets(
     let (read_status, read_reply) = fixture.request("tools/list", json!({}), TOKEN).await?;
     ensure_eq!(read_status, StatusCode::OK);
     let read_result = read_reply.get("result").ok_or("read result")?;
+    let read_tools = read_result
+        .get("tools")
+        .and_then(Value::as_array)
+        .ok_or("read tools")?;
+    let expected_read_tools: Vec<&Value> = tools
+        .iter()
+        .filter(|tool| tool.pointer("/annotations/readOnlyHint") == Some(&json!(true)))
+        .collect();
+    let actual_read_tools: Vec<&Value> = read_tools.iter().collect();
+    ensure!(
+        !expected_read_tools.is_empty() && expected_read_tools.len() < tools.len(),
+        "expected read-only subset ({}) to be non-empty and smaller than full list ({})",
+        expected_read_tools.len(),
+        tools.len()
+    );
+    ensure_eq!(actual_read_tools, expected_read_tools);
+    ensure!(
+        read_tools
+            .iter()
+            .all(|tool| tool.get("outputSchema").is_none())
+    );
     let read_bytes = serde_json::to_vec(read_result)?.len();
     ensure!(
         read_bytes <= MAX_READ_ONLY_BYTES,
         "read-only tools/list serialized to {read_bytes} bytes (limit {MAX_READ_ONLY_BYTES})"
     );
+    fixture.grant("read write")?;
+    let (full_status, full_reply) = fixture.request("tools/list", json!({}), TOKEN).await?;
+    ensure_eq!(full_status, StatusCode::OK);
+    ensure_eq!(full_reply.get("result"), Some(result));
     Ok(())
 }

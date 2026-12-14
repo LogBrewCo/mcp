@@ -569,3 +569,285 @@ async fn assert_tool_schemas_and_budgets(
     ensure_eq!(full_reply.get("result"), Some(result));
     Ok(())
 }
+
+/// Synthetic catalog combining direct aliases, a superseded legacy operation,
+/// and the internal-only activity operation.
+///
+/// # Errors
+/// Returns a JSON serialization error for the synthetic catalog.
+fn alias_catalog() -> TestResult<Vec<u8>> {
+    let read_op = |id: &str, required: &str, header: &str| {
+        json!({
+            "id": id,
+            "info": {
+                "summary": "Synthetic read operation",
+                "permission": "read",
+                "documentation": "https://docs.example/operations",
+                "stability": "stable",
+                "cost": "one read",
+                "safety": "read_only"
+            },
+            "input_schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [required],
+                "properties": {
+                    required: {
+                        "type": "string",
+                        "description": "Required identifier.",
+                        "x-mcp-header": header
+                    }
+                }
+            },
+            "output_schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["count"],
+                "properties": {"count": {"type": "integer"}}
+            }
+        })
+    };
+    let write_op = |id: &str, title: &str, required: &[&str], destructive: bool| {
+        let mut properties = Map::new();
+        for &field in required {
+            drop(properties.insert(
+                field.to_owned(),
+                json!({"type": "string", "description": "Required field."}),
+            ));
+        }
+        if destructive {
+            drop(properties.insert(
+                "confirmation".to_owned(),
+                json!({"type": "string", "minLength": 1_u32, "description": "Confirmation token."}),
+            ));
+        }
+        json!({
+            "id": id,
+            "info": {
+                "summary": "Synthetic write operation",
+                "permission": "write",
+                "documentation": "https://docs.example/operations",
+                "stability": "stable",
+                "cost": "one write",
+                "safety": "write",
+                "title": title,
+                "hints": {
+                    "readOnlyHint": false,
+                    "destructiveHint": destructive,
+                    "idempotentHint": false
+                }
+            },
+            "input_schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": required,
+                "properties": properties
+            },
+            "output_schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["count"],
+                "properties": {"count": {"type": "integer"}}
+            }
+        })
+    };
+    Ok(serde_json::to_vec(&json!({
+        "format_version": 1_i32,
+        "operations": [
+            read_op("issues.preview_filter.v1", "issue_id", "Issue-Id"),
+            write_op("projects.send_test_event.v1", "Send Test Event", &["project_id"], true),
+            write_op("issues.update.v1", "Update an Issue", &["issue_id", "status"], false),
+            write_op("issues.resolve.v1", "Resolve an Issue", &["issue_id"], false),
+            read_op("projects.activity.v1", "project_id", "Project-Id"),
+        ]
+    }))?)
+}
+
+/// Tool names returned by `tools/list` for the currently granted scope.
+///
+/// # Errors
+/// Returns a request or response decoding error.
+async fn listed_tool_names(fixture: &Fixture) -> TestResult<Vec<String>> {
+    let (status, reply) = fixture.request("tools/list", json!({}), TOKEN).await?;
+    ensure_eq!(status, StatusCode::OK);
+    Ok(reply
+        .pointer("/result/tools")
+        .and_then(Value::as_array)
+        .ok_or("tools")?
+        .iter()
+        .filter_map(|tool| tool.get("name").and_then(Value::as_str).map(str::to_owned))
+        .collect())
+}
+
+#[tokio::test]
+/// # Errors
+///
+/// Returns a fixture, request, or JSON error.
+///
+/// Fails if an aliased, superseded, or internal-only tool appears in
+/// `tools/list` for read-only or read-write scopes, if calling an alias skips
+/// input schema validation or write-scope enforcement or routes to the wrong
+/// target operation, or if `projects.activity.v1` becomes callable via
+/// `tools/call`.
+///
+/// # Panics
+///
+/// Panics if the Tokio runtime cannot start.
+async fn unlisted_aliases_stay_hidden_while_routing_with_validation_and_scope() -> TestResult<()> {
+    let fixture = Fixture::with_catalog(alias_catalog()?).await?;
+
+    fixture.grant("read write")?;
+    ensure_eq!(
+        listed_tool_names(&fixture).await?,
+        vec![
+            "issues_preview_filter".to_owned(),
+            "issues_update".to_owned(),
+            "projects_send_test_event".to_owned(),
+        ]
+    );
+
+    fixture.grant("read")?;
+    ensure_eq!(
+        listed_tool_names(&fixture).await?,
+        vec!["issues_preview_filter".to_owned()]
+    );
+
+    let (invalid_read_status, invalid_read) = fixture
+        .request(
+            "tools/call",
+            json!({"name": "issues_similar_events", "arguments": {"unexpected": 1_i32}}),
+            TOKEN,
+        )
+        .await?;
+    ensure_eq!(invalid_read_status, StatusCode::OK);
+    ensure_eq!(
+        invalid_read.pointer("/result/structuredContent/error/code"),
+        Some(&json!("invalid_input"))
+    );
+    ensure_eq!(
+        invalid_read.pointer("/result/structuredContent/error/fields"),
+        Some(&json!([
+            {"field": "/issue_id", "problem": "missing"},
+            {"field": "/unexpected", "problem": "unknown_field"},
+        ]))
+    );
+    ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
+
+    let (header_status, header_reply) = fixture
+        .request_with_headers(
+            "tools/call",
+            json!({"name": "issues_similar_events", "arguments": {"issue_id": "issue-1"}}),
+            TOKEN,
+            &[("Mcp-Param-Issue-Id", "aXNzdWUtMQ")],
+        )
+        .await?;
+    ensure_eq!(header_status, StatusCode::BAD_REQUEST);
+    ensure_eq!(
+        header_reply.pointer("/error/code"),
+        Some(&json!(-32_020_i32))
+    );
+    ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
+
+    let (read_status, read_reply) = fixture
+        .request(
+            "tools/call",
+            json!({"name": "issues_similar_events", "arguments": {"issue_id": "issue-1"}}),
+            TOKEN,
+        )
+        .await?;
+    ensure_eq!(read_status, StatusCode::OK);
+    ensure_eq!(
+        read_reply.pointer("/result/structuredContent/data/count"),
+        Some(&json!(3_i32))
+    );
+
+    for (name, arguments) in [
+        ("projects_test_event_send", json!({"project_id": "proj-1"})),
+        ("issues_resolve", json!({"issue_id": "issue-1"})),
+    ] {
+        let (denied_status, denied) = fixture
+            .request(
+                "tools/call",
+                json!({"name": name, "arguments": arguments}),
+                TOKEN,
+            )
+            .await?;
+        ensure_eq!(denied_status, StatusCode::FORBIDDEN);
+        ensure_eq!(denied.get("error"), Some(&json!("insufficient_scope")));
+    }
+    ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 1);
+
+    fixture.grant("read write")?;
+    let (invalid_write_status, invalid_write) = fixture
+        .request(
+            "tools/call",
+            json!({"name": "projects_test_event_send", "arguments": {"confirmation": 1_i32}}),
+            TOKEN,
+        )
+        .await?;
+    ensure_eq!(invalid_write_status, StatusCode::OK);
+    ensure_eq!(
+        invalid_write.pointer("/result/structuredContent/error/code"),
+        Some(&json!("invalid_input"))
+    );
+    ensure_eq!(
+        invalid_write.pointer("/result/structuredContent/error/fields"),
+        Some(&json!([
+            {"field": "/confirmation", "problem": "wrong_type"},
+            {"field": "/project_id", "problem": "missing"},
+        ]))
+    );
+    ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 1);
+
+    let (write_status, write_reply) = fixture
+        .request(
+            "tools/call",
+            json!({"name": "projects_test_event_send", "arguments": {"project_id": "proj-1", "confirmation": "confirm-1"}}),
+            TOKEN,
+        )
+        .await?;
+    ensure_eq!(write_status, StatusCode::OK);
+    ensure_eq!(
+        write_reply.pointer("/result/structuredContent/data/count"),
+        Some(&json!(3_i32))
+    );
+
+    let (superseded_status, superseded_reply) = fixture
+        .request(
+            "tools/call",
+            json!({"name": "issues_resolve", "arguments": {"issue_id": "issue-1"}}),
+            TOKEN,
+        )
+        .await?;
+    ensure_eq!(superseded_status, StatusCode::OK);
+    ensure_eq!(
+        superseded_reply.pointer("/result/structuredContent/data/count"),
+        Some(&json!(3_i32))
+    );
+
+    for blocked in ["projects_activity", "projects.activity.v1"] {
+        let (blocked_status, blocked_reply) = fixture
+            .request_with_headers(
+                "tools/call",
+                json!({"name": blocked, "arguments": {"project_id": "proj-1"}}),
+                TOKEN,
+                &[("Mcp-Param-Project-Id", "cHJvai0x")],
+            )
+            .await?;
+        ensure_eq!(blocked_status, StatusCode::OK);
+        ensure_eq!(
+            (blocked, blocked_reply.pointer("/error/code")),
+            (blocked, Some(&json!(-32_602_i32)))
+        );
+    }
+
+    ensure_eq!(
+        fixture.state().requests(),
+        vec![
+            json!({"operation": "issues.preview_filter.v1", "input": {"issue_id": "issue-1"}}),
+            json!({"operation": "projects.send_test_event.v1", "input": {"project_id": "proj-1", "confirmation": "confirm-1"}}),
+            json!({"operation": "issues.resolve.v1", "input": {"issue_id": "issue-1"}}),
+        ]
+    );
+    Ok(())
+}

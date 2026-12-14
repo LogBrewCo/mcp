@@ -4,10 +4,22 @@ This file lists the changes in each version of the hosted LogBrew MCP server
 at `https://logbrew.co/mcp`. Versions follow
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.6.0 (2026-12-14)
 
 ### Added
 
+- Read-only MCP Apps views (`SEP-1865`, `text/html;profile=mcp-app`) at
+  `ui://logbrew/issue-detail`, `ui://logbrew/trace-waterfall`,
+  `ui://logbrew/analytics-summary`, and `ui://logbrew/setup-verify`, bound to
+  their matching read tools with strict read-only CSP metadata, plus light and
+  dark SVG and PNG icons in `server.json`, `initialize`, and the Server Card.
+- New catalog operations: `issues.investigate.v18` (affected subjects by
+  kind), `issues.list.v8` (compact issue rows), `issues.similar_events.v1`
+  (message pattern suggestion and 7-day counts), and `analytics.lifecycle.v3`
+  and `analytics.retention.v4` (returning anonymous browsers).
+- The Microsoft 365 and Copilot app package in `microsoft/`, including
+  `manifest.json`, icons, and `mcptools.json`.
+- W3C `traceparent` and `tracestate` propagation across LogBrew API calls.
 - A client on MCP protocol `2026-07-28` can subscribe to new, regressed, and
   reopened issues and fired alert rules of 1 project through the Events
   extension (`io.modelcontextprotocol/events`, SEP-3415). `events/poll` serves
@@ -135,7 +147,7 @@ at `https://logbrew.co/mcp`. Versions follow
 
 ### Security
 
-- The server uses release 3.12.0 of rmcp, the MCP Rust SDK. Release 3.9.0
+- The server uses release 3.12.1 of rmcp, the MCP Rust SDK. Release 3.9.0
   fixed 3 published advisories: RUSTSEC-2026-0457, RUSTSEC-2026-0461, and
   RUSTSEC-2026-0462. Release 3.12.0 no longer needs chrono, so the server
   drops that unmaintained crate (RUSTSEC-2026-0543).

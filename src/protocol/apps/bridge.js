@@ -483,7 +483,7 @@
       id: 1,
       method: "ui/initialize",
       params: {
-        appInfo: { name: config.appName, version: "0.5.0" },
+        appInfo: { name: config.appName, version: "0.6.0" },
         appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
         protocolVersion: PROTOCOL_VERSION
       }

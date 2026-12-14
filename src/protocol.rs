@@ -274,10 +274,16 @@ impl ServerHandler for Tools {
     }
 
     fn get_tool(&self, name: &str) -> Option<Tool> {
-        compatibility_tools(&self.0.catalog)
-            .into_iter()
-            .chain(self.0.tools.iter().cloned())
-            .find(|tool| tool.name == name)
+        if matches!(name, "search" | "execute") {
+            return Some(definition(name, &self.0.catalog));
+        }
+        if let Some(tool) = self.0.tools.iter().find(|tool| tool.name == name) {
+            return Some(tool.clone());
+        }
+        self.0
+            .callable_tool_operation(name)
+            .and_then(|id| self.0.catalog.operation(id))
+            .map(|operation| operation_definition(name, operation))
     }
 
     async fn on_custom_request(
@@ -338,9 +344,7 @@ impl ServerHandler for Tools {
             name => {
                 let operation = self
                     .0
-                    .catalog
-                    .tool_operation(name)
-                    .filter(|&id| id != events::ACTIVITY)
+                    .callable_tool_operation(name)
                     .ok_or_else(|| ErrorData::invalid_params("unknown tool", None))?;
                 (
                     Stage::Execute,
@@ -514,6 +518,14 @@ impl Shared {
         self.resources
             .iter()
             .find(|resource| resource.authority.allows(request))
+    }
+
+    /// The operation a tool name runs, resolving unlisted and aliased tools
+    /// while excluding internal-only operations.
+    pub(super) fn callable_tool_operation(&self, name: &str) -> Option<&str> {
+        self.catalog
+            .tool_operation(name)
+            .filter(|&id| id != events::ACTIVITY)
     }
 }
 

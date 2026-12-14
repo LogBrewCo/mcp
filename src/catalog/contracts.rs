@@ -181,6 +181,46 @@ pub(super) fn tool_names(order: &[(String, bool)]) -> Result<Vec<(String, String
         .collect()
 }
 
+/// Direct legacy aliases sharing the canonical target tool's input schema.
+const DIRECT_TOOL_ALIASES: [(&str, &str); 3] = [
+    ("projects_test_event_send", "projects_send_test_event"),
+    ("issues_similar_events", "issues_preview_filter"),
+    ("analytics_segments_compare", "analytics_compare_segments"),
+];
+
+/// Superseded legacy tools kept callable when their own operation stays in
+/// the catalog, hidden from `tools/list` once their replacement is present.
+const SUPERSEDED_TOOLS: [(&str, &str); 9] = [
+    ("issues_resolve", "issues_update"),
+    ("issues_reopen", "issues_update"),
+    ("issues_set_priority", "issues_update"),
+    ("issues_assign", "issues_update"),
+    ("issues_unassign", "issues_update"),
+    ("issues_owners", "issues_get_owners"),
+    ("issues_ownership", "issues_get_owners"),
+    ("metrics_list", "metrics_query"),
+    ("metrics_series", "metrics_query"),
+];
+
+/// Canonical target tool name when `name` is a direct legacy alias sharing the
+/// target operation's input schema.
+pub(super) fn resolve_tool_alias(name: &str) -> Option<&'static str> {
+    DIRECT_TOOL_ALIASES
+        .iter()
+        .find(|&&(alias, _)| alias == name)
+        .map(|&(_, target)| target)
+}
+
+/// Canonical replacement tool name that hides `name` from `tools/list` when
+/// present in the loaded catalog.
+pub(super) fn superseded_tool(name: &str) -> Option<&'static str> {
+    DIRECT_TOOL_ALIASES
+        .iter()
+        .chain(&SUPERSEDED_TOOLS)
+        .find(|&&(alias, _)| alias == name)
+        .map(|&(_, target)| target)
+}
+
 /// The fields of `value` that fail `schema`, at most [`FIELD_PROBLEMS`].
 ///
 /// Fields come in field order. A field whose path has a segment outside 1 to

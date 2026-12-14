@@ -13,8 +13,8 @@ use crate::{
 mod contracts;
 
 use contracts::{
-    compile_entries, decode_operations, discovery_order, optional_text, problems, tool_name,
-    tool_names, validate,
+    compile_entries, decode_operations, discovery_order, optional_text, problems,
+    resolve_tool_alias, superseded_tool, tool_name, tool_names, validate,
 };
 
 const CATALOG_BYTES: usize = 8 << 20;
@@ -166,17 +166,36 @@ impl Catalog {
         &self.digest
     }
 
-    /// Each tool name with the newest operation of its family, in discovery order.
+    /// Operation record for an exact identifier, if present in the catalog.
+    pub(crate) fn operation(&self, id: &str) -> Option<&Operation> {
+        self.entries.get(id).map(|entry| &entry.operation)
+    }
+
+    /// Each listed tool name with the newest operation of its family, in
+    /// discovery order, omitting legacy tools superseded by a canonical
+    /// replacement present in the catalog.
     pub fn tools(&self) -> impl Iterator<Item = (&str, &Operation)> {
         self.tools.iter().filter_map(|tool| {
+            if superseded_tool(&tool.0).is_some_and(|target| {
+                target != tool.0 && self.direct_tool_operation(target).is_some()
+            }) {
+                return None;
+            }
             self.entries
                 .get(&tool.1)
                 .map(|entry| (tool.0.as_str(), &entry.operation))
         })
     }
 
-    /// The operation that a tool name runs, if the name is an operation tool.
+    /// The operation that a tool name runs, resolving direct legacy aliases
+    /// without allocating.
     pub(crate) fn tool_operation(&self, name: &str) -> Option<&str> {
+        self.direct_tool_operation(name).or_else(|| {
+            resolve_tool_alias(name).and_then(|target| self.direct_tool_operation(target))
+        })
+    }
+
+    fn direct_tool_operation(&self, name: &str) -> Option<&str> {
         self.tools
             .iter()
             .find(|tool| tool.0 == name)

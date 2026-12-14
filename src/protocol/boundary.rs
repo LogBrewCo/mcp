@@ -277,7 +277,7 @@ async fn prepared_request(
             Some("execute") => value
                 .pointer("/params/arguments/operation")
                 .and_then(Value::as_str),
-            Some(name) => shared.catalog.tool_operation(name),
+            Some(name) => shared.callable_tool_operation(name),
             None => None,
         };
         // MCP runtime insufficient-scope handling: refuse a write operation

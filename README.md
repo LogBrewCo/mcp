@@ -12,6 +12,13 @@ The earlier URL, `https://mcp.logbrew.co/mcp`, keeps working, so a client
 that already uses it needs no change. Each URL is its own protected resource:
 reconnect with the new URL to move a client to it.
 
+[LogBrew](https://logbrew.co) collects errors, logs, traces, metrics, and
+product analytics for developers and AI agents. Every account starts with a
+generous free tier, no card needed: 100,000 errors, 50 GB of logs and actions,
+50 GB of app metrics, 50 million trace spans per month, 30-day retention, and
+unlimited team members and projects. See
+[LogBrew pricing](https://logbrew.co/en/pricing) for current plan limits.
+
 - **Transport:** Streamable HTTP. The server accepts MCP protocol versions
   `2026-07-28`, `2025-11-25` and `2025-06-18`.
 - **Authorization:** OAuth. Your client opens the LogBrew authorization page,
@@ -166,8 +173,9 @@ capability and no events methods.
 Any MCP client that completes LogBrew authorization can connect. The client can
 publish a client ID metadata document or register dynamically.
 
-[Connect an AI agent with MCP](https://docs.logbrew.co/guides/mcp) shows the
-setup for many clients. For example, in Claude Code:
+[Connect an AI agent with MCP](https://docs.logbrew.co/guides/mcp) and the
+[MCP client setup guides](https://docs.logbrew.co/guides/mcp-clients) show how
+to connect any compatible MCP client. For example, in Claude Code:
 
 ```sh
 claude mcp add --transport http logbrew https://logbrew.co/mcp
@@ -217,6 +225,32 @@ new `mcptools.json` with this command, then correct the count in
 ```sh
 LOGBREW_MCP_WRITE_MCPTOOLS=1 cargo test --test http_protocol microsoft::
 ```
+
+## Agent discovery and related resources
+
+Machine-readable discovery documents and directory entries for LogBrew:
+
+| Resource | URL |
+| --- | --- |
+| LogBrew website | [logbrew.co](https://logbrew.co) |
+| Pricing and free tier | [logbrew.co/en/pricing](https://logbrew.co/en/pricing) |
+| MCP server guide | [docs.logbrew.co/guides/mcp](https://docs.logbrew.co/guides/mcp) |
+| MCP client setup guides | [docs.logbrew.co/guides/mcp-clients](https://docs.logbrew.co/guides/mcp-clients) |
+| Agent Card | [logbrew.co/.well-known/agent-card.json](https://logbrew.co/.well-known/agent-card.json) |
+| Documentation index (`llms.txt`) | [docs.logbrew.co/llms.txt](https://docs.logbrew.co/llms.txt) |
+| Agent skill entry point | [docs.logbrew.co/skill.md](https://docs.logbrew.co/skill.md) |
+| APIs.io provider listing | [apis.io/providers/logbrew](https://apis.io/providers/logbrew/) |
+| Tessl skills registry | [tessl.io/registry/logbrew/logbrew](https://tessl.io/registry/logbrew/logbrew) |
+
+Related LogBrew repositories:
+
+| Repository | Purpose |
+| --- | --- |
+| [LogBrewCo/cli](https://github.com/LogBrewCo/cli) | The `logbrew` CLI with JSON output for scripts and AI agents |
+| [LogBrewCo/sdk](https://github.com/LogBrewCo/sdk) | Official SDKs for sending errors, logs, traces, metrics, and actions |
+| [LogBrewCo/docs](https://github.com/LogBrewCo/docs) | Source for LogBrew product and integration documentation |
+| [LogBrewCo/observability](https://github.com/LogBrewCo/observability) | Agent skills and coding-agent plugins |
+| [LogBrewCo/homebrew-tap](https://github.com/LogBrewCo/homebrew-tap) | Homebrew formula for installing the `logbrew` CLI |
 
 ## Operation reference
 

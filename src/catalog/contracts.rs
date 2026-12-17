@@ -27,6 +27,7 @@ pub(super) fn compile_entries(
             input: compile(&operation.input_schema)?,
             output: compile(&operation.output_schema)?,
             operation,
+            toolset_index: 0,
         };
         if entries.insert(entry.operation.id.clone(), entry).is_some() {
             return Err(Kind::Configuration.into());

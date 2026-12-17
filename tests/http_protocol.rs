@@ -88,6 +88,8 @@ mod upstream_encoding;
 mod upstream_trailers;
 #[path = "cases/upstream_transport.rs"]
 mod upstream_transport;
+#[path = "cases/url_filters.rs"]
+mod url_filters;
 #[path = "cases/write_scope.rs"]
 mod write_scope;
 

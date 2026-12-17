@@ -94,6 +94,44 @@ struct Entry {
     operation: Operation,
     input: jsonschema::Validator,
     output: jsonschema::Validator,
+    toolset_index: u8,
+}
+
+/// Compact bitset of canonical catalog toolset indices (at most 256 operations).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct ToolsetFilter([u64; 4]);
+
+impl ToolsetFilter {
+    /// Record one toolset index in the filter.
+    pub(crate) fn insert(&mut self, index: u8) {
+        let word = usize::from(index.wrapping_shr(6));
+        let bit = 1_u64.wrapping_shl(u32::from(index & 63));
+        if let Some(slot) = self.0.get_mut(word) {
+            *slot |= bit;
+        }
+    }
+
+    /// Whether the filter includes the toolset index.
+    #[must_use]
+    pub(crate) fn contains(self, index: u8) -> bool {
+        let word = usize::from(index.wrapping_shr(6));
+        let bit = 1_u64.wrapping_shl(u32::from(index & 63));
+        self.0.get(word).is_some_and(|slot| (slot & bit) != 0)
+    }
+}
+
+/// Request-scoped URL filter restricting read-only mode and active toolsets.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct OperationFilter {
+    pub(crate) read_only: bool,
+    pub(crate) toolsets: Option<ToolsetFilter>,
+}
+
+impl OperationFilter {
+    pub(crate) const NONE: Self = Self {
+        read_only: false,
+        toolsets: None,
+    };
 }
 
 /// Catalog definitions and compiled validators cannot change while serving.
@@ -104,6 +142,8 @@ pub struct Catalog {
     order: Vec<(String, bool)>,
     /// One tool per family in discovery order: its name and newest operation.
     tools: Vec<(String, String)>,
+    /// Canonical sorted toolset names (first `.`-delimited segment of each operation ID).
+    toolsets: Vec<String>,
     digest: String,
 }
 
@@ -120,7 +160,22 @@ impl Catalog {
         }
         let value = strict_json::object(bytes, CATALOG_BYTES)
             .map_err(Failure::redact(Kind::Configuration))?;
-        let entries = compile_entries(decode_operations(&value)?)?;
+        let mut entries = compile_entries(decode_operations(&value)?)?;
+        let mut toolsets: Vec<String> = entries
+            .keys()
+            .filter_map(|id| id.split('.').next().map(str::to_owned))
+            .collect();
+        toolsets.sort();
+        toolsets.dedup();
+        for (id, entry) in &mut entries {
+            let prefix = id.split('.').next().ok_or(Kind::Configuration)?;
+            let position = toolsets
+                .binary_search_by(|name| name.as_str().cmp(prefix))
+                .ok()
+                .ok_or(Kind::Configuration)?;
+            entry.toolset_index =
+                u8::try_from(position).map_err(Failure::redact(Kind::Configuration))?;
+        }
         let definitions: Vec<&Operation> = entries.values().map(|entry| &entry.operation).collect();
         let encoded = serde_json::to_vec(&json!({"operations":definitions,"format_version":1_u32}))
             .map_err(Failure::redact(Kind::Configuration))?;
@@ -135,6 +190,7 @@ impl Catalog {
             entries,
             order,
             tools,
+            toolsets,
             digest,
         }))
     }
@@ -169,6 +225,49 @@ impl Catalog {
     /// Operation record for an exact identifier, if present in the catalog.
     pub(crate) fn operation(&self, id: &str) -> Option<&Operation> {
         self.entries.get(id).map(|entry| &entry.operation)
+    }
+
+    /// Canonical toolset index for an exact toolset group name, if present in the catalog.
+    pub(crate) fn toolset_index(&self, name: &str) -> Option<u8> {
+        let position = self
+            .toolsets
+            .binary_search_by(|group| group.as_str().cmp(name))
+            .ok()?;
+        u8::try_from(position).ok()
+    }
+
+    /// Toolset index of an exact operation identifier, if present in the catalog.
+    pub(crate) fn operation_toolset_index(&self, id: &str) -> Option<u8> {
+        self.entries.get(id).map(|entry| entry.toolset_index)
+    }
+
+    /// Whether an operation belongs to the requested toolset filter (or any toolset when omitted).
+    pub(crate) fn allows_toolset(&self, id: &str, toolsets: Option<ToolsetFilter>) -> bool {
+        let Some(toolsets) = toolsets else {
+            return true;
+        };
+        self.entries
+            .get(id)
+            .is_some_and(|entry| toolsets.contains(entry.toolset_index))
+    }
+
+    /// Enforce request-scoped toolset and read-only filters before validation or execution.
+    ///
+    /// # Errors
+    /// Rejects malformed or unknown operations, operations outside the requested toolsets,
+    /// and write operations on a read-only URL.
+    pub(crate) fn check_filter(&self, id: &str, filter: OperationFilter) -> Result<(), Failure> {
+        let entry = self.selected(id)?;
+        if filter
+            .toolsets
+            .is_some_and(|toolsets| !toolsets.contains(entry.toolset_index))
+        {
+            return Err(Kind::UnknownOperation.into());
+        }
+        if filter.read_only && entry.operation.info.permission == WRITE_SCOPE {
+            return Err(Kind::PermissionDenied.into());
+        }
+        Ok(())
     }
 
     /// Each listed tool name with the newest operation of its family, in
@@ -226,9 +325,22 @@ impl Catalog {
     /// Rejects invalid search arguments, a cursor that is not a match of the same
     /// search, or unknown selected operations.
     pub fn search(&self, arguments: &Value) -> Result<Value, Failure> {
+        self.search_filtered(arguments, OperationFilter::NONE)
+    }
+
+    /// Filtered variant of [`Self::search`] scoped by URL toolsets and read-only mode.
+    ///
+    /// # Errors
+    /// Rejects invalid search arguments, a cursor outside the filtered matches,
+    /// or unknown or filtered-out selected operations.
+    pub(crate) fn search_filtered(
+        &self,
+        arguments: &Value,
+        filter: OperationFilter,
+    ) -> Result<Value, Failure> {
         let fields = arguments.as_object().ok_or(Kind::InvalidInput)?;
         if fields.contains_key("operation") {
-            return self.contract(fields);
+            return self.contract(fields, filter);
         }
         if fields
             .keys()
@@ -255,7 +367,11 @@ impl Catalog {
             .iter()
             .filter(|entry| every_version || entry.1)
             .filter_map(|entry| {
-                let operation = &self.entries.get(&entry.0)?.operation;
+                let entry = self.entries.get(&entry.0)?;
+                if !entry_allowed(entry, filter) {
+                    return None;
+                }
+                let operation = &entry.operation;
                 Some((relevance(&words, operation)?, operation))
             })
             .collect();
@@ -291,8 +407,13 @@ impl Catalog {
     /// output schema only when `output_schema` is true.
     ///
     /// # Errors
-    /// Rejects other fields, a non-boolean `output_schema`, or an unknown operation.
-    fn contract(&self, fields: &serde_json::Map<String, Value>) -> Result<Value, Failure> {
+    /// Rejects other fields, a non-boolean `output_schema`, or an unknown or
+    /// filtered-out operation.
+    fn contract(
+        &self,
+        fields: &serde_json::Map<String, Value>,
+        filter: OperationFilter,
+    ) -> Result<Value, Failure> {
         if fields
             .keys()
             .any(|key| !matches!(key.as_str(), "operation" | "output_schema"))
@@ -307,7 +428,11 @@ impl Catalog {
             .get("output_schema")
             .map_or(Some(false), Value::as_bool)
             .ok_or(Kind::InvalidInput)?;
-        let operation = &self.selected(id)?.operation;
+        let entry = self.selected(id)?;
+        if !entry_allowed(entry, filter) {
+            return Err(Kind::UnknownOperation.into());
+        }
+        let operation = &entry.operation;
         serde_json::to_value(Contract {
             id: &operation.id,
             info: &operation.info,
@@ -368,6 +493,16 @@ impl Catalog {
             .get(id)
             .ok_or_else(|| Kind::UnknownOperation.into())
     }
+}
+
+/// Whether a catalog entry is visible under the active URL filter.
+fn entry_allowed(entry: &Entry, filter: OperationFilter) -> bool {
+    if filter.read_only && entry.operation.info.permission == WRITE_SCOPE {
+        return false;
+    }
+    filter
+        .toolsets
+        .is_none_or(|toolsets| toolsets.contains(entry.toolset_index))
 }
 
 /// How an operation matches every search word, best first.

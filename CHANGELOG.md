@@ -4,6 +4,19 @@ This file lists the changes in each version of the hosted LogBrew MCP server
 at `https://logbrew.co/mcp`. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## 0.6.1 (2026-12-17)
+
+### Added
+
+- Read-only endpoint URL filtering through `/mcp/readonly`, `?readonly=true`,
+  and `?readonly=1`. These routes hide write tools from `tools/list` and
+  `search`, and reject write calls in-band with `permission_denied` before
+  contacting the upstream API.
+- Toolset query filtering through `?toolsets=<comma-separated groups>`
+  validated against the canonical operation groups in `catalog/operations.json`.
+  `tools/list`, `search`, and `execute` return only operations in the requested
+  groups. Unknown groups or malformed query strings return HTTP 400.
+
 ## 0.6.0 (2026-12-14)
 
 ### Added

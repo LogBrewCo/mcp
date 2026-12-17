@@ -554,8 +554,14 @@ authorization server or the API for them. Every other request without a token,
 every tool call included, gets HTTP 401 with the challenge. Adding
 `?auth=required` to the endpoint URL requires a valid bearer token on every
 method, including `initialize` and `tools/list`, and returns HTTP 401 with the
-same challenge when no token is sent. Other query parameters on the MCP
-endpoint return HTTP 400. Every request with a token, and every tool
+same challenge when no token is sent. Adding `?readonly=true`, `?readonly=1`, or
+the `/readonly` path suffix (for example, `https://logbrew.co/mcp/readonly`)
+restricts `tools/list`, `search`, and execution to read-only operations and
+rejects write operations in-band with `permission_denied`. Adding
+`?toolsets=<comma-separated groups>` (for example, `?toolsets=issues,logs`)
+restricts `tools/list`, `search`, and execution to those canonical operation
+groups from `catalog/operations.json`. These parameters can be combined. Other
+query parameters or unknown toolset names on the MCP endpoint return HTTP 400. Every request with a token, and every tool
 call, needs the delegated `read` scope. An operation whose permission is `write` also needs the
 separately granted `write` scope. With a token that has no `write` scope,
 `tools/list` leaves out the tools of `write` operations. Without `write`, a call to a write operation, by

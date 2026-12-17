@@ -44,7 +44,7 @@ use tools::{definition, envelope, operation_definition};
 use crate::{
     Failure, REQUEST_BYTES,
     admission::{Admission, Limiter},
-    catalog::Catalog,
+    catalog::{Catalog, OperationFilter, ToolsetFilter},
     error::Kind,
     telemetry::{IncomingTrace, Outcome, SpanContext, Stage, Telemetry, TraceHeaders},
     upstream::{Principal, READ_SCOPE, Upstream, WRITE_SCOPE, canonical_https},
@@ -96,8 +96,14 @@ struct Shared {
     catalog: Arc<Catalog>,
     /// The listed tools: one per operation family, built once from the catalog.
     tools: Vec<Tool>,
+    /// Toolset index aligned with `tools`.
+    tool_toolsets: Vec<u8>,
     /// The read-only subset of `tools`, built once from the catalog.
     read_only_tools: Vec<Tool>,
+    /// Toolset index aligned with `read_only_tools`.
+    read_only_toolsets: Vec<u8>,
+    /// Canonical toolsets that have at least one callable (non-internal) operation.
+    callable_toolsets: ToolsetFilter,
     /// Static read-only MCP Apps (`ui://`) resources advertised by `resources/list`.
     ui_resources: Vec<McpResource>,
     /// The published agent skills that clients on 2026-07-28 and later list.
@@ -110,6 +116,7 @@ struct Shared {
     resources: Vec<Resource>,
     issuer: String,
     path: String,
+    readonly_path: String,
     metadata_path: String,
     server_card_path: String,
     slots: Arc<Semaphore>,
@@ -205,17 +212,28 @@ impl ServerHandler for Tools {
                 None,
             )));
         }
-        // A token without `write` gets only the tools it can run. A client
-        // without a token sees every tool, so it can show them before sign-in.
-        let read_only = context
+        // A token without `write`, or a read-only URL, gets only read-only tools.
+        // A client without a token on the default endpoint sees every tool before sign-in.
+        let filter = request_filter(&context);
+        let token_read_only = context
             .extensions
             .get::<axum::http::request::Parts>()
             .and_then(|parts| parts.extensions.get::<Authority>())
             .is_some_and(|authority| !authority.principal.write);
-        let tools = if read_only {
-            self.0.read_only_tools.clone()
+        let read_only = filter.read_only || token_read_only;
+        let (base_tools, base_toolsets) = if read_only {
+            (&self.0.read_only_tools, &self.0.read_only_toolsets)
         } else {
-            self.0.tools.clone()
+            (&self.0.tools, &self.0.tool_toolsets)
+        };
+        let tools = match filter.toolsets {
+            None => base_tools.clone(),
+            Some(toolsets) => base_tools
+                .iter()
+                .zip(base_toolsets)
+                .filter(|&(_, &index)| toolsets.contains(index))
+                .map(|(tool, _)| tool.clone())
+                .collect(),
         };
         core::future::ready(Ok(ListToolsResult::with_all_items(tools)))
     }
@@ -364,12 +382,13 @@ impl ServerHandler for Tools {
             .get("operation")
             .and_then(Value::as_str)
             .and_then(|id| measurement.operation(id));
+        let filter = request_filter(&context);
         let finished = if stage == Stage::Execute {
             let trace = measurement.outbound_trace(request_trace.map(|trace| &trace.incoming));
-            let execution = self.execute(&arguments, &context, trace);
+            let execution = self.execute(&arguments, &context, filter, trace);
             context.ct.run_until_cancelled(execution).await
         } else {
-            Some(self.0.catalog.search(&arguments))
+            Some(self.0.catalog.search_filtered(&arguments, filter))
         };
         let outcome = finished
             .as_ref()
@@ -407,6 +426,7 @@ impl Tools {
         &self,
         arguments: &Value,
         context: &RequestContext<RoleServer>,
+        filter: OperationFilter,
         trace: TraceHeaders,
     ) -> Result<Value, Failure> {
         let fields = arguments.as_object().ok_or(Kind::InvalidInput)?;
@@ -418,6 +438,7 @@ impl Tools {
             .and_then(Value::as_str)
             .ok_or(Kind::InvalidInput)?;
         let input = fields.get("input").ok_or(Kind::InvalidInput)?;
+        self.0.catalog.check_filter(operation, filter)?;
         self.0.catalog.input(operation, input)?;
         let authority = context
             .extensions
@@ -426,7 +447,8 @@ impl Tools {
             .ok_or(Kind::Unavailable)?;
         // The HTTP boundary already answers this with a scope challenge; keep the
         // check beside the API call so no other path can run a write operation.
-        if self.0.catalog.needs_write(operation) && !authority.principal.write {
+        if self.0.catalog.needs_write(operation) && (filter.read_only || !authority.principal.write)
+        {
             return Err(Kind::PermissionDenied.into());
         }
         let data = self
@@ -527,6 +549,13 @@ impl Shared {
             .tool_operation(name)
             .filter(|&id| id != events::ACTIVITY)
     }
+
+    /// Canonical toolset index for a callable toolset name in the active catalog.
+    pub(super) fn toolset_index(&self, name: &str) -> Option<u8> {
+        self.catalog
+            .toolset_index(name)
+            .filter(|&index| self.callable_toolsets.contains(index))
+    }
 }
 
 /// Construct a stateless router without contacting any service or opening a listener.
@@ -571,6 +600,7 @@ pub fn router(
         parsed.push(resource);
     }
     let path = shared_path.ok_or(Kind::Configuration)?;
+    let readonly_path = format!("{}/readonly", path.trim_end_matches('/'));
     let metadata_path = format!("/.well-known/oauth-protected-resource{path}");
     let server_card_path = format!("{path}/server-card");
     let origins: Vec<String> = hosts.iter().map(|host| format!("https://{host}")).collect();
@@ -583,20 +613,36 @@ pub fn router(
     let telemetry = upstream.telemetry();
     telemetry.register_catalog(&catalog);
     let mut tools = Vec::new();
+    let mut tool_toolsets = Vec::new();
     let mut read_only_tools = Vec::new();
+    let mut read_only_toolsets = Vec::new();
     for (name, operation) in catalog
         .tools()
         .filter(|(_, operation)| operation.id != events::ACTIVITY)
     {
+        let toolset = catalog
+            .operation_toolset_index(&operation.id)
+            .ok_or(Kind::Configuration)?;
         let tool = operation_definition(name, operation);
         if !catalog.needs_write(&operation.id) {
             read_only_tools.push(tool.clone());
+            read_only_toolsets.push(toolset);
         }
         tools.push(tool);
+        tool_toolsets.push(toolset);
+    }
+    let mut callable_toolsets = ToolsetFilter::default();
+    for id in catalog.operation_ids().filter(|&id| id != events::ACTIVITY) {
+        if let Some(index) = catalog.operation_toolset_index(id) {
+            callable_toolsets.insert(index);
+        }
     }
     let shared = Arc::new(Shared {
         tools,
+        tool_toolsets,
         read_only_tools,
+        read_only_toolsets,
+        callable_toolsets,
         ui_resources: apps::resources(),
         skills: agent_skills::skills()?,
         catalog,
@@ -606,20 +652,29 @@ pub fn router(
         resources: parsed,
         issuer,
         path: path.clone(),
+        readonly_path: readonly_path.clone(),
         metadata_path: metadata_path.clone(),
         server_card_path: server_card_path.clone(),
         slots: Arc::new(Semaphore::new(64)),
         limiter,
         telemetry,
     });
+    let session_manager = Arc::new(LocalSessionManager::default());
     let captured = Arc::clone(&shared);
     let service = StreamableHttpService::new(
         move || Ok(Tools(Arc::clone(&captured))),
-        Arc::new(LocalSessionManager::default()),
+        Arc::clone(&session_manager),
+        config.clone(),
+    );
+    let readonly_captured = Arc::clone(&shared);
+    let readonly_service = StreamableHttpService::new(
+        move || Ok(Tools(Arc::clone(&readonly_captured))),
+        session_manager,
         config,
     );
     Ok(Router::new()
         .route_service(&path, service)
+        .route_service(&readonly_path, readonly_service)
         .route(&metadata_path, any(metadata))
         .route(&server_card_path, any(server_card))
         .route(ROBOTS_PATH, get(async || ROBOTS))
@@ -641,6 +696,16 @@ releases_list or releases_investigate. For product analytics, start with analyti
 Filter list calls with project_id, environment, service_name, since, or until before paging with \
 next_cursor. Read-only connections list only read tools. Write tools need the write scope, and \
 destructive tools such as issues_archive require a confirming second call.";
+
+/// URL filter attached by the HTTP boundary middleware, defaulting to unfiltered.
+fn request_filter(context: &RequestContext<RoleServer>) -> OperationFilter {
+    context
+        .extensions
+        .get::<axum::http::request::Parts>()
+        .and_then(|parts| parts.extensions.get::<OperationFilter>())
+        .copied()
+        .unwrap_or(OperationFilter::NONE)
+}
 
 /// Whether a list request supplied a pagination cursor, valid or malformed.
 fn has_cursor(

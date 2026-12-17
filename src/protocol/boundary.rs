@@ -19,7 +19,9 @@ use super::{
 use crate::{
     REQUEST_BYTES,
     admission::Ticket,
-    bearer, deadline,
+    bearer,
+    catalog::{OperationFilter, ToolsetFilter},
+    deadline,
     error::Kind,
     json as strict_json, responses,
     telemetry::{IncomingTrace, Outcome, Stage, TraceHeaders},
@@ -29,6 +31,13 @@ use crate::{
 
 const DISCOVERY_CACHE_CONTROL: &str = "public, max-age=300, s-maxage=3600";
 const NO_STORE: &str = "no-store";
+const MAX_QUERY_BYTES: usize = 512;
+
+#[derive(Clone, Copy)]
+struct EndpointQuery {
+    auth_required: bool,
+    filter: OperationFilter,
+}
 
 pub(super) async fn boundary(
     State(shared): State<Arc<Shared>>,
@@ -68,28 +77,31 @@ pub(super) async fn boundary(
 
 async fn guarded(
     shared: &Shared,
-    request: Request,
+    mut request: Request,
     next: Next,
     introspect_trace: TraceHeaders,
 ) -> Response {
     let Some(resource) = valid_host_origin(shared, &request) else {
         return (StatusCode::FORBIDDEN, "invalid host or origin").into_response();
     };
-    if request.uri().path() != shared.path {
+    let path = request.uri().path();
+    let path_readonly = if path == shared.path {
+        false
+    } else if path == shared.readonly_path {
+        true
+    } else {
         return next.run(request).await;
-    }
-    let auth_required = match request.uri().query() {
-        None => false,
-        Some("auth=required") => true,
-        Some(_) => {
-            return transport::json_error(
-                StatusCode::BAD_REQUEST,
-                "invalid_request",
-                "Only the auth=required query parameter is accepted on the MCP endpoint.",
-                "Remove unsupported query parameters from the URL and send parameters in the JSON-RPC body.",
-            );
-        }
     };
+    let Some(endpoint) = parse_endpoint_query(shared, path_readonly, request.uri().query()) else {
+        return transport::json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "The MCP endpoint query parameters are invalid or unsupported.",
+            "Use only auth=required, readonly=true, readonly=1, or toolsets=<comma-separated groups> with valid catalog toolset names.",
+        );
+    };
+    let _previous_filter: Option<OperationFilter> =
+        request.extensions_mut().insert(endpoint.filter);
     // Admission comes before a request slot or introspection is spent.
     let peer = request
         .extensions()
@@ -115,7 +127,7 @@ async fn guarded(
     let response = authorized(
         shared,
         resource,
-        auth_required,
+        endpoint,
         request,
         next,
         ticket,
@@ -128,7 +140,7 @@ async fn guarded(
 async fn authorized(
     shared: &Shared,
     resource: &Resource,
-    auth_required: bool,
+    endpoint: EndpointQuery,
     mut request: Request,
     next: Next,
     ticket: Ticket,
@@ -137,12 +149,15 @@ async fn authorized(
     let token = match bearer::parse(request.headers()) {
         Ok(token) => Zeroizing::new(token.to_owned()),
         Err(bearer::Rejection::Missing) => {
-            if auth_required {
+            if endpoint.auth_required {
                 return unauthorized(resource);
             }
             let work = async {
                 match public_request(request).await {
-                    Some(request) => prepared_request(shared, resource, false, request, next).await,
+                    Some(request) => {
+                        prepared_request(shared, resource, false, endpoint.filter, request, next)
+                            .await
+                    }
                     None => unauthorized(resource),
                 }
             };
@@ -184,7 +199,7 @@ async fn authorized(
             principal,
             token: Arc::new(token),
         }));
-        prepared_request(shared, resource, write, request, next).await
+        prepared_request(shared, resource, write, endpoint.filter, request, next).await
     };
     deadline::within(Duration::from_secs(10), work)
         .await
@@ -239,6 +254,7 @@ async fn prepared_request(
     shared: &Shared,
     resource: &Resource,
     write: bool,
+    filter: OperationFilter,
     mut request: Request,
     next: Next,
 ) -> Response {
@@ -282,7 +298,16 @@ async fn prepared_request(
         };
         // MCP runtime insufficient-scope handling: refuse a write operation
         // without the `write` scope before the tool runs or the API is contacted.
-        if !write && call && operation.is_some_and(|id| shared.catalog.needs_write(id)) {
+        // When the URL filter already blocks the operation (read-only URL or
+        // excluded toolset), let the tool handler reject it in-band instead of
+        // issuing an OAuth write-scope challenge.
+        if !write
+            && !filter.read_only
+            && call
+            && operation.is_some_and(|id| {
+                shared.catalog.needs_write(id) && shared.catalog.allows_toolset(id, filter.toolsets)
+            })
+        {
             return transport::json_error_with_header(
                 StatusCode::FORBIDDEN,
                 header::WWW_AUTHENTICATE,
@@ -319,6 +344,77 @@ async fn prepared_request(
     }
     let response = transport::restore_id(original_id, next.run(request).await).await;
     transport::fixed_header_error(response).await
+}
+
+/// Parse and validate MCP endpoint query parameters (`auth`, `readonly`, `toolsets`).
+fn parse_endpoint_query(
+    shared: &Shared,
+    path_readonly: bool,
+    query: Option<&str>,
+) -> Option<EndpointQuery> {
+    let Some(raw) = query else {
+        return Some(EndpointQuery {
+            auth_required: false,
+            filter: OperationFilter {
+                read_only: path_readonly,
+                toolsets: None,
+            },
+        });
+    };
+    if raw.is_empty() || raw.len() > MAX_QUERY_BYTES {
+        return None;
+    }
+    let mut auth_required = false;
+    let mut seen_auth = false;
+    let mut query_readonly = false;
+    let mut seen_readonly = false;
+    let mut toolsets: Option<ToolsetFilter> = None;
+    for pair in raw.split('&') {
+        if pair.is_empty() {
+            return None;
+        }
+        let (key, value) = pair.split_once('=')?;
+        if value.is_empty() {
+            return None;
+        }
+        match key {
+            "auth" if !seen_auth && value == "required" => {
+                seen_auth = true;
+                auth_required = true;
+            }
+            "readonly" if !seen_readonly && matches!(value, "true" | "1") => {
+                seen_readonly = true;
+                query_readonly = true;
+            }
+            "toolsets" if toolsets.is_none() => {
+                toolsets = Some(parse_toolsets(shared, value)?);
+            }
+            _ => return None,
+        }
+    }
+    Some(EndpointQuery {
+        auth_required,
+        filter: OperationFilter {
+            read_only: path_readonly || query_readonly,
+            toolsets,
+        },
+    })
+}
+
+/// Parse a comma-separated list of canonical catalog toolset names.
+fn parse_toolsets(shared: &Shared, value: &str) -> Option<ToolsetFilter> {
+    let normalized = value.replace("%2C", ",").replace("%2c", ",");
+    let mut filter = ToolsetFilter::default();
+    let mut count = 0_usize;
+    for name in normalized.split(',') {
+        if name.is_empty() {
+            return None;
+        }
+        let index = shared.toolset_index(name)?;
+        filter.insert(index);
+        count = count.saturating_add(1);
+    }
+    (count > 0).then_some(filter)
 }
 
 /// The resource the request's host and origin select, unless a cross-site

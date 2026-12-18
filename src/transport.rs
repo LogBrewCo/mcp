@@ -187,13 +187,21 @@ pub fn rejected_json(bytes: &[u8]) -> Response {
 }
 
 fn rpc_error(body: &Value, code: i32, message: &str) -> Response {
+    rpc_error_response(StatusCode::BAD_REQUEST, body, code, message)
+}
+
+pub fn invalid_params(status: StatusCode, body: &Value) -> Response {
+    rpc_error_response(status, body, -32_602_i32, "invalid method parameters")
+}
+
+fn rpc_error_response(status: StatusCode, body: &Value, code: i32, message: &str) -> Response {
     let mut error = json!({"jsonrpc":"2.0","error":{"code":code,"message":message}});
     if let Some(id) = body.get("id").filter(|id| valid_id(id))
         && let Some(fields) = error.as_object_mut()
     {
         drop(fields.insert("id".to_owned(), id.clone()));
     }
-    (StatusCode::BAD_REQUEST, Json(error)).into_response()
+    (status, Json(error)).into_response()
 }
 
 fn acceptable(headers: &HeaderMap) -> bool {

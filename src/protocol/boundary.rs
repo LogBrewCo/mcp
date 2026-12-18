@@ -6,10 +6,12 @@ use core::{net::SocketAddr, time::Duration};
 use axum::{
     body::{Body, to_bytes},
     extract::{ConnectInfo, Request, State},
-    http::{StatusCode, header},
+    http::{HeaderMap, StatusCode, header},
     middleware::Next,
     response::{IntoResponse as _, Response},
 };
+use rmcp::model::{CallToolRequestParams, ProtocolVersion, RequestMetaObject};
+use serde::Deserialize as _;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -317,6 +319,32 @@ async fn prepared_request(
                 "Reconnect and grant the write scope listed in WWW-Authenticate, then retry.",
             );
         }
+        // The SDK deserializes tool data through serde's internal value
+        // representation. Bind the exact validated arguments separately so
+        // ordinary object keys cannot become private serializer records.
+        if call {
+            if let Some(arguments) = value.pointer_mut("/params/arguments")
+                && arguments.is_object()
+            {
+                drop(
+                    parts
+                        .extensions
+                        .insert(OriginalArguments(arguments.clone())),
+                );
+                *arguments = json!({});
+            }
+            // Reject malformed `tools/call` params before SDK dispatch so
+            // `rmcp`'s peer validation cannot echo raw client input in
+            // `error.data.detail`.
+            if value.get("id").is_some() && !valid_call_tool_params(&value) {
+                let status = if missing_required_meta(&parts.headers, &value) {
+                    StatusCode::BAD_REQUEST
+                } else {
+                    StatusCode::OK
+                };
+                return transport::invalid_params(status, &value);
+            }
+        }
         original_id = transport::prepare_id(&mut value);
         // Keep cursor presence when the SDK drops a malformed optional value.
         if matches!(
@@ -326,24 +354,38 @@ async fn prepared_request(
         {
             let _previous_cursor = parts.extensions.insert(CursorSupplied);
         }
-        // The SDK deserializes tool data through serde's internal value
-        // representation. Bind the exact validated arguments separately so
-        // ordinary object keys cannot become private serializer records.
-        if call
-            && let Some(arguments) = value.pointer_mut("/params/arguments")
-            && arguments.is_object()
-        {
-            drop(
-                parts
-                    .extensions
-                    .insert(OriginalArguments(arguments.clone())),
-            );
-            *arguments = json!({});
-        }
         request = Request::from_parts(parts, Body::from(value.to_string()));
     }
     let response = transport::restore_id(original_id, next.run(request).await).await;
     transport::fixed_header_error(response).await
+}
+
+/// Whether `value` carries valid `tools/call` parameters for SDK dispatch.
+fn valid_call_tool_params(value: &Value) -> bool {
+    value
+        .get("params")
+        .filter(|params| params.is_object())
+        .is_some_and(|params| CallToolRequestParams::deserialize(params).is_ok())
+}
+
+/// Whether a `2026-07-28` or newer request lacks required `_meta` fields.
+fn missing_required_meta(headers: &HeaderMap, value: &Value) -> bool {
+    let requires_meta = headers
+        .get("mcp-protocol-version")
+        .and_then(|header| header.to_str().ok())
+        .is_some_and(|version| version >= ProtocolVersion::V_2026_07_28.as_str());
+    if !requires_meta {
+        return false;
+    }
+    let Some(meta) = value
+        .pointer("/params/_meta")
+        .and_then(|meta| RequestMetaObject::deserialize(meta).ok())
+    else {
+        return true;
+    };
+    !meta
+        .missing_required_keys(&ProtocolVersion::V_2026_07_28)
+        .is_empty()
 }
 
 /// Parse and validate MCP endpoint query parameters (`auth`, `readonly`, `toolsets`).

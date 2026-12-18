@@ -503,7 +503,7 @@ async fn idle_and_partial_protocol_prefixes_expire_and_the_listener_recovers() {
 /// Returns an error if a fixture TLS connection or protocol-prefix write fails.
 async fn occupied_prefixes(fixture: &Fixture) -> TestResult<Vec<TlsStream>> {
     let mut peers = Vec::new();
-    for prefix in [b"".as_slice(), b"P", b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r"]
+    for prefix in [b"".as_slice(), b"P", b"PRI * HTTP/"]
         .into_iter()
         .cycle()
         .take(64)

@@ -27,6 +27,28 @@ fn malformed() -> Vec<(&'static str, Value)> {
             "tools/call",
             json!({"name":"execute","arguments":["SYNTHETIC_PRIVATE_ARGUMENTS"]}),
         ),
+        ("tools/call", json!({"name":"execute","arguments":null})),
+        (
+            "tools/call",
+            json!({"name":["SYNTHETIC_PRIVATE_NAME"],"arguments":{}}),
+        ),
+        (
+            "tools/call",
+            json!({"arguments":{"secret":"SYNTHETIC_PRIVATE_VALUE"}}),
+        ),
+        (
+            "tools/call",
+            json!({"name":"execute","inputResponses":"SYNTHETIC_PRIVATE_RESPONSES"}),
+        ),
+        (
+            "tools/call",
+            json!({"name":"execute","inputResponses":null}),
+        ),
+        (
+            "tools/call",
+            json!({"name":"execute","requestState":["SYNTHETIC_PRIVATE_STATE"]}),
+        ),
+        ("tools/call", json!({"name":"execute","requestState":null})),
         ("tools/list", json!({"cursor":["SYNTHETIC_PRIVATE_CURSOR"]})),
         (
             "tools/list",
@@ -130,6 +152,55 @@ async fn invalid_method_parameters_stay_in_band_without_execution() -> TestResul
         let status = response.status();
         let bytes = to_bytes(response.into_body(), 4096).await?;
         assert_error(status, StatusCode::OK, &bytes, &json!(1_i32), -32602)?;
+    }
+    let large_id: Value = serde_json::from_str("184467440737095516160")?;
+    let response = fixture
+        .router()
+        .clone()
+        .oneshot(
+            packet(
+                "tools/call",
+                json!({"name":"execute","arguments":"SYNTHETIC_PRIVATE_LARGE_ID"}),
+                &large_id,
+            )
+            .await?,
+        )
+        .await?;
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 4096).await?;
+    assert_error(status, StatusCode::OK, &bytes, &large_id, -32602)?;
+    for (version, payload, expected) in [
+        (
+            "2026-07-28",
+            json!({"jsonrpc":"2.0","id":2_i32,"method":"tools/call","params":"SYNTHETIC_PRIVATE_PARAMS"}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "2026-07-28",
+            json!({"jsonrpc":"2.0","id":2_i32,"method":"tools/call","params":{"name":"execute","_meta":"SYNTHETIC_PRIVATE_META"}}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "2025-11-25",
+            json!({"jsonrpc":"2.0","id":2_i32,"method":"tools/call","params":{"name":"execute","arguments":"SYNTHETIC_PRIVATE_LEGACY"}}),
+            StatusCode::OK,
+        ),
+    ] {
+        let request = Request::builder()
+            .method("POST")
+            .uri("/mcp")
+            .header("Host", "resource.example")
+            .header("Authorization", format!("Bearer {TOKEN}"))
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json, text/event-stream")
+            .header("MCP-Protocol-Version", version)
+            .header("Mcp-Method", "tools/call")
+            .header("Mcp-Name", "execute")
+            .body(Body::from(payload.to_string()))?;
+        let response = fixture.router().clone().oneshot(request).await?;
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 4096).await?;
+        assert_error(status, expected, &bytes, &json!(2_i32), -32602)?;
     }
     ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
     Ok(())

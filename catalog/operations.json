@@ -9,7 +9,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect one log by log_id (logs_list): message, severity, attributes, trace, nearby logs, linked issues, actions, and metrics. To browse logs, use logs_list."
+        "summary": "Inspect one log by log_id (logs_list): message, severity, attributes, trace, nearby logs, linked issues, actions, and metrics. To browse logs, use logs_list.",
+        "title": "Investigate Log"
       },
       "input_schema": {
         "additionalProperties": false,
@@ -2296,7 +2297,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect one trace by trace_id (traces_list, issue, or log): spans, first error, slowest path, linked logs, issues, and actions. For one span against peers, use spans_investigate."
+        "summary": "Inspect one trace by trace_id (traces_list, issue, or log): spans, first error, slowest path, linked logs, issues, and actions. For one span against peers, use spans_investigate.",
+        "title": "Investigate Trace"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4410,7 +4412,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Earlier issue investigation without typed breadcrumb data; prefer issues.investigate.v14."
+        "summary": "Earlier issue investigation without typed breadcrumb data; prefer issues.investigate.v14.",
+        "title": "Investigate Issue"
       },
       "input_schema": {
         "$defs": {
@@ -8692,7 +8695,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Earlier issue investigation that reports an archived issue as ignored; prefer issues.investigate.v15."
+        "summary": "Earlier issue investigation that reports an archived issue as ignored; prefer issues.investigate.v15.",
+        "title": "Investigate Issue"
       },
       "input_schema": {
         "$defs": {
@@ -12974,7 +12978,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Earlier issue investigation whose related issues need a shared trace; prefer issues.investigate.v16."
+        "summary": "Earlier issue investigation whose related issues need a shared trace; prefer issues.investigate.v16.",
+        "title": "Investigate Issue"
       },
       "input_schema": {
         "$defs": {
@@ -17256,7 +17261,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Earlier issue investigation without source links or suspect commits; prefer issues.investigate.v17."
+        "summary": "Earlier issue investigation without source links or suspect commits; prefer issues.investigate.v17.",
+        "title": "Investigate Issue"
       },
       "input_schema": {
         "$defs": {
@@ -21538,7 +21544,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Earlier issue investigation without affected anonymous subjects or sessions; prefer issues.investigate.v18."
+        "summary": "Earlier issue investigation without affected anonymous subjects or sessions; prefer issues.investigate.v18.",
+        "title": "Investigate Issue"
       },
       "input_schema": {
         "$defs": {
@@ -25820,7 +25827,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect an issue by issue_id (issues_list) for cause: selected occurrence (most useful by default, or selection or occurrence_id), stack trace, breadcrumbs, related issues, source links, suspect commits, and affected users. For one log, trace, or span, use logs_investigate, traces_investigate, or spans_investigate."
+        "summary": "Inspect an issue by issue_id (issues_list) for cause: selected occurrence (most useful by default, or selection or occurrence_id), stack trace, breadcrumbs, related issues, source links, suspect commits, and affected users. For one log, trace, or span, use logs_investigate, traces_investigate, or spans_investigate.",
+        "title": "Investigate Issue"
       },
       "input_schema": {
         "$defs": {
@@ -30102,7 +30110,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect one product action by action_id (actions_list): properties, trace, nearby logs, linked issues and metrics. To browse actions, use actions_list."
+        "summary": "Inspect one product action by action_id (actions_list): properties, trace, nearby logs, linked issues and metrics. To browse actions, use actions_list.",
+        "title": "Investigate Action"
       },
       "input_schema": {
         "additionalProperties": false,
@@ -32461,7 +32470,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Explain one metric by name: meaning, description, latest sample and series, exemplars, and deployments. For bucketed values only, use metrics_series."
+        "summary": "Explain one metric by name: meaning, description, latest sample and series, exemplars, and deployments. For bucketed values only, use metrics_series.",
+        "title": "Investigate Metric"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -34556,7 +34566,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect one span by trace_id, span_id, project_id, environment, and release (traces_investigate): peer latency, error, linked issues and logs. For the full request, use traces_investigate."
+        "summary": "Inspect one span by trace_id, span_id, project_id, environment, and release (traces_investigate): peer latency, error, linked issues and logs. For the full request, use traces_investigate.",
+        "title": "Investigate Span"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -37183,7 +37194,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect one service release by project_id, environment, service_name, and release (releases_list): deploy comparisons, signals, SDK coverage, and markers."
+        "summary": "Inspect one service release by project_id, environment, service_name, and release (releases_list): deploy comparisons, signals, SDK coverage, and markers.",
+        "title": "Investigate Release"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -39073,7 +39085,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List application log lines, newest first. Page with next_cursor. For user product events, use actions_list."
+        "summary": "List application log lines, newest first. Page with next_cursor. For user product events, use actions_list.",
+        "title": "List Logs"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -39409,7 +39422,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Find grouped issues through bounded cursor pages."
+        "summary": "Find grouped issues through bounded cursor pages.",
+        "title": "List Issues"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -40025,7 +40039,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Find grouped issues with their priority; archived issues read as archived."
+        "summary": "Find grouped issues with their priority; archived issues read as archived.",
+        "title": "List Issues"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -40686,7 +40701,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Find grouped issues with their priority and assignee; filter by assignee=me, none, or a user ID."
+        "summary": "Find grouped issues with their priority and assignee; filter by assignee=me, none, or a user ID.",
+        "title": "List Issues"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -41386,7 +41402,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Find grouped issues with their priority and assignee, an account or a team; filter by assignee=me, none, a user ID, team:<team_id>, or my_teams."
+        "summary": "Find grouped issues with their priority and assignee, an account or a team; filter by assignee=me, none, a user ID, team:<team_id>, or my_teams.",
+        "title": "List Issues"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -42143,7 +42160,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Find grouped issues like issues.list.v4, with the condition that reopens each archived issue: escalating, a time, or a number of new events or users."
+        "summary": "Find grouped issues like issues.list.v4, with the condition that reopens each archived issue: escalating, a time, or a number of new events or users.",
+        "title": "List Issues"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -42974,7 +42992,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Find grouped issues with every field of issues.list.v5, the release a resolved issue waits for, affected users, and the evidence limits of the latest occurrence. Rows are large; prefer issues.list.v8 to triage."
+        "summary": "Find grouped issues with every field of issues.list.v5, the release a resolved issue waits for, affected users, and the evidence limits of the latest occurrence. Rows are large; prefer issues.list.v8 to triage.",
+        "title": "List Issues"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -44130,7 +44149,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List grouped issues as compact triage rows (ID, project, title, severity, status, priority, count, last seen). Page with next_cursor. Inspect one with issues_investigate."
+        "summary": "List grouped issues as compact triage rows (ID, project, title, severity, status, priority, count, last seen). Page with next_cursor. Inspect one with issues_investigate.",
+        "title": "List Issues"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -44398,7 +44418,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Find who owns one issue: matching ownership rules and CODEOWNERS lines, then people who recently triaged it, with what each rule matched."
+        "summary": "Find who owns one issue: matching ownership rules and CODEOWNERS lines, then people who recently triaged it, with what each rule matched.",
+        "title": "Find Issue Owners"
       },
       "input_schema": {
         "additionalProperties": false,
@@ -44625,7 +44646,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Find owners for an issue by issue_id (issues_list): matching rules, CODEOWNERS, teams, recent triagers, and suggested assignee. Use before issues_assign; for project rules, use issues_ownership."
+        "summary": "Find owners for an issue by issue_id (issues_list): matching rules, CODEOWNERS, teams, recent triagers, and suggested assignee. Use before issues_assign; for project rules, use issues_ownership.",
+        "title": "Find Issue Owners"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -44923,7 +44945,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Read one issue's history, newest first: status, priority, assignee, and severity rule changes with who made them, ending with when it was first seen."
+        "summary": "Read one issue's history, newest first: status, priority, assignee, and severity rule changes with who made them, ending with when it was first seen.",
+        "title": "Issue Activity"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -45168,7 +45191,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Read one issue's history like issues.activity.v1, with the team of each team assignment."
+        "summary": "Read one issue's history like issues.activity.v1, with the team of each team assignment.",
+        "title": "Issue Activity"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -45449,7 +45473,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Read an issue's history by issue_id (issues_list), newest first: status, priority, assignee, archive rules, and first seen. Page with next_cursor. For cause, use issues_investigate."
+        "summary": "Read an issue's history by issue_id (issues_list), newest first: status, priority, assignee, archive rules, and first seen. Page with next_cursor. For cause, use issues_investigate.",
+        "title": "Issue Activity"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -45804,7 +45829,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Read a project's ownership rules, CODEOWNERS text, and unresolved owners by project_id (projects_list). Read-only (edit in dashboard). For one issue, use issues_owners."
+        "summary": "Read a project's ownership rules, CODEOWNERS text, and unresolved owners by project_id (projects_list). Read-only (edit in dashboard). For one issue, use issues_owners.",
+        "title": "Get Ownership Rules"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -45875,7 +45901,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Preview an inbound filter for an issue by issue_id (issues_list): proposes a wildcard pattern and counts matching errors and logs from the last 7 days. Read-only; creates no filter."
+        "summary": "Preview an inbound filter for an issue by issue_id (issues_list): proposes a wildcard pattern and counts matching errors and logs from the last 7 days. Read-only; creates no filter.",
+        "title": "Preview Similar Events"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -45966,7 +45993,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List traces, newest first, with root span, duration, services, releases, and error span count. Page with next_cursor. Inspect one with traces_investigate."
+        "summary": "List traces, newest first, with root span, duration, services, releases, and error span count. Page with next_cursor. Inspect one with traces_investigate.",
+        "title": "List Traces"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -46302,7 +46330,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List recorded product actions (page views, taps, custom events), newest first. Page with next_cursor. For application logs, use logs_list."
+        "summary": "List recorded product actions (page views, taps, custom events), newest first. Page with next_cursor. For application logs, use logs_list.",
+        "title": "List Actions"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -46572,7 +46601,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List raw metric samples, newest first, without aggregation. Page with next_cursor. For aggregated series, use metrics_series."
+        "summary": "List raw metric samples, newest first, without aggregation. Page with next_cursor. For aggregated series, use metrics_series.",
+        "title": "List Metric Samples"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -46801,7 +46831,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List releases per project, environment, and service, newest first, with counts and health. Page with next_cursor. Inspect one with releases_investigate."
+        "summary": "List releases per project, environment, and service, newest first, with counts and health. Page with next_cursor. Inspect one with releases_investigate.",
+        "title": "List Releases"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -47169,7 +47200,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Read one metric as aggregated time buckets with aggregation semantics and coverage limits. For metric meaning and exemplars, use metrics_investigate."
+        "summary": "Read one metric as aggregated time buckets with aggregation semantics and coverage limits. For metric meaning and exemplars, use metrics_investigate.",
+        "title": "Query Metric Series"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -47712,7 +47744,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Count issues, logs, traces, actions, and metrics in time buckets with totals, peaks, and coverage limits. Use first to spot spikes, then open issues_list, logs_list, traces_list, actions_list, or metrics_series."
+        "summary": "Count issues, logs, traces, actions, and metrics in time buckets with totals, peaks, and coverage limits. Use first to spot spikes, then open issues_list, logs_list, traces_list, actions_list, or metrics_series.",
+        "title": "Signal Volume Summary"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -48259,7 +48292,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Earlier activity overview without previous-period change or example sessions; prefer analytics.overview.v4."
+        "summary": "Earlier activity overview without previous-period change or example sessions; prefer analytics.overview.v4.",
+        "title": "Analytics Overview"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -49570,7 +49604,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Show top page views, screens, and interactions with session counts, prior-period change, and examples. For traffic sources or properties, use analytics_properties; for flows, use analytics_paths."
+        "summary": "Show top page views, screens, and interactions with session counts, prior-period change, and examples. For traffic sources or properties, use analytics_properties; for flows, use analytics_paths.",
+        "title": "Analytics Overview"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -50881,7 +50916,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Earlier property catalog without values; prefer analytics.properties.v3."
+        "summary": "Earlier property catalog without values; prefer analytics.properties.v3.",
+        "title": "List Analytics Properties"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -51564,7 +51600,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Show property keys, top values, sessions per value, change, and examples (browser SDKs capture tag.utm_* and tag.referrer_domain). For top events, use analytics_overview."
+        "summary": "Show property keys, top values, sessions per value, change, and examples (browser SDKs capture tag.utm_* and tag.referrer_domain). For top events, use analytics_overview.",
+        "title": "List Analytics Properties"
       },
       "input_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -52247,7 +52284,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Earlier funnel without breakdowns or example units; prefer analytics.funnel.v2."
+        "summary": "Earlier funnel without breakdowns or example units; prefer analytics.funnel.v2.",
+        "title": "Analyze Funnel"
       },
       "input_schema": {
         "$defs": {
@@ -53029,7 +53067,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Measure conversion across 2 to 8 ordered steps with prior-period change, optional breakdown_property split, and example units. For segments on one outcome, use analytics_segments_compare."
+        "summary": "Measure conversion across 2 to 8 ordered steps with prior-period change, optional breakdown_property split, and example units. For segments on one outcome, use analytics_segments_compare.",
+        "title": "Analyze Funnel"
       },
       "input_schema": {
         "$defs": {
@@ -53811,7 +53850,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect user lifecycle for one exact classified event."
+        "summary": "Inspect user lifecycle for one exact classified event.",
+        "title": "Analyze Lifecycle"
       },
       "input_schema": {
         "$defs": {
@@ -54671,7 +54711,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect user lifecycle across all classified activity; prefer analytics.lifecycle.v3."
+        "summary": "Inspect user lifecycle across all classified activity; prefer analytics.lifecycle.v3.",
+        "title": "Analyze Lifecycle"
       },
       "input_schema": {
         "$defs": {
@@ -55531,7 +55572,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Classify users or anonymous browsers into new, returning, resurrected, and dormant per period; subject kinds never merge. For cohort return rates, use analytics_retention."
+        "summary": "Classify users or anonymous browsers into new, returning, resurrected, and dormant per period; subject kinds never merge. For cohort return rates, use analytics_retention.",
+        "title": "Analyze Lifecycle"
       },
       "input_schema": {
         "$defs": {
@@ -56391,7 +56433,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Earlier session paths without previous-period change; prefer analytics.paths.v2."
+        "summary": "Earlier session paths without previous-period change; prefer analytics.paths.v2.",
+        "title": "Analyze User Paths"
       },
       "input_schema": {
         "$defs": {
@@ -57393,7 +57436,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Show session paths before or after an anchor event with counts, prior-period change, and examples. For top events overall, use analytics_overview."
+        "summary": "Show session paths before or after an anchor event with counts, prior-period change, and examples. For top events overall, use analytics_overview.",
+        "title": "Analyze User Paths"
       },
       "input_schema": {
         "$defs": {
@@ -58395,7 +58439,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Measure cohorts between explicit starting and returning events."
+        "summary": "Measure cohorts between explicit starting and returning events.",
+        "title": "Analyze Retention"
       },
       "input_schema": {
         "$defs": {
@@ -59609,7 +59654,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Measure cohorts across all classified activity; prefer analytics.retention.v4."
+        "summary": "Measure cohorts across all classified activity; prefer analytics.retention.v4.",
+        "title": "Analyze Retention"
       },
       "input_schema": {
         "$defs": {
@@ -60823,7 +60869,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Measure user cohorts with previous-period change and examples; prefer analytics.retention.v4."
+        "summary": "Measure user cohorts with previous-period change and examples; prefer analytics.retention.v4.",
+        "title": "Analyze Retention"
       },
       "input_schema": {
         "$defs": {
@@ -62037,7 +62084,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Measure cohort return rates for users or anonymous browsers across all activity or start_event to return_event, with change and examples. For growth and churn counts, use analytics_lifecycle."
+        "summary": "Measure cohort return rates for users or anonymous browsers across all activity or start_event to return_event, with change and examples. For growth and churn counts, use analytics_lifecycle.",
+        "title": "Analyze Retention"
       },
       "input_schema": {
         "$defs": {
@@ -63251,7 +63299,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Earlier segment comparison without example units; prefer analytics.segments.compare.v3."
+        "summary": "Earlier segment comparison without example units; prefer analytics.segments.compare.v3.",
+        "title": "Compare Segments"
       },
       "input_schema": {
         "$defs": {
@@ -64423,7 +64472,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Compare one outcome across 2 to 4 segments (first is baseline) with change, sample size, confidence, and examples. For ordered steps, use analytics_funnel; for property values, use analytics_properties."
+        "summary": "Compare one outcome across 2 to 4 segments (first is baseline) with change, sample size, confidence, and examples. For ordered steps, use analytics_funnel; for property values, use analytics_properties.",
+        "title": "Compare Segments"
       },
       "input_schema": {
         "$defs": {
@@ -65595,7 +65645,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List projects this connection can read (project_id, name, setup status, latest release and environment). Call first for a project_id. To create one, use projects_create."
+        "summary": "List projects this connection can read (project_id, name, setup status, latest release and environment). Call first for a project_id. To create one, use projects_create.",
+        "title": "List Projects"
       },
       "input_schema": {
         "additionalProperties": false,
@@ -65852,7 +65903,8 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Check whether a project holds sample data by project_id (projects_list), with sample counts per signal. Read-only; ignores real events. Use before projects_sample_data_load or projects_sample_data_remove."
+        "summary": "Check whether a project holds sample data by project_id (projects_list), with sample counts per signal. Read-only; ignores real events. Use before projects_sample_data_load or projects_sample_data_remove.",
+        "title": "Check Sample Data"
       },
       "input_schema": {
         "additionalProperties": false,

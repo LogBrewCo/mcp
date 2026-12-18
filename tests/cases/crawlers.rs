@@ -58,7 +58,7 @@ async fn crawlers_get_robots_txt_and_plain_not_found_while_mcp_is_unchanged() {
         (Method::POST, "/nope", StatusCode::NOT_FOUND, "not found"),
         (
             Method::GET,
-            "/.well-known/oauth-protected-resource",
+            "/.well-known/unknown",
             StatusCode::NOT_FOUND,
             "not found",
         ),

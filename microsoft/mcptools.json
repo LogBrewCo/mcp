@@ -5,7 +5,8 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "Investigate Action"
       },
       "description": "Inspect one product action by action_id (actions_list): properties, trace, nearby logs, linked issues and metrics. To browse actions, use actions_list.",
       "inputSchema": {
@@ -22,14 +23,16 @@
         ],
         "type": "object"
       },
-      "name": "actions_investigate"
+      "name": "actions_investigate",
+      "title": "Investigate Action"
     },
     {
       "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "List Actions"
       },
       "description": "List recorded product actions (page views, taps, custom events), newest first. Page with next_cursor. For application logs, use logs_list.",
       "inputSchema": {
@@ -94,7 +97,8 @@
         },
         "type": "object"
       },
-      "name": "actions_list"
+      "name": "actions_list",
+      "title": "List Actions"
     },
     {
       "_meta": {
@@ -106,7 +110,8 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "Analyze Funnel"
       },
       "description": "Measure conversion across 2 to 8 ordered steps with prior-period change, optional breakdown_property split, and example units. For segments on one outcome, use analytics_segments_compare.",
       "inputSchema": {
@@ -190,14 +195,16 @@
         ],
         "type": "object"
       },
-      "name": "analytics_funnel"
+      "name": "analytics_funnel",
+      "title": "Analyze Funnel"
     },
     {
       "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "Analyze Lifecycle"
       },
       "description": "Classify users or anonymous browsers into new, returning, resurrected, and dormant per period; subject kinds never merge. For cohort return rates, use analytics_retention.",
       "inputSchema": {
@@ -284,7 +291,8 @@
         ],
         "type": "object"
       },
-      "name": "analytics_lifecycle"
+      "name": "analytics_lifecycle",
+      "title": "Analyze Lifecycle"
     },
     {
       "_meta": {
@@ -296,7 +304,8 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "Analytics Overview"
       },
       "description": "Show top page views, screens, and interactions with session counts, prior-period change, and examples. For traffic sources or properties, use analytics_properties; for flows, use analytics_paths.",
       "inputSchema": {
@@ -344,14 +353,16 @@
         ],
         "type": "object"
       },
-      "name": "analytics_overview"
+      "name": "analytics_overview",
+      "title": "Analytics Overview"
     },
     {
       "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "Analyze User Paths"
       },
       "description": "Show session paths before or after an anchor event with counts, prior-period change, and examples. For top events overall, use analytics_overview.",
       "inputSchema": {
@@ -461,14 +472,16 @@
         ],
         "type": "object"
       },
-      "name": "analytics_paths"
+      "name": "analytics_paths",
+      "title": "Analyze User Paths"
     },
     {
       "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "List Analytics Properties"
       },
       "description": "Show property keys, top values, sessions per value, change, and examples (browser SDKs capture tag.utm_* and tag.referrer_domain). For top events, use analytics_overview.",
       "inputSchema": {
@@ -512,14 +525,16 @@
         ],
         "type": "object"
       },
-      "name": "analytics_properties"
+      "name": "analytics_properties",
+      "title": "List Analytics Properties"
     },
     {
       "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "Analyze Retention"
       },
       "description": "Measure cohort return rates for users or anonymous browsers across all activity or start_event to return_event, with change and examples. For growth and churn counts, use analytics_lifecycle.",
       "inputSchema": {
@@ -630,14 +645,16 @@
         ],
         "type": "object"
       },
-      "name": "analytics_retention"
+      "name": "analytics_retention",
+      "title": "Analyze Retention"
     },
     {
       "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "Compare Segments"
       },
       "description": "Compare one outcome across 2 to 4 segments (first is baseline) with change, sample size, confidence, and examples. For ordered steps, use analytics_funnel; for property values, use analytics_properties.",
       "inputSchema": {
@@ -756,14 +773,16 @@
         ],
         "type": "object"
       },
-      "name": "analytics_segments_compare"
+      "name": "analytics_segments_compare",
+      "title": "Compare Segments"
     },
     {
       "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "Issue Activity"
       },
       "description": "Read an issue's history by issue_id (issues_list), newest first: status, priority, assignee, archive rules, and first seen. Page with next_cursor. For cause, use issues_investigate.",
       "inputSchema": {
@@ -795,7 +814,8 @@
         ],
         "type": "object"
       },
-      "name": "issues_activity"
+      "name": "issues_activity",
+      "title": "Issue Activity"
     },
     {
       "annotations": {
@@ -904,7 +924,8 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "Investigate Issue"
       },
       "description": "Inspect an issue by issue_id (issues_list) for cause: selected occurrence (most useful by default, or selection or occurrence_id), stack trace, breadcrumbs, related issues, source links, suspect commits, and affected users. For one log, trace, or span, use logs_investigate, traces_investigate, or spans_investigate.",
       "inputSchema": {
@@ -935,7 +956,8 @@
         ],
         "type": "object"
       },
-      "name": "issues_investigate"
+      "name": "issues_investigate",
+      "title": "Investigate Issue"
     },
     {
       "_meta": {
@@ -945,7 +967,8 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "List Issues"
       },
       "description": "List grouped issues as compact triage rows (ID, project, title, severity, status, priority, count, last seen). Page with next_cursor. Inspect one with issues_investigate.",
       "inputSchema": {
@@ -1014,14 +1037,16 @@
         },
         "type": "object"
       },
-      "name": "issues_list"
+      "name": "issues_list",
+      "title": "List Issues"
     },
     {
       "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "Find Issue Owners"
       },
       "description": "Find owners for an issue by issue_id (issues_list): matching rules, CODEOWNERS, teams, recent triagers, and suggested assignee. Use before issues_assign; for project rules, use issues_ownership.",
       "inputSchema": {
@@ -1038,14 +1063,16 @@
         ],
         "type": "object"
       },
-      "name": "issues_owners"
+      "name": "issues_owners",
+      "title": "Find Issue Owners"
     },
     {
       "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "Get Ownership Rules"
       },
       "description": "Read a project's ownership rules, CODEOWNERS text, and unresolved owners by project_id (projects_list). Read-only (edit in dashboard). For one issue, use issues_owners.",
       "inputSchema": {
@@ -1062,7 +1089,8 @@
         ],
         "type": "object"
       },
-      "name": "issues_ownership"
+      "name": "issues_ownership",
+      "title": "Get Ownership Rules"
     },
     {
       "annotations": {
@@ -1157,7 +1185,8 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "Preview Similar Events"
       },
       "description": "Preview an inbound filter for an issue by issue_id (issues_list): proposes a wildcard pattern and counts matching errors and logs from the last 7 days. Read-only; creates no filter.",
       "inputSchema": {
@@ -1178,7 +1207,8 @@
         ],
         "type": "object"
       },
-      "name": "issues_similar_events"
+      "name": "issues_similar_events",
+      "title": "Preview Similar Events"
     },
     {
       "annotations": {
@@ -1211,7 +1241,8 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "Investigate Log"
       },
       "description": "Inspect one log by log_id (logs_list): message, severity, attributes, trace, nearby logs, linked issues, actions, and metrics. To browse logs, use logs_list.",
       "inputSchema": {
@@ -1228,7 +1259,8 @@
         ],
         "type": "object"
       },
-      "name": "logs_investigate"
+      "name": "logs_investigate",
+      "title": "Investigate Log"
     },
     {
       "_meta": {
@@ -1238,7 +1270,8 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "List Logs"
       },
       "description": "List application log lines, newest first. Page with next_cursor. For user product events, use actions_list.",
       "inputSchema": {
@@ -1315,14 +1348,16 @@
         },
         "type": "object"
       },
-      "name": "logs_list"
+      "name": "logs_list",
+      "title": "List Logs"
     },
     {
       "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "Investigate Metric"
       },
       "description": "Explain one metric by name: meaning, description, latest sample and series, exemplars, and deployments. For bucketed values only, use metrics_series.",
       "inputSchema": {
@@ -1374,14 +1409,16 @@
         },
         "type": "object"
       },
-      "name": "metrics_investigate"
+      "name": "metrics_investigate",
+      "title": "Investigate Metric"
     },
     {
       "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "List Metric Samples"
       },
       "description": "List raw metric samples, newest first, without aggregation. Page with next_cursor. For aggregated series, use metrics_series.",
       "inputSchema": {
@@ -1438,14 +1475,16 @@
         },
         "type": "object"
       },
-      "name": "metrics_list"
+      "name": "metrics_list",
+      "title": "List Metric Samples"
     },
     {
       "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "Query Metric Series"
       },
       "description": "Read one metric as aggregated time buckets with aggregation semantics and coverage limits. For metric meaning and exemplars, use metrics_investigate.",
       "inputSchema": {
@@ -1502,7 +1541,8 @@
         ],
         "type": "object"
       },
-      "name": "metrics_series"
+      "name": "metrics_series",
+      "title": "Query Metric Series"
     },
     {
       "annotations": {
@@ -1664,7 +1704,8 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "List Projects"
       },
       "description": "List projects this connection can read (project_id, name, setup status, latest release and environment). Call first for a project_id. To create one, use projects_create.",
       "inputSchema": {
@@ -1672,7 +1713,8 @@
         "properties": {},
         "type": "object"
       },
-      "name": "projects_list"
+      "name": "projects_list",
+      "title": "List Projects"
     },
     {
       "_meta": {
@@ -1684,7 +1726,8 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "Check Sample Data"
       },
       "description": "Check whether a project holds sample data by project_id (projects_list), with sample counts per signal. Read-only; ignores real events. Use before projects_sample_data_load or projects_sample_data_remove.",
       "inputSchema": {
@@ -1701,7 +1744,8 @@
         ],
         "type": "object"
       },
-      "name": "projects_sample_data"
+      "name": "projects_sample_data",
+      "title": "Check Sample Data"
     },
     {
       "annotations": {
@@ -1798,7 +1842,8 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "Investigate Release"
       },
       "description": "Inspect one service release by project_id, environment, service_name, and release (releases_list): deploy comparisons, signals, SDK coverage, and markers.",
       "inputSchema": {
@@ -1830,14 +1875,16 @@
         ],
         "type": "object"
       },
-      "name": "releases_investigate"
+      "name": "releases_investigate",
+      "title": "Investigate Release"
     },
     {
       "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "List Releases"
       },
       "description": "List releases per project, environment, and service, newest first, with counts and health. Page with next_cursor. Inspect one with releases_investigate.",
       "inputSchema": {
@@ -1902,14 +1949,16 @@
         },
         "type": "object"
       },
-      "name": "releases_list"
+      "name": "releases_list",
+      "title": "List Releases"
     },
     {
       "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "Investigate Span"
       },
       "description": "Inspect one span by trace_id, span_id, project_id, environment, and release (traces_investigate): peer latency, error, linked issues and logs. For the full request, use traces_investigate.",
       "inputSchema": {
@@ -1948,14 +1997,16 @@
         ],
         "type": "object"
       },
-      "name": "spans_investigate"
+      "name": "spans_investigate",
+      "title": "Investigate Span"
     },
     {
       "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "Signal Volume Summary"
       },
       "description": "Count issues, logs, traces, actions, and metrics in time buckets with totals, peaks, and coverage limits. Use first to spot spikes, then open issues_list, logs_list, traces_list, actions_list, or metrics_series.",
       "inputSchema": {
@@ -1997,7 +2048,8 @@
         ],
         "type": "object"
       },
-      "name": "summary_volume"
+      "name": "summary_volume",
+      "title": "Signal Volume Summary"
     },
     {
       "_meta": {
@@ -2009,7 +2061,8 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "Investigate Trace"
       },
       "description": "Inspect one trace by trace_id (traces_list, issue, or log): spans, first error, slowest path, linked logs, issues, and actions. For one span against peers, use spans_investigate.",
       "inputSchema": {
@@ -2039,14 +2092,16 @@
         ],
         "type": "object"
       },
-      "name": "traces_investigate"
+      "name": "traces_investigate",
+      "title": "Investigate Trace"
     },
     {
       "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
-        "readOnlyHint": true
+        "readOnlyHint": true,
+        "title": "List Traces"
       },
       "description": "List traces, newest first, with root span, duration, services, releases, and error span count. Page with next_cursor. Inspect one with traces_investigate.",
       "inputSchema": {
@@ -2106,7 +2161,8 @@
         },
         "type": "object"
       },
-      "name": "traces_list"
+      "name": "traces_list",
+      "title": "List Traces"
     }
   ]
 }

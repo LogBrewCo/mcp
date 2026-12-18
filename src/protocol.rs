@@ -482,6 +482,8 @@ pub fn compatibility_tools(catalog: &Catalog) -> [Tool; 2] {
 /// fetch every URL when robots.txt answers 4xx, so it is served explicitly.
 const ROBOTS_PATH: &str = "/robots.txt";
 const ROBOTS: &str = "User-agent: *\nDisallow: /\n";
+pub(crate) const PATHLESS_METADATA_PATH: &str = "/.well-known/oauth-protected-resource";
+pub(crate) const WELL_KNOWN_SERVER_CARD_PATH: &str = "/.well-known/mcp/server-card.json";
 /// The MCP Registry name in `server.json`.
 const SERVER_CARD_NAME: &str = "co.logbrew/mcp";
 const SERVER_CARD_SCHEMA: &str =
@@ -491,10 +493,14 @@ impl Resource {
     /// Parse one resource identifier into its host, path and challenges.
     ///
     /// # Errors
-    /// Rejects invalid resource locations and root and robots.txt resource paths.
+    /// Rejects invalid resource locations and root, robots.txt, and fixed
+    /// well-known discovery paths.
     fn parse(identifier: String) -> Result<(Self, String, String), Failure> {
         let url = canonical_https(&identifier)?;
-        if url.path() == "/" || url.path() == ROBOTS_PATH {
+        if matches!(
+            url.path(),
+            "/" | ROBOTS_PATH | PATHLESS_METADATA_PATH | WELL_KNOWN_SERVER_CARD_PATH
+        ) {
             return Err(Kind::Configuration.into());
         }
         let host = identifier
@@ -676,7 +682,9 @@ pub fn router(
         .route_service(&path, service)
         .route_service(&readonly_path, readonly_service)
         .route(&metadata_path, any(metadata))
+        .route(PATHLESS_METADATA_PATH, any(metadata))
         .route(&server_card_path, any(server_card))
+        .route(WELL_KNOWN_SERVER_CARD_PATH, any(server_card))
         .route(ROBOTS_PATH, get(async || ROBOTS))
         .fallback(async || (StatusCode::NOT_FOUND, "not found"))
         .layer(middleware::from_fn_with_state(

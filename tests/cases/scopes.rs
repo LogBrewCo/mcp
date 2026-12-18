@@ -61,38 +61,63 @@ async fn initial_challenge_asks_for_read_and_write_and_metadata_lists_both_scope
         format!("Bearer resource_metadata=\"{METADATA}\", scope=\"read write\"").as_str()
     );
     drop(challenge_response);
-    let request = Request::builder()
-        .uri("/.well-known/oauth-protected-resource/mcp")
-        .header("Host", "resource.example")
-        .body(Body::empty())
-        .expect("metadata request");
-    let response = fixture
-        .router()
-        .clone()
-        .oneshot(request)
-        .await
-        .expect("public metadata");
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(
-        response.headers().get("Cache-Control").expect("cache"),
-        "public, max-age=300, s-maxage=3600"
-    );
-    let bytes = to_bytes(response.into_body(), 16 << 10)
-        .await
-        .expect("bounded metadata");
-    let value: Value = serde_json::from_slice(&bytes).expect("metadata JSON");
     let claims = fixture.authority().expect("issuer claims");
     let issuer = claims.get("iss").expect("issuer");
-    assert_eq!(
-        value,
-        json!({"resource":"https://resource.example/mcp","authorization_servers":[issuer],
-            "bearer_methods_supported":["header"],"scopes_supported":["read","write"]})
-    );
+    let expected = json!({"resource":"https://resource.example/mcp","authorization_servers":[issuer],
+        "bearer_methods_supported":["header"],"scopes_supported":["read","write"]});
+    for path in [
+        "/.well-known/oauth-protected-resource/mcp",
+        "/.well-known/oauth-protected-resource",
+    ] {
+        let request = Request::builder()
+            .uri(path)
+            .header("Host", "resource.example")
+            .body(Body::empty())
+            .expect("metadata request");
+        let response = fixture
+            .router()
+            .clone()
+            .oneshot(request)
+            .await
+            .expect("public metadata");
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert_eq!(
+            response.headers().get("Cache-Control").expect("cache"),
+            "public, max-age=300, s-maxage=3600",
+            "{path}"
+        );
+        assert_eq!(
+            response
+                .headers()
+                .get("Access-Control-Allow-Origin")
+                .expect("cors"),
+            "*",
+            "{path}"
+        );
+        assert_eq!(
+            response
+                .headers()
+                .get("Cross-Origin-Resource-Policy")
+                .expect("corp"),
+            "cross-origin",
+            "{path}"
+        );
+        let bytes = to_bytes(response.into_body(), 16 << 10)
+            .await
+            .expect("bounded metadata");
+        let value: Value = serde_json::from_slice(&bytes).expect("metadata JSON");
+        assert_eq!(value, expected, "{path}");
+    }
     for (method, path) in [
         ("POST", "/.well-known/oauth-protected-resource/mcp"),
         (
             "GET",
             "/.well-known/oauth-protected-resource/mcp?private=synthetic",
+        ),
+        ("POST", "/.well-known/oauth-protected-resource"),
+        (
+            "GET",
+            "/.well-known/oauth-protected-resource?private=synthetic",
         ),
     ] {
         let disallowed = Request::builder()
@@ -107,13 +132,32 @@ async fn initial_challenge_asks_for_read_and_write_and_metadata_lists_both_scope
             .oneshot(disallowed)
             .await
             .expect("disallowed metadata response");
-        assert_eq!(disallowed_response.status(), StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(
+            disallowed_response.status(),
+            StatusCode::METHOD_NOT_ALLOWED,
+            "{method} {path}"
+        );
         assert_eq!(
             disallowed_response
                 .headers()
                 .get("Cache-Control")
                 .expect("cache"),
-            "no-store"
+            "no-store",
+            "{method} {path}"
+        );
+        assert!(
+            disallowed_response
+                .headers()
+                .get("Access-Control-Allow-Origin")
+                .is_none(),
+            "{method} {path}"
+        );
+        assert!(
+            disallowed_response
+                .headers()
+                .get("Cross-Origin-Resource-Policy")
+                .is_none(),
+            "{method} {path}"
         );
     }
     assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 0);

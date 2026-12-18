@@ -51,16 +51,20 @@ pub(super) async fn boundary(
         .telemetry
         .begin_with_parent(Stage::RequestPrepared, incoming.parent());
     let introspect_trace = measurement.outbound_trace(Some(&incoming));
+    let path = request.uri().path();
     let cacheable_discovery = request.method() == axum::http::Method::GET
         && request.uri().query().is_none()
-        && (request.uri().path() == shared.metadata_path
-            || request.uri().path() == shared.server_card_path);
+        && (path == shared.metadata_path
+            || path == super::PATHLESS_METADATA_PATH
+            || path == shared.server_card_path
+            || path == super::WELL_KNOWN_SERVER_CARD_PATH);
     drop(request.extensions_mut().insert(RequestTrace {
         span: measurement.context(),
         incoming,
     }));
     let mut response = guarded(&shared, request, next, introspect_trace).await;
-    let cache_control = if cacheable_discovery && response.status() == StatusCode::OK {
+    let cacheable_ok = cacheable_discovery && response.status() == StatusCode::OK;
+    let cache_control = if cacheable_ok {
         DISCOVERY_CACHE_CONTROL
     } else {
         NO_STORE
@@ -69,6 +73,16 @@ pub(super) async fn boundary(
         header::CACHE_CONTROL,
         header::HeaderValue::from_static(cache_control),
     ));
+    if cacheable_ok {
+        drop(response.headers_mut().insert(
+            header::ACCESS_CONTROL_ALLOW_ORIGIN,
+            header::HeaderValue::from_static("*"),
+        ));
+        drop(response.headers_mut().insert(
+            header::HeaderName::from_static("cross-origin-resource-policy"),
+            header::HeaderValue::from_static("cross-origin"),
+        ));
+    }
     drop(response.headers_mut().insert(
         header::X_CONTENT_TYPE_OPTIONS,
         header::HeaderValue::from_static("nosniff"),

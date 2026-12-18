@@ -458,10 +458,10 @@ async fn assert_tool_schemas_and_budgets(
     result: &Value,
     tools: &[Value],
 ) -> TestResult<()> {
-    const MAX_LIST_BYTES: usize = 40_000;
+    const MAX_LIST_BYTES: usize = 42_000;
     const MAX_TOOL_BYTES: usize = 4_800;
     const MAX_CORE_BYTES: usize = 35_000;
-    const MAX_READ_ONLY_BYTES: usize = 31_000;
+    const MAX_READ_ONLY_BYTES: usize = 33_000;
     // Clients with tool search cut upfront text at 4,096 characters. The
     // instructions and every always-loaded description share that one cap.
     const MAX_UPFRONT_CHARS: usize = 4_096;
@@ -484,6 +484,17 @@ async fn assert_tool_schemas_and_budgets(
     let mut core = Vec::with_capacity(tools.len());
     for tool in tools {
         let name = tool.get("name").and_then(Value::as_str).ok_or("name")?;
+        let title = tool
+            .get("title")
+            .and_then(Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+            .ok_or_else(|| format!("missing title on {name}"))?;
+        let annotation_title = tool
+            .pointer("/annotations/title")
+            .and_then(Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+            .ok_or_else(|| format!("missing annotations.title on {name}"))?;
+        ensure_eq!(title, annotation_title);
         let tool_bytes = serde_json::to_vec(tool)?.len();
         if tool_bytes > MAX_TOOL_BYTES {
             oversized.push(format!("{name} ({tool_bytes} bytes)"));

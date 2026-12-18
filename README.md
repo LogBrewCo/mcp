@@ -272,8 +272,9 @@ projects created through the same connection. Discovery does not grant
 permission or establish that data is available for a particular account.
 
 Each operation's `info.permission` names the delegated scope it needs: `read`,
-or `write` for an operation that changes data. A write operation also has
-`safety: write`, a `title`, and `hints` with the MCP tool annotation names
+or `write` for an operation that changes data, and every operation carries a
+human-readable `title`. A write operation also has
+`safety: write` and `hints` with the MCP tool annotation names
 `readOnlyHint`, `destructiveHint`, and `idempotentHint`, which its tool declares.
 When the catalog holds a write operation, the `execute` tool declares `readOnlyHint: false`, and
 `destructiveHint: true` if any operation may delete or overwrite data. The
@@ -569,16 +570,19 @@ its tool or `execute`, gets HTTP 403
 before contacting the API, with an `insufficient_scope` challenge that asks
 for `read write`. Scopes are not configurable. The server publishes RFC 9728
 protected resource metadata at `/.well-known/oauth-protected-resource`
-followed by the resource path, on the host of each resource URL. Each document
+followed by the resource path, and at the pathless fallback
+`/.well-known/oauth-protected-resource`, on the host of each resource URL. Each document
 names its own resource URL, and the issuer as the only
 authorization server and lists the `read` and `write` scopes. The 401
 challenge asks for `read write`, so a client that does not ask again after a
 403 can still offer `write` at sign-in. The user grants `write` only if they
-allow it. Every 401 and 403 challenge links to the
+allow it. Every 401 and 403 challenge links to the path-inserted
 document on the host that the request reached. `GET` on the resource path
-followed by `/server-card` returns the MCP Server Card (SEP-2127) without a
-token: the `server.json` registry entry, with the resource URL of that host as
-its only remote.
+followed by `/server-card` and on `/.well-known/mcp/server-card.json` returns
+the MCP Server Card (SEP-2127) without a token: the `server.json` registry
+entry, with the resource URL of that host as its only remote. Cacheable `GET`
+responses on these discovery endpoints set `Access-Control-Allow-Origin: *` and
+`Cross-Origin-Resource-Policy: cross-origin`.
 
 The server starts offline, stops on both shutdown signals, and rejects a
 mismatched certificate and key. The process admits at most 64 connections, including TLS negotiation, and closes

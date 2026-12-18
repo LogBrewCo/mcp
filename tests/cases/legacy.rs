@@ -212,41 +212,75 @@ async fn server_card_repeats_the_registry_entry_for_this_host() {
         json!([{"type":"streamable-http","url":"https://resource.example/mcp"}]),
     ));
     let fixture = Fixture::new().await.expect("fixture");
-    let card = |method: &str| {
-        Request::builder()
-            .method(method)
-            .uri("/mcp/server-card")
-            .header("Host", "resource.example")
-            .body(Body::empty())
-            .expect("card request")
-    };
-    let response = fixture
-        .router()
-        .clone()
-        .oneshot(card("GET"))
-        .await
-        .expect("card");
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(
-        response.headers().get("Cache-Control").expect("cache"),
-        "public, max-age=300, s-maxage=3600"
-    );
-    let bytes = to_bytes(response.into_body(), 16 << 10)
-        .await
-        .expect("bounded card");
-    let value: Value = serde_json::from_slice(&bytes).expect("card JSON");
-    assert_eq!(value, expected);
-    let refused = fixture
-        .router()
-        .clone()
-        .oneshot(card("POST"))
-        .await
-        .expect("refused card");
-    assert_eq!(refused.status(), StatusCode::METHOD_NOT_ALLOWED);
-    assert_eq!(
-        refused.headers().get("Cache-Control").expect("cache"),
-        "no-store"
-    );
+    for path in ["/mcp/server-card", "/.well-known/mcp/server-card.json"] {
+        let card = |method: &str| {
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header("Host", "resource.example")
+                .body(Body::empty())
+                .expect("card request")
+        };
+        let response = fixture
+            .router()
+            .clone()
+            .oneshot(card("GET"))
+            .await
+            .expect("card");
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert_eq!(
+            response.headers().get("Cache-Control").expect("cache"),
+            "public, max-age=300, s-maxage=3600",
+            "{path}"
+        );
+        assert_eq!(
+            response
+                .headers()
+                .get("Access-Control-Allow-Origin")
+                .expect("cors"),
+            "*",
+            "{path}"
+        );
+        assert_eq!(
+            response
+                .headers()
+                .get("Cross-Origin-Resource-Policy")
+                .expect("corp"),
+            "cross-origin",
+            "{path}"
+        );
+        let bytes = to_bytes(response.into_body(), 16 << 10)
+            .await
+            .expect("bounded card");
+        let value: Value = serde_json::from_slice(&bytes).expect("card JSON");
+        assert_eq!(value, expected, "{path}");
+        let refused = fixture
+            .router()
+            .clone()
+            .oneshot(card("POST"))
+            .await
+            .expect("refused card");
+        assert_eq!(refused.status(), StatusCode::METHOD_NOT_ALLOWED, "{path}");
+        assert_eq!(
+            refused.headers().get("Cache-Control").expect("cache"),
+            "no-store",
+            "{path}"
+        );
+        assert!(
+            refused
+                .headers()
+                .get("Access-Control-Allow-Origin")
+                .is_none(),
+            "{path}"
+        );
+        assert!(
+            refused
+                .headers()
+                .get("Cross-Origin-Resource-Policy")
+                .is_none(),
+            "{path}"
+        );
+    }
     assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 0);
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
 }

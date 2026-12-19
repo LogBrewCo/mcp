@@ -111,7 +111,7 @@
     return (n / 1000).toFixed(2) + " s";
   }
 
-  function fmtTime(iso) {
+  function fmtTime(iso, split) {
     var text = asStr(iso);
     if (!text) {
       return "Not recorded";
@@ -120,7 +120,15 @@
     if (isNaN(d.getTime())) {
       return text;
     }
-    return d.toISOString().replace("T", " ").slice(0, 19) + " UTC";
+    var utc = d.toISOString();
+    var date = utc.slice(0, 10);
+    var time = utc.slice(11, 19) + " UTC";
+    if (!split) {
+      return date + " " + time;
+    }
+    return el("time", { datetime: utc }, [
+      el("span", { text: date }), " ", el("span", { text: time })
+    ]);
   }
 
   function safeLogBrewUrl(path) {
@@ -137,7 +145,10 @@
 
   function severityBadgeClass(level) {
     var low = asStr(level).toLowerCase();
-    if (low === "fatal" || low === "critical" || low === "error" || low === "failed") {
+    if (low === "fatal" || low === "critical") {
+      return "badge badge-critical";
+    }
+    if (low === "error" || low === "failed") {
       return "badge badge-danger";
     }
     if (low === "warn" || low === "warning" || low === "degraded") {
@@ -147,6 +158,60 @@
       return "badge badge-ok";
     }
     return "badge";
+  }
+
+  function metrics(label, values) {
+    return el("section", { className: "metrics-strip", "aria-label": label }, values.map(function (item) {
+      return el("div", { className: "metric" }, [
+        el("p", { className: "metric-label", text: item[0] }),
+        el("p", { className: "metric-value" }, item[1]),
+        item[2] ? el("p", { className: "metric-note", text: item[2] }) : null
+      ]);
+    }));
+  }
+
+  function choices(label, items, selected, select, panel) {
+    var buttons = items.map(function (item, index) {
+      var active = item.id === selected;
+      function activate(next) {
+        select(items[next].id);
+        document.getElementById("choice-" + items[next].id).focus();
+      }
+      var button = el("button", {
+        type: "button",
+        id: "choice-" + item.id,
+        className: "btn",
+        onClick: function () { activate(index); },
+        text: item.label
+      });
+      if (panel) {
+        button.setAttribute("role", "tab");
+        button.setAttribute("aria-selected", String(active));
+        button.setAttribute("aria-controls", panel.id);
+        button.tabIndex = active ? 0 : -1;
+        button.addEventListener("keydown", function (event) {
+          var next;
+          switch (event.key) {
+            case "ArrowLeft": next = (index + items.length - 1) % items.length; break;
+            case "ArrowRight": next = (index + 1) % items.length; break;
+            case "Home": next = 0; break;
+            case "End": next = items.length - 1; break;
+            default: return;
+          }
+          event.preventDefault();
+          activate(next);
+        });
+      } else {
+        button.setAttribute("aria-pressed", String(active));
+      }
+      return button;
+    });
+    if (panel) {
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", "choice-" + selected);
+      panel.tabIndex = 0;
+    }
+    return el("div", { className: "controls", role: panel ? "tablist" : "group", "aria-label": label }, buttons);
   }
 
   function applyHostContext(ctx) {
@@ -250,10 +315,11 @@
     var nextId = 1;
     var hostOpenLinks = false;
     var initialized = false;
+    var hostOrigin = null;
 
     function post(message) {
       if (window.parent && window.parent !== window) {
-        window.parent.postMessage(message, "*");
+        window.parent.postMessage(message, hostOrigin && hostOrigin !== "null" ? hostOrigin : "*");
       }
     }
 
@@ -301,19 +367,22 @@
       });
     }
 
+    function header(title, labels, subtitle, path) {
+      return el("header", { className: "topbar" }, [
+        el("div", { className: "panel-head" }, [
+          labels && labels.length ? el("div", { className: "brand-row" }, labels) : null,
+          path ? makeExternalLink("Open in LogBrew", path) : el("span", { className: "brand-name", text: "LogBrew" })
+        ]),
+        el("h1", { text: title }),
+        subtitle ? el("p", { className: "subtitle", text: subtitle }) : null
+      ]);
+    }
+
     function renderLoading(detail) {
       clear(root);
       root.appendChild(
         el("div", { className: "app" }, [
-          el("header", { className: "topbar" }, [
-            el("div", { className: "topbar-main" }, [
-              el("div", { className: "brand-row" }, [
-                el("span", { className: "brand-mark", "aria-hidden": "true" }),
-                el("span", { className: "brand-name", text: "LogBrew" })
-              ]),
-              el("h1", { text: config.title })
-            ])
-          ]),
+          header(config.title),
           el("main", null, [
             el("section", { className: "state-box", role: "status", "aria-live": "polite" }, [
               el("h2", { text: config.loadingHeading }),
@@ -336,18 +405,7 @@
       }
       root.appendChild(
         el("div", { className: "app" }, [
-          el("header", { className: "topbar" }, [
-            el("div", { className: "topbar-main" }, [
-              el("div", { className: "brand-row" }, [
-                el("span", { className: "brand-mark", "aria-hidden": "true" }),
-                el("span", { className: "brand-name", text: "LogBrew" })
-              ]),
-              el("h1", { text: config.title })
-            ]),
-            el("div", { className: "topbar-actions" }, [
-              makeExternalLink("Open LogBrew", "/")
-            ])
-          ]),
+          header(config.title, null, null, "/"),
           el("main", null, [
             el("section", { className: "state-box" }, children)
           ])
@@ -364,7 +422,7 @@
       var retryMs = asNum(err.retry_after_ms);
       var detailParts = [];
       if (nextAction) {
-        detailParts.push("Next action: " + nextAction.replace(/_/g, " ") + ".");
+        detailParts.push("Next step: " + nextAction.replace(/_/g, " ") + ".");
       }
       if (retryMs !== null) {
         detailParts.push("Retry after " + fmtDuration(retryMs) + ".");
@@ -377,19 +435,11 @@
         el("p", { className: "state-detail", text: message })
       ];
       if (detailParts.length > 0) {
-        boxChildren.push(el("p", { className: "state-detail mono", text: detailParts.join(" ") }));
+        boxChildren.push(el("p", { className: "state-detail", text: detailParts.join(" ") }));
       }
       root.appendChild(
         el("div", { className: "app" }, [
-          el("header", { className: "topbar" }, [
-            el("div", { className: "topbar-main" }, [
-              el("div", { className: "brand-row" }, [
-                el("span", { className: "brand-mark", "aria-hidden": "true" }),
-                el("span", { className: "brand-name", text: "LogBrew" })
-              ]),
-              el("h1", { text: config.title })
-            ])
-          ]),
+          header(config.title),
           el("main", null, [
             el("section", { className: "state-box state-error", role: "alert" }, boxChildren)
           ])
@@ -411,6 +461,7 @@
       clear(root);
       var rendered = config.render(parsed.data, {
         root: root,
+        header: header,
         makeExternalLink: makeExternalLink,
         renderEmpty: renderEmpty,
         reportSize: reportSize
@@ -423,12 +474,16 @@
     }
 
     window.addEventListener("message", function (event) {
+      if (event.source !== window.parent || (hostOrigin !== null && event.origin !== hostOrigin)) {
+        return;
+      }
       var msg = asObj(event.data);
       if (!msg || msg.jsonrpc !== "2.0") {
         return;
       }
       if (msg.id === 1 && !initialized && Object.prototype.hasOwnProperty.call(msg, "result")) {
         initialized = true;
+        hostOrigin = event.origin;
         var res = asObj(msg.result);
         if (res) {
           var caps = asObj(res.hostCapabilities);
@@ -489,18 +544,19 @@
       }
     });
 
-    if (window.openai && window.openai.toolOutput) {
-      handlePayload(window.openai.toolOutput);
-    }
-    window.addEventListener("openai:set_globals", function (event) {
-      var detail = asObj(event.detail);
-      var globals = detail ? asObj(detail.globals) : null;
+    function applyGlobals(globals) {
       if (globals && globals.theme) {
         applyHostContext({ theme: globals.theme });
       }
       if (globals && globals.toolOutput) {
         handlePayload(globals.toolOutput);
       }
+    }
+
+    applyGlobals(window.openai);
+    window.addEventListener("openai:set_globals", function (event) {
+      var detail = asObj(event.detail);
+      applyGlobals(detail && asObj(detail.globals));
     });
   }
 
@@ -517,6 +573,8 @@
     fmtTime: fmtTime,
     encodePart: encodePart,
     severityBadgeClass: severityBadgeClass,
+    metrics: metrics,
+    choices: choices,
     mountApp: mountApp
   };
 })();

@@ -55,6 +55,22 @@
     return el("p", { className: "footnote", text: "Coverage note: " + texts.join(" ") });
   }
 
+  function table(labels, rows) {
+    rows.forEach(function (row) {
+      Array.from(row.cells).forEach(function (cell, index) {
+        cell.prepend(el("span", { className: "cell-label", "aria-hidden": "true", text: labels[index] }));
+      });
+    });
+    return el("table", null, [
+      el("thead", null, [
+        el("tr", null, labels.map(function (label, index) {
+          return el("th", { scope: "col", className: rows[0].cells[index].className, text: label });
+        }))
+      ]),
+      el("tbody", null, rows)
+    ]);
+  }
+
   function renderFunnel(data, host) {
     var steps = ui.asArr(data.steps);
     if (steps.length === 0) {
@@ -69,38 +85,15 @@
       ? ui.fmtTime(query.since) + " to " + ui.fmtTime(query.until)
       : "";
 
-    var header = el("header", { className: "topbar" }, [
-      el("div", { className: "topbar-main" }, [
-        el("div", { className: "brand-row" }, [
-          el("span", { className: "brand-mark", "aria-hidden": "true" }),
-          el("span", { className: "brand-name", text: "LogBrew" }),
-          el("span", { className: "badge", text: unitLabel })
-        ]),
-        el("h1", { text: "Conversion funnel (" + steps.length + " steps)" }),
-        windowText ? el("p", { className: "subtitle", text: windowText }) : null
-      ]),
-      el("div", { className: "topbar-actions" }, [
-        host.makeExternalLink("Open in LogBrew", projectId ? "/projects/" + ui.encodePart(projectId) + "/analytics" : "/")
-      ])
-    ]);
+    var header = host.header("Conversion funnel", [
+      el("span", { className: "badge", text: unitLabel })
+    ], windowText, projectId ? "/projects/" + ui.encodePart(projectId) + "/analytics" : "/");
 
-    var metrics = el("section", { className: "metrics-strip", "aria-label": "Funnel summary" }, [
-      el("div", { className: "metric" }, [
-        el("p", { className: "metric-label", text: "Entered" }),
-        el("p", { className: "metric-value", text: ui.fmtNum(summary.entered_units) })
-      ]),
-      el("div", { className: "metric" }, [
-        el("p", { className: "metric-label", text: "Completed" }),
-        el("p", { className: "metric-value", text: ui.fmtNum(summary.completed_units) })
-      ]),
-      el("div", { className: "metric" }, [
-        el("p", { className: "metric-label", text: "Overall conversion" }),
-        el("p", { className: "metric-value", text: ui.fmtPct(summary.overall_conversion_rate) })
-      ]),
-      el("div", { className: "metric" }, [
-        el("p", { className: "metric-label", text: "Candidate units" }),
-        el("p", { className: "metric-value", text: ui.fmtNum(summary.candidate_units) })
-      ])
+    var metrics = ui.metrics("Funnel summary", [
+      ["Entered", ui.fmtNum(summary.entered_units)],
+      ["Completed", ui.fmtNum(summary.completed_units)],
+      ["Overall conversion", ui.fmtPct(summary.overall_conversion_rate)],
+      ["Candidate units", ui.fmtNum(summary.candidate_units)]
     ]);
 
     var maxUnits = 0;
@@ -117,9 +110,9 @@
     var barRows = steps.map(function (raw, idx) {
       var step = ui.asObj(raw) || {};
       var units = ui.asNum(step.units) || 0;
-      var widthPct = Math.max(2, Math.min(100, (units / maxUnits) * 100));
+      var widthPct = Math.min(100, (units / maxUnits) * 100);
       var pos = ui.asNum(step.position) !== null ? step.position : idx + 1;
-      var stats = [ui.fmtNum(units) + " units", ui.fmtPct(step.conversion_from_first) + " of start"];
+      var stats = [ui.fmtPct(step.conversion_from_first) + " of start"];
       if (idx > 0 && ui.asNum(step.conversion_from_previous) !== null) {
         stats.push(ui.fmtPct(step.conversion_from_previous) + " from previous");
       }
@@ -127,13 +120,14 @@
       return el("div", { className: "bar-row" }, [
         el("div", { className: "bar-row-head" }, [
           el("span", { className: "bar-row-name", text: pos + ". " + ui.asStr(step.event_name, "Step " + pos) }),
-          el("span", { className: "bar-row-stats", text: stats.join(" | ") })
+          el("span", { className: "bar-row-stats", text: ui.fmtNum(units) })
         ]),
         el("div", { className: "bar-track", role: "img", "aria-label": ui.asStr(step.event_name, "Step " + pos) + ": " + ui.fmtPct(step.conversion_from_first) }, [
           el("div", { className: "bar-fill", style: { left: "0%", width: widthPct.toFixed(1) + "%" } })
         ]),
+        el("p", { className: "footnote", text: stats.join(" / ") }),
         dropNote !== null && dropNote > 0
-          ? el("p", { className: "footnote", text: "Falloff to next step: " + ui.fmtNum(dropNote) + " (" + ui.fmtPct(step.drop_off_to_next_rate) + ")" })
+          ? el("p", { className: "footnote", text: ui.fmtNum(dropNote) + " left before the next step (" + ui.fmtPct(step.drop_off_to_next_rate) + ")" })
           : null
       ]);
     });
@@ -157,20 +151,7 @@
       ]),
       el("section", { className: "panel", "aria-label": "Funnel breakdown table" }, [
         el("h2", { text: "Step breakdown" }),
-        el("div", { className: "table-wrap" }, [
-          el("table", null, [
-            el("thead", null, [
-              el("tr", null, [
-                el("th", { scope: "col", text: "Step" }),
-                el("th", { scope: "col", text: "Kind" }),
-                el("th", { scope: "col", className: "num", text: "Units" }),
-                el("th", { scope: "col", className: "num", text: "From start" }),
-                el("th", { scope: "col", className: "num", text: "From previous" })
-              ])
-            ]),
-            el("tbody", null, tableRows)
-          ])
-        ])
+        table(["Step", "Kind", "Units", "From start", "From previous"], tableRows)
       ])
     ];
 
@@ -189,20 +170,7 @@
       panels.push(
         el("section", { className: "panel", "aria-label": "Period comparison" }, [
           el("h2", { text: "Breakdown and prior period" }),
-          el("div", { className: "table-wrap" }, [
-            el("table", null, [
-              el("thead", null, [
-                el("tr", null, [
-                  el("th", { scope: "col", text: "Segment" }),
-                  el("th", { scope: "col", className: "num", text: "Units" }),
-                  el("th", { scope: "col", className: "num", text: "Rate" }),
-                  el("th", { scope: "col", className: "num", text: "Prior rate" }),
-                  el("th", { scope: "col", className: "num", text: "Change" })
-                ])
-              ]),
-              el("tbody", null, groupRows)
-            ])
-          ])
+          table(["Segment", "Units", "Rate", "Prior rate", "Change"], groupRows)
         ])
       );
     }
@@ -236,13 +204,13 @@
 
     var views = [];
     if (topEvents.length > 0) {
-      views.push({ id: "events", label: "Events (" + topEvents.length + ")", rows: topEvents });
+      views.push({ id: "events", label: "Events", rows: topEvents });
     }
     if (topSurfaces.length > 0) {
-      views.push({ id: "surfaces", label: "Surfaces (" + topSurfaces.length + ")", rows: topSurfaces });
+      views.push({ id: "surfaces", label: "Surfaces", rows: topSurfaces });
     }
     if (topActions.length > 0) {
-      views.push({ id: "actions", label: "Raw actions (" + topActions.length + ")", rows: topActions });
+      views.push({ id: "actions", label: "Raw actions", rows: topActions });
     }
 
     var state = { view: views.length > 0 ? views[0].id : "events" };
@@ -253,10 +221,7 @@
 
     function draw() {
       ui.clear(host.root);
-      var metaTags = [
-        el("span", { className: "brand-mark", "aria-hidden": "true" }),
-        el("span", { className: "brand-name", text: "LogBrew" })
-      ];
+      var metaTags = [];
       if (ui.asStr(query.environment)) {
         metaTags.push(el("span", { className: "badge", text: query.environment }));
       }
@@ -264,35 +229,15 @@
         metaTags.push(el("span", { className: "badge", text: query.release }));
       }
 
-      var header = el("header", { className: "topbar" }, [
-        el("div", { className: "topbar-main" }, [
-          el("div", { className: "brand-row" }, metaTags),
-          el("h1", { text: "Product analytics overview" }),
-          windowText ? el("p", { className: "subtitle", text: windowText }) : null
-        ]),
-        el("div", { className: "topbar-actions" }, [
-          host.makeExternalLink("Open in LogBrew", projectId ? "/projects/" + ui.encodePart(projectId) + "/analytics" : "/")
-        ])
-      ]);
+      var header = host.header("Product analytics", metaTags, windowText,
+        projectId ? "/projects/" + ui.encodePart(projectId) + "/analytics" : "/");
 
       var totalCount = ui.asNum(summary.events) !== null ? summary.events : summary.actions;
-      var metrics = el("section", { className: "metrics-strip", "aria-label": "Activity totals" }, [
-        el("div", { className: "metric" }, [
-          el("p", { className: "metric-label", text: ui.asNum(summary.events) !== null ? "Classified events" : "Actions" }),
-          el("p", { className: "metric-value", text: ui.fmtNum(totalCount) })
-        ]),
-        el("div", { className: "metric" }, [
-          el("p", { className: "metric-label", text: "Sessions" }),
-          el("p", { className: "metric-value", text: ui.fmtNum(summary.sessions) })
-        ]),
-        el("div", { className: "metric" }, [
-          el("p", { className: "metric-label", text: "Identified users" }),
-          el("p", { className: "metric-value", text: ui.fmtNum(summary.active_identified_users) })
-        ]),
-        el("div", { className: "metric" }, [
-          el("p", { className: "metric-label", text: "Anonymous subjects" }),
-          el("p", { className: "metric-value", text: ui.fmtNum(summary.active_anonymous_subjects) })
-        ])
+      var metrics = ui.metrics("Activity totals", [
+        [ui.asNum(summary.events) !== null ? "Classified events" : "Actions", ui.fmtNum(totalCount)],
+        ["Sessions", ui.fmtNum(summary.sessions)],
+        ["Identified users", ui.fmtNum(summary.active_identified_users)],
+        ["Anonymous IDs", ui.fmtNum(summary.active_anonymous_subjects)]
       ]);
 
       var activeView = null;
@@ -304,47 +249,16 @@
       }
 
       var mainChildren = [metrics];
+      var breakdown = el("div", { className: "stack", id: "activity-panel" });
       if (views.length > 1) {
-        mainChildren.push(
-          el("div", { className: "controls", role: "tablist", "aria-label": "Analytics breakdowns" }, views.map(function (v, idx) {
-            var btn = el("button", {
-              type: "button",
-              role: "tab",
-              className: "btn",
-              "aria-selected": state.view === v.id ? "true" : "false",
-              onClick: function () { state.view = v.id; draw(); },
-              text: v.label
-            });
-            btn.addEventListener("keydown", function (ev) {
-              if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
-                ev.preventDefault();
-                var nextIdx = (idx + (ev.key === "ArrowRight" ? 1 : views.length - 1)) % views.length;
-                state.view = views[nextIdx].id;
-                draw();
-                var renderedTabs = host.root.querySelectorAll('[role="tab"]');
-                if (renderedTabs[nextIdx]) {
-                  renderedTabs[nextIdx].focus();
-                }
-              }
-            });
-            return btn;
-          }))
-        );
+        mainChildren.push(ui.choices("Analytics breakdowns", views, state.view, function (id) {
+          state.view = id;
+          draw();
+        }, breakdown));
       }
+      mainChildren.push(breakdown);
 
       if (activeView && activeView.rows.length > 0) {
-        var maxCount = 0;
-        for (var r = 0; r < activeView.rows.length; r += 1) {
-          var rowObj = ui.asObj(activeView.rows[r]) || {};
-          var cnt = ui.asNum(rowObj.events) !== null ? rowObj.events : (ui.asNum(rowObj.actions) || 0);
-          if (cnt > maxCount) {
-            maxCount = cnt;
-          }
-        }
-        if (maxCount <= 0) {
-          maxCount = 1;
-        }
-
         var barItems = [];
         var tableRows = [];
         for (var k = 0; k < activeView.rows.length; k += 1) {
@@ -354,13 +268,13 @@
           var share = ui.asNum(item.share_of_classified_events) !== null
             ? item.share_of_classified_events
             : item.share_of_actions;
-          var pctWidth = Math.max(2, Math.min(100, (count / maxCount) * 100));
+          var pctWidth = ui.asNum(share) === null ? 0 : Math.min(100, share <= 1 ? share * 100 : share);
           var delta = formatDelta(detailMap[name]);
           barItems.push(
             el("div", { className: "bar-row" }, [
               el("div", { className: "bar-row-head" }, [
                 el("span", { className: "bar-row-name", text: name }),
-                el("span", { className: "bar-row-stats", text: ui.fmtNum(count) + " | " + ui.fmtPct(share) + (delta ? " | " + delta : "") })
+                el("span", { className: "bar-row-stats", text: ui.fmtNum(count) + " / " + ui.fmtPct(share) })
               ]),
               el("div", { className: "bar-track", role: "img", "aria-label": name + ": " + ui.fmtNum(count) + " (" + ui.fmtPct(share) + ")" }, [
                 el("div", { className: "bar-fill", style: { left: "0%", width: pctWidth.toFixed(1) + "%" } })
@@ -379,32 +293,18 @@
           );
         }
 
-        mainChildren.push(
+        breakdown.append(
           el("section", { className: "panel", "aria-label": "Top activity comparison" }, [
             el("h2", { text: "Share of activity" }),
             el("div", null, barItems)
           ]),
           el("section", { className: "panel", "aria-label": "Activity table" }, [
             el("h2", { text: "Detailed breakdown" }),
-            el("div", { className: "table-wrap" }, [
-              el("table", null, [
-                el("thead", null, [
-                  el("tr", null, [
-                    el("th", { scope: "col", text: "Name" }),
-                    el("th", { scope: "col", text: "Kind" }),
-                    el("th", { scope: "col", className: "num", text: "Count" }),
-                    el("th", { scope: "col", className: "num", text: "Sessions" }),
-                    el("th", { scope: "col", className: "num", text: "Users" }),
-                    el("th", { scope: "col", className: "num", text: "Change" })
-                  ])
-                ]),
-                el("tbody", null, tableRows)
-              ])
-            ])
+            table(["Name", "Kind", "Count", "Sessions", "Users", "Change"], tableRows)
           ])
         );
       } else {
-        mainChildren.push(
+        breakdown.append(
           el("section", { className: "state-box" }, [
             el("h2", { text: "No classified events in this window" }),
             el("p", { className: "state-detail", text: "Widen the date range or send tracked page views and actions to this project." })
@@ -417,7 +317,7 @@
         mainChildren.push(lim);
       }
       mainChildren.push(
-        el("p", { className: "footnote", text: "Identified users and anonymous subjects are counted separately and are never summed." })
+        el("p", { className: "footnote", text: "LogBrew counts users and anonymous IDs separately." })
       );
 
       host.root.appendChild(
@@ -437,10 +337,10 @@
     appName: "logbrew-analytics-summary",
     title: "Product analytics",
     loadingHeading: "Loading product analytics",
-    loadingDetail: "Waiting for the analytics_overview or analytics_funnel result from LogBrew.",
+    loadingDetail: "Waiting for activity in this time range.",
     emptyHeading: "No analytics data returned",
     emptyDetail: "This response did not contain overview or funnel metrics.",
-    emptyNext: "Call analytics_overview or analytics_funnel with a project_id and date window.",
+    emptyNext: "Run analytics_overview or analytics_funnel with a project and date range.",
     describeInput: function (args) {
       var pid = ui.asStr(args && args.project_id);
       return pid ? "Loading analytics for project " + pid + "." : "";

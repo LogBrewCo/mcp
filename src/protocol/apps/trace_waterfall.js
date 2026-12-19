@@ -114,14 +114,14 @@
       return null;
     }
     var s = node.span;
+    var status = ui.asStr(s.status, isErrorSpan(s) ? "error" : "unknown");
     var pairs = [
       ["Span ID", node.id],
       ["Parent span", node.parentId || "Root span"],
       ["Service", ui.asStr(s.service_name, "Unknown")],
       ["Operation", ui.asStr(s.operation || s.name, "Unknown")],
       ["Duration", ui.fmtDuration(node.durationMs)],
-      ["Status", ui.asStr(s.status, "ok")],
-      ["Started", ui.fmtTime(s.started_at)]
+      ["Started", ui.fmtTime(s.started_at, true)]
     ];
     if (ui.asStr(s.environment)) {
       pairs.push(["Environment", s.environment]);
@@ -135,11 +135,11 @@
     }
     var detailNodes = [
       el("div", { className: "panel-head" }, [
-        el("h2", { text: "Selected span: " + ui.asStr(s.name || s.operation, node.id) }),
-        el("span", { className: ui.severityBadgeClass(ui.asStr(s.status, "ok")), text: ui.asStr(s.status, "ok") })
+        el("h2", { text: ui.asStr(s.name || s.operation, node.id) }),
+        el("span", { className: ui.severityBadgeClass(status), text: status })
       ]),
       el("dl", { className: "kv-grid" }, pairs.map(function (pair) {
-        return el("div", { className: "kv-pair" }, [el("dt", { text: pair[0] }), el("dd", { text: pair[1] })]);
+        return el("div", { className: "kv-pair" }, [el("dt", { text: pair[0] }), el("dd", null, pair[1])]);
       }))
     ];
     var corrIssues = correlations && ui.asObj(correlations.issues) ? ui.asArr(correlations.issues.items) : [];
@@ -155,17 +155,17 @@
         ]);
       })));
     }
-    return el("section", { className: "panel", "aria-label": "Selected span details" }, detailNodes);
+    return el("section", { className: "panel", "aria-label": "Selected span details", "aria-live": "polite" }, detailNodes);
   }
 
   ui.mountApp({
     appName: "logbrew-trace-waterfall",
     title: "Trace waterfall",
     loadingHeading: "Loading trace timeline",
-    loadingDetail: "Waiting for the traces_investigate result from LogBrew.",
+    loadingDetail: "Waiting for span timings.",
     emptyHeading: "No spans returned for this trace",
-    emptyDetail: "This response did not include any spans to plot.",
-    emptyNext: "Call traces_list to pick a trace_id, then run traces_investigate.",
+    emptyDetail: "There are no timings to plot.",
+    emptyNext: "Choose a trace with traces_list, then run traces_investigate.",
     describeInput: function (args) {
       var id = ui.asStr(args && args.trace_id);
       return id ? "Loading trace " + id + " from LogBrew." : "";
@@ -209,9 +209,7 @@
           }
         }
       }
-      if (totalMs <= 0) {
-        totalMs = 1;
-      }
+      var scaleMs = totalMs || 1;
 
       var analysis = ui.asObj(data.analysis);
       var bottleneckObj = analysis ? ui.asObj(analysis.bottleneck_span) : null;
@@ -256,23 +254,13 @@
             return isErrorSpan(node.span);
           }
           if (state.filter === "slow") {
-            return node.durationMs >= totalMs * 0.1;
+            return totalMs > 0 && node.durationMs >= totalMs * 0.1;
           }
           return true;
         });
 
-        var selectedNode = null;
-        for (var sIdx = 0; sIdx < ordered.length; sIdx += 1) {
-          if (ordered[sIdx].id === state.selectedId) {
-            selectedNode = ordered[sIdx];
-            break;
-          }
-        }
-
-        var headerBadges = [
-          el("span", { className: "brand-mark", "aria-hidden": "true" }),
-          el("span", { className: "brand-name", text: "LogBrew" })
-        ];
+        var selectedNode = filtered.find(function (node) { return node.id === state.selectedId; }) || filtered[0];
+        var headerBadges = [];
         if (displayedErrors > 0) {
           headerBadges.push(el("span", { className: "badge badge-danger", text: displayedErrors + " error" + (displayedErrors === 1 ? "" : "s") }));
         } else {
@@ -282,65 +270,26 @@
           headerBadges.push(el("span", { className: "badge badge-warn", text: "truncated" }));
         }
 
-        var header = el("header", { className: "topbar" }, [
-          el("div", { className: "topbar-main" }, [
-            el("div", { className: "brand-row" }, headerBadges),
-            el("h1", { text: rootTitle }),
-            traceId ? el("p", { className: "subtitle mono", text: "Trace " + traceId }) : null
-          ]),
-          el("div", { className: "topbar-actions" }, [
-            host.makeExternalLink("Open in LogBrew", deepLinkPath)
-          ])
+        var header = host.header(rootTitle, headerBadges, traceId ? "Trace " + traceId : "", deepLinkPath);
+
+        var metrics = ui.metrics("Trace summary", [
+          ["Total duration", ui.fmtDuration(totalMs)],
+          ["Spans", ui.fmtNum(ui.asNum(subject.analyzed_span_count) || ordered.length)],
+          ["Services", ui.fmtNum(displayedServices)],
+          ["Error spans", ui.fmtNum(displayedErrors)]
         ]);
 
-        var metrics = el("section", { className: "metrics-strip", "aria-label": "Trace summary" }, [
-          el("div", { className: "metric" }, [
-            el("p", { className: "metric-label", text: "Total duration" }),
-            el("p", { className: "metric-value", text: ui.fmtDuration(totalMs) })
-          ]),
-          el("div", { className: "metric" }, [
-            el("p", { className: "metric-label", text: "Spans" }),
-            el("p", { className: "metric-value", text: ui.fmtNum(ui.asNum(subject.analyzed_span_count) || ordered.length) })
-          ]),
-          el("div", { className: "metric" }, [
-            el("p", { className: "metric-label", text: "Services" }),
-            el("p", { className: "metric-value", text: ui.fmtNum(displayedServices) })
-          ]),
-          el("div", { className: "metric" }, [
-            el("p", { className: "metric-label", text: "Error spans" }),
-            el("p", { className: "metric-value", text: ui.fmtNum(displayedErrors) })
-          ])
-        ]);
-
-        var filterButtons = [
-          el("button", {
-            type: "button",
-            className: "btn",
-            "aria-pressed": state.filter === "all" ? "true" : "false",
-            onClick: function () { state.filter = "all"; draw(); },
-            text: "All spans (" + ordered.length + ")"
-          })
-        ];
+        var filters = [{ id: "all", label: "All spans" }];
         if (errorCount > 0) {
-          filterButtons.push(
-            el("button", {
-              type: "button",
-              className: "btn",
-              "aria-pressed": state.filter === "errors" ? "true" : "false",
-              onClick: function () { state.filter = "errors"; draw(); },
-              text: "Errors (" + errorCount + ")"
-            })
-          );
+          filters.push({ id: "errors", label: "Errors" });
         }
-        filterButtons.push(
-          el("button", {
-            type: "button",
-            className: "btn",
-            "aria-pressed": state.filter === "slow" ? "true" : "false",
-            onClick: function () { state.filter = "slow"; draw(); },
-            text: "Slowest (>=10%)"
-          })
-        );
+        if (totalMs > 0) {
+          filters.push({ id: "slow", label: "Slow (\u226510%)" });
+        }
+        var filterButtons = ui.choices("Filter spans", filters, state.filter, function (id) {
+          state.filter = id;
+          draw();
+        });
 
         var ruler = el("div", { className: "ruler", "aria-hidden": "true" }, [
           el("span", { className: "ruler-col", text: "Span" }),
@@ -354,8 +303,8 @@
 
         var rows = filtered.map(function (node) {
           var offsetMs = minStart !== null && node.startMs !== null ? Math.max(0, node.startMs - minStart) : 0;
-          var leftPct = Math.min(98, (offsetMs / totalMs) * 100);
-          var widthPct = Math.max(1.5, Math.min(100 - leftPct, (node.durationMs / totalMs) * 100));
+          var leftPct = Math.min(100, (offsetMs / scaleMs) * 100);
+          var widthPct = Math.min(100 - leftPct, (node.durationMs / scaleMs) * 100);
           var err = isErrorSpan(node.span);
           var slow = isBottleneckSpan(node.span, bottleneckId);
           var titleParts = [
@@ -367,19 +316,20 @@
           if (slow) {
             titleParts.push(el("span", { className: "badge badge-warn", text: "bottleneck" }));
           }
-          var indentPx = node.depth * 12;
+          var indentPx = node.depth * 8;
           return el("button", {
             type: "button",
             className: "span-row",
-            "aria-pressed": state.selectedId === node.id ? "true" : "false",
+            "aria-pressed": selectedNode.id === node.id ? "true" : "false",
             onClick: function () {
               state.selectedId = node.id;
               draw();
+              host.root.querySelector('.span-row[aria-pressed="true"]').focus();
             }
           }, [
-            el("span", { className: "span-label", style: { paddingLeft: indentPx + "px" } }, [
+            el("span", { className: "span-label", style: { paddingInlineStart: "min(25%, " + indentPx + "px)" } }, [
               el("span", { className: "span-title-row" }, titleParts),
-              el("span", { className: "span-service", text: ui.asStr(node.span.service_name, "service") + (ui.asStr(node.span.operation) ? " | " + node.span.operation : "") })
+              el("span", { className: "span-service", text: ui.asStr(node.span.service_name, "service") + (ui.asStr(node.span.operation) ? " / " + node.span.operation : "") })
             ]),
             el("span", { className: "bar-track", "aria-hidden": "true" }, [
               el("span", {
@@ -391,11 +341,8 @@
           ]);
         });
 
-        var waterfallPanel = el("section", { className: "panel", "aria-label": "Span timeline" }, [
-          el("div", { className: "panel-head" }, [
-            el("h2", { text: "Span timeline" }),
-            el("div", { className: "controls" }, filterButtons)
-          ]),
+        var waterfallPanel = el("section", { className: "panel timeline", "aria-label": "Span timeline" }, [
+          filterButtons,
           ruler,
           rows.length > 0
             ? el("div", { className: "span-list" }, rows)

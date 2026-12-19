@@ -188,18 +188,19 @@
       children.push(el("div", { className: "exception-box" }, excNodes));
     }
 
-    var headChildren = [el("h2", { text: "Stack frames (" + visible.length + " of " + frames.length + ")" })];
+    var headChildren = [el("h2", { text: "Frames (" + visible.length + (visible.length < frames.length ? " of " + frames.length : "") + ")" })];
     if (libCount > 0 && inAppCount > 0) {
       headChildren.push(
         el("button", {
           type: "button",
-          className: "btn",
+          className: "btn frame-toggle",
           "aria-pressed": state.showLibrary ? "true" : "false",
           onClick: function () {
             state.showLibrary = !state.showLibrary;
             rerender();
+            document.querySelector(".frame-toggle").focus();
           },
-          text: state.showLibrary ? "Hide library frames (" + libCount + ")" : "Show library frames (" + libCount + ")"
+          text: "Library (" + libCount + ")"
         })
       );
     }
@@ -216,6 +217,10 @@
       if (!frame) {
         continue;
       }
+      if (state.frameRows.has(frame)) {
+        listItems.push(state.frameRows.get(frame));
+        continue;
+      }
       var fnName = ui.asStr(frame.function, "<anonymous>");
       var file = ui.asStr(frame.file || frame.module, "unknown file");
       var loc = file;
@@ -226,18 +231,23 @@
         }
       }
       var itemChildren = [
-        el("div", { className: "frame-head" }, [
+        el("span", { className: "frame-head" }, [
           el("span", { className: "frame-fn", text: fnName }),
-          frame.in_app === true ? el("span", { className: "badge badge-accent", text: "in-app" }) : null
+          frame.in_app === false ? el("span", { className: "badge", text: "Library" }) : null
         ]),
-        el("div", { className: "frame-loc", text: loc })
+        el("span", { className: "frame-loc", text: loc })
       ];
       var src = ui.asObj(frame.source);
       var contextLine = src ? ui.asStr(src.context_line || src.line_text) : ui.asStr(frame.source);
       if (contextLine) {
-        itemChildren.push(el("pre", { className: "code-snippet", text: contextLine }));
+        itemChildren = [el("details", { open: j === 0 }, [
+          el("summary", null, itemChildren),
+          el("pre", { className: "code-snippet", text: contextLine })
+        ])];
       }
-      listItems.push(el("li", { className: frame.in_app === true ? "frame-item is-in-app" : "frame-item" }, itemChildren));
+      var row = el("li", { className: "frame-item" }, itemChildren);
+      state.frameRows.set(frame, row);
+      listItems.push(row);
     }
     children.push(el("ol", { className: "frame-list" }, listItems));
     return el("section", { className: "panel", "aria-label": "Stack trace" }, children);
@@ -322,10 +332,10 @@
     appName: "logbrew-issue-detail",
     title: "Issue investigation",
     loadingHeading: "Loading issue details",
-    loadingDetail: "Waiting for the issues_investigate result from LogBrew.",
+    loadingDetail: "Waiting for the issue and its latest occurrence.",
     emptyHeading: "No issue data returned",
-    emptyDetail: "This response did not include an issue payload.",
-    emptyNext: "Call issues_list to pick an issue_id, then run issues_investigate.",
+    emptyDetail: "LogBrew returned no details for this issue.",
+    emptyNext: "Choose an issue with issues_list, then run issues_investigate.",
     describeInput: function (args) {
       var id = ui.asStr(args && args.issue_id);
       return id ? "Loading issue " + id + " from LogBrew." : "";
@@ -360,96 +370,50 @@
         ? "/projects/" + ui.encodePart(projectId) + "/issues/" + ui.encodePart(issueId)
         : "/";
 
-      var state = { tab: "stack", showLibrary: false };
+      var state = { tab: "stack", showLibrary: false, frameRows: new Map() };
 
       function draw() {
         ui.clear(host.root);
         var metaSummary = [];
         for (var i = 0; i < contextPairs.length && metaSummary.length < 3; i += 1) {
           if (contextPairs[i][0] === "Environment" || contextPairs[i][0] === "Release" || contextPairs[i][0] === "Service") {
-            metaSummary.push(contextPairs[i][0] + ": " + contextPairs[i][1]);
+            metaSummary.push(contextPairs[i][1]);
           }
         }
-        var header = el("header", { className: "topbar" }, [
-          el("div", { className: "topbar-main" }, [
-            el("div", { className: "brand-row" }, [
-              el("span", { className: "brand-mark", "aria-hidden": "true" }),
-              el("span", { className: "brand-name", text: "LogBrew" }),
-              el("span", { className: ui.severityBadgeClass(severity), text: severity }),
-              el("span", { className: ui.severityBadgeClass(status), text: status })
-            ]),
-            el("h1", { text: title || ("Issue " + issueId) }),
-            metaSummary.length > 0 ? el("p", { className: "subtitle", text: metaSummary.join(" | ") }) : null
-          ]),
-          el("div", { className: "topbar-actions" }, [
-            host.makeExternalLink("Open in LogBrew", deepLinkPath)
-          ])
-        ]);
+        var header = host.header(title || ("Issue " + issueId), [
+          el("span", { className: ui.severityBadgeClass(severity), text: severity }),
+          el("span", { className: ui.severityBadgeClass(status), text: status })
+        ], metaSummary.join(" / "), deepLinkPath);
 
-        var metrics = el("section", { className: "metrics-strip", "aria-label": "Issue impact" }, [
-          el("div", { className: "metric" }, [
-            el("p", { className: "metric-label", text: "Occurrences" }),
-            el("p", { className: "metric-value", text: ui.fmtNum(occurrences) })
-          ]),
-          el("div", { className: "metric" }, [
-            el("p", { className: "metric-label", text: "Affected users" }),
-            el("p", { className: "metric-value", text: affected.value }),
-            affected.note ? el("p", { className: "metric-note", text: affected.note }) : null
-          ]),
-          el("div", { className: "metric" }, [
-            el("p", { className: "metric-label", text: "First seen" }),
-            el("p", { className: "metric-value", text: ui.fmtTime(firstSeen) })
-          ]),
-          el("div", { className: "metric" }, [
-            el("p", { className: "metric-label", text: "Last seen" }),
-            el("p", { className: "metric-value", text: ui.fmtTime(lastSeen) })
-          ])
+        var metrics = ui.metrics("Issue impact", [
+          ["Occurrences", ui.fmtNum(occurrences)],
+          ["Affected users", affected.value, affected.note],
+          ["First seen", el("span", { className: "timestamp", text: ui.fmtTime(firstSeen) })],
+          ["Last seen", el("span", { className: "timestamp", text: ui.fmtTime(lastSeen) })]
         ]);
 
         var tabs = [
-          { id: "stack", label: "Stack trace (" + frames.length + ")" },
-          { id: "breadcrumbs", label: "Breadcrumbs (" + crumbs.length + ")" },
-          { id: "context", label: "Tags and context (" + tags.length + ")" }
+          { id: "stack", label: "Stack trace" },
+          { id: "breadcrumbs", label: "Breadcrumbs" },
+          { id: "context", label: "Context" }
         ];
-        var tabButtons = tabs.map(function (t, idx) {
-          var btn = el("button", {
-            type: "button",
-            role: "tab",
-            className: "btn",
-            "aria-selected": state.tab === t.id ? "true" : "false",
-            onClick: function () {
-              state.tab = t.id;
-              draw();
-            },
-            text: t.label
-          });
-          btn.addEventListener("keydown", function (ev) {
-            if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
-              ev.preventDefault();
-              var nextIdx = (idx + (ev.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
-              state.tab = tabs[nextIdx].id;
-              draw();
-              var renderedTabs = host.root.querySelectorAll('[role="tab"]');
-              if (renderedTabs[nextIdx]) {
-                renderedTabs[nextIdx].focus();
-              }
-            }
-          });
-          return btn;
-        });
-
         var activePanel = state.tab === "breadcrumbs"
           ? renderBreadcrumbsPanel(crumbs, crumbsTruncated)
           : state.tab === "context"
             ? renderContextPanel(data, tags, contextPairs)
             : renderStackPanel(frames, exc, state, draw);
+        activePanel.id = "issue-panel";
+        var tabList = ui.choices("Issue sections", tabs, state.tab, function (id) {
+          state.tab = id;
+          draw();
+        }, activePanel);
 
         host.root.appendChild(
           el("div", { className: "app" }, [
             header,
             el("main", { className: "stack" }, [
               metrics,
-              el("div", { className: "controls", role: "tablist", "aria-label": "Issue sections" }, tabButtons),
+              tabList,
               activePanel
             ])
           ])

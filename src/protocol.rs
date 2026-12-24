@@ -742,7 +742,7 @@ fn server_info() -> rmcp::model::Implementation {
     rmcp::model::Implementation::new("logbrew-mcp", env!("CARGO_PKG_VERSION"))
         .with_title("LogBrew")
         .with_description(
-            "Read LogBrew errors, slow traces, logs, and product analytics, and triage issues with consent.",
+            "Query LogBrew errors, logs, traces, metrics, OpenTelemetry, and analytics from any AI coding agent.",
         )
         .with_icons(vec![
             Icon::new("https://logbrew.co/brand/logbrew-icon-light.svg")
@@ -762,7 +762,7 @@ fn server_info() -> rmcp::model::Implementation {
                 .with_sizes(vec!["512x512".to_owned()])
                 .with_theme(IconTheme::Dark),
         ])
-        .with_website_url("https://docs.logbrew.co/guides/mcp")
+        .with_website_url("https://logbrew.co/en/mcp-server")
 }
 
 /// SEP-2127 Server Card at `<server URL>/server-card`: the registry name, the

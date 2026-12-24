@@ -2,9 +2,9 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "co.logbrew/mcp",
   "title": "LogBrew",
-  "description": "Read LogBrew errors, slow traces, logs, and product analytics, and triage issues with consent.",
+  "description": "Query LogBrew errors, logs, traces, metrics, OpenTelemetry, and analytics from any AI coding agent.",
   "version": "0.6.1",
-  "websiteUrl": "https://docs.logbrew.co/guides/mcp",
+  "websiteUrl": "https://logbrew.co/en/mcp-server",
   "icons": [
     {
       "src": "https://logbrew.co/brand/logbrew-icon-light.svg",

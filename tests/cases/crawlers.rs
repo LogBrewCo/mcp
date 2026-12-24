@@ -37,9 +37,10 @@ async fn send(
 #[tokio::test]
 /// # Panics
 ///
-/// Panics if setup or requests fail, robots.txt stops refusing every crawler,
-/// an unknown path loses its plain-text 404, the MCP endpoint changes its
-/// unauthenticated answer, or a crawler request starts introspection.
+/// Panics if setup or requests fail, robots.txt stops allowing discovery
+/// metadata while disallowing runtime endpoints, an unknown path loses its
+/// plain-text 404, the MCP endpoint changes its unauthenticated answer, or a
+/// crawler request starts introspection.
 async fn crawlers_get_robots_txt_and_plain_not_found_while_mcp_is_unchanged() {
     let fixture = Fixture::new().await.expect("fixture");
     let running = Running::start(fixture.router().clone())
@@ -51,7 +52,7 @@ async fn crawlers_get_robots_txt_and_plain_not_found_while_mcp_is_unchanged() {
             Method::GET,
             "/robots.txt",
             StatusCode::OK,
-            "User-agent: *\nDisallow: /\n",
+            "User-agent: *\nAllow: /.well-known/\nAllow: /mcp/server-card\nAllow: /robots.txt\nDisallow: /\n",
         ),
         (Method::HEAD, "/robots.txt", StatusCode::OK, ""),
         (Method::GET, "/nope", StatusCode::NOT_FOUND, "not found"),

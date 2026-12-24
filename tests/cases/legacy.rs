@@ -202,11 +202,8 @@ async fn server_card_repeats_the_registry_entry_for_this_host() {
     let mut expected: Value =
         serde_json::from_str(include_str!("../../server.json")).expect("server.json");
     let fields = expected.as_object_mut().expect("server.json object");
+    drop(fields.remove("$schema"));
     drop(fields.remove("repository"));
-    drop(fields.insert(
-        "$schema".to_owned(),
-        json!("https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json"),
-    ));
     drop(fields.insert(
         "remotes".to_owned(),
         json!([{"type":"streamable-http","url":"https://resource.example/mcp"}]),

@@ -119,6 +119,7 @@ struct Shared {
     readonly_path: String,
     metadata_path: String,
     server_card_path: String,
+    robots_body: String,
     slots: Arc<Semaphore>,
     limiter: Limiter,
     telemetry: Telemetry,
@@ -478,16 +479,14 @@ pub fn compatibility_tools(catalog: &Catalog) -> [Tool; 2] {
     ]
 }
 
-/// The server has no pages to index. RFC 9309 section 2.3.1.3 lets a crawler
-/// fetch every URL when robots.txt answers 4xx, so it is served explicitly.
+/// Allow public discovery metadata while keeping runtime MCP endpoints
+/// disallowed. RFC 9309 section 2.3.1.3 lets a crawler fetch every URL when
+/// robots.txt answers 4xx, so it is served explicitly.
 const ROBOTS_PATH: &str = "/robots.txt";
-const ROBOTS: &str = "User-agent: *\nDisallow: /\n";
 pub(crate) const PATHLESS_METADATA_PATH: &str = "/.well-known/oauth-protected-resource";
 pub(crate) const WELL_KNOWN_SERVER_CARD_PATH: &str = "/.well-known/mcp/server-card.json";
 /// The MCP Registry name in `server.json`.
 const SERVER_CARD_NAME: &str = "co.logbrew/mcp";
-const SERVER_CARD_SCHEMA: &str =
-    "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json";
 
 impl Resource {
     /// Parse one resource identifier into its host, path and challenges.
@@ -609,6 +608,9 @@ pub fn router(
     let readonly_path = format!("{}/readonly", path.trim_end_matches('/'));
     let metadata_path = format!("/.well-known/oauth-protected-resource{path}");
     let server_card_path = format!("{path}/server-card");
+    let robots_body = format!(
+        "User-agent: *\nAllow: /.well-known/\nAllow: {server_card_path}\nAllow: {ROBOTS_PATH}\nDisallow: /\n"
+    );
     let origins: Vec<String> = hosts.iter().map(|host| format!("https://{host}")).collect();
     let config = StreamableHttpServerConfig::default()
         .with_legacy_session_mode(false)
@@ -661,6 +663,7 @@ pub fn router(
         readonly_path: readonly_path.clone(),
         metadata_path: metadata_path.clone(),
         server_card_path: server_card_path.clone(),
+        robots_body,
         slots: Arc::new(Semaphore::new(64)),
         limiter,
         telemetry,
@@ -685,7 +688,7 @@ pub fn router(
         .route(PATHLESS_METADATA_PATH, any(metadata))
         .route(&server_card_path, any(server_card))
         .route(WELL_KNOWN_SERVER_CARD_PATH, any(server_card))
-        .route(ROBOTS_PATH, get(async || ROBOTS))
+        .route(ROBOTS_PATH, get(robots))
         .fallback(async || (StatusCode::NOT_FOUND, "not found"))
         .layer(middleware::from_fn_with_state(
             Arc::clone(&shared),
@@ -783,12 +786,17 @@ async fn server_card(State(shared): State<Arc<Shared>>, request: Request) -> Res
         return (StatusCode::INTERNAL_SERVER_ERROR, "server card unavailable").into_response();
     };
     drop(card.insert("name".to_owned(), json!(SERVER_CARD_NAME)));
-    drop(card.insert("$schema".to_owned(), json!(SERVER_CARD_SCHEMA)));
     drop(card.insert(
         "remotes".to_owned(),
         json!([{"type":"streamable-http","url":resource.identifier}]),
     ));
     axum::Json(card).into_response()
+}
+
+/// Crawler policy at `/robots.txt`: allow public discovery metadata while
+/// keeping runtime MCP endpoints disallowed.
+async fn robots(State(shared): State<Arc<Shared>>) -> String {
+    shared.robots_body.clone()
 }
 
 /// RFC 9728 section 3.3: `resource` equals the identifier this metadata URL was

@@ -14,14 +14,14 @@
     "full": "LogBrew MCP Server"
   },
   "description": {
-    "short": "Error monitoring, logs, traces and product analytics for your agent.",
-    "full": "The LogBrew MCP server gives your Copilot agent the errors, logs, traces, metrics, releases and product analytics from your LogBrew projects. You sign in to LogBrew and choose the projects the agent can read. If you also allow changes, the agent can resolve, reopen, archive, prioritize and assign issues for you. LogBrew has a generous free tier, no card needed: https://logbrew.co"
+    "short": "Errors, logs, traces, metrics, OpenTelemetry, and analytics for your agent.",
+    "full": "The LogBrew MCP server gives your Copilot agent the errors, logs, distributed traces, metrics, releases, OpenTelemetry data, and product analytics from your LogBrew projects. Sign in to LogBrew and select the projects that the agent can read. With the write scope, the agent can also resolve, reopen, archive, prioritize, and assign issues. LogBrew has a generous free tier, no card needed: https://logbrew.co"
   },
   "agentConnectors": [
     {
       "id": "logbrew",
       "displayName": "LogBrew",
-      "description": "Read LogBrew errors, slow traces, logs, and product analytics, and triage issues with consent.",
+      "description": "Query LogBrew errors, logs, traces, metrics, OpenTelemetry, and analytics from any AI coding agent.",
       "toolSource": {
         "remoteMcpServer": {
           "mcpServerUrl": "https://logbrew.co/mcp",

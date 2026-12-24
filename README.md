@@ -1,23 +1,26 @@
 # LogBrew MCP
 
-The hosted LogBrew MCP server lets an AI agent read telemetry from your
-LogBrew projects and, if you allow it, triage issues and set up projects. You
-do not install it. Add its URL to your MCP client:
+The hosted [LogBrew MCP server](https://logbrew.co/en/mcp-server) connects any
+AI coding agent to your LogBrew errors, logs, distributed traces, metrics,
+releases, OpenTelemetry data, and product analytics. It works with Claude Code,
+Codex, Cursor, Windsurf, Gemini CLI, OpenCode, Cline, VS Code, and any other
+compatible MCP client. You do not install it. Add its URL to your MCP client:
 
 ```text
 https://logbrew.co/mcp
 ```
 
 The earlier URL, `https://mcp.logbrew.co/mcp`, keeps working, so a client
-that already uses it needs no change. Each URL is its own protected resource:
-reconnect with the new URL to move a client to it.
+that already uses it needs no change. Each URL is its own protected resource.
+Reconnect with the new URL to move a client to it.
 
-[LogBrew](https://logbrew.co) collects errors, logs, traces, metrics, and
-product analytics for developers and AI agents. Every account starts with a
-generous free tier, no card needed: 100,000 errors, 50 GB of logs and actions,
-50 GB of app metrics, 50 million trace spans per month, 30-day retention, and
-unlimited team members and projects. See
-[LogBrew pricing](https://logbrew.co/en/pricing) for current plan limits.
+[LogBrew](https://logbrew.co) collects errors, logs, distributed traces,
+metrics, OpenTelemetry data, and product analytics for developers and AI
+coding agents. Every account starts with a generous free tier, no card needed:
+100,000 errors, 50 GB of logs and actions, 50 GB of app metrics, 50 million
+trace spans per month, 30-day retention, and unlimited team members and
+projects. See [LogBrew pricing](https://logbrew.co/en/pricing) for current
+plan limits.
 
 - **Transport:** Streamable HTTP. The server accepts MCP protocol versions
   `2026-07-28`, `2025-11-25` and `2025-06-18`.
@@ -233,10 +236,13 @@ Machine-readable discovery documents and directory entries for LogBrew:
 | Resource | URL |
 | --- | --- |
 | LogBrew website | [logbrew.co](https://logbrew.co) |
+| Hosted MCP server | [logbrew.co/en/mcp-server](https://logbrew.co/en/mcp-server) |
 | Pricing and free tier | [logbrew.co/en/pricing](https://logbrew.co/en/pricing) |
 | MCP server guide | [docs.logbrew.co/guides/mcp](https://docs.logbrew.co/guides/mcp) |
 | MCP client setup guides | [docs.logbrew.co/guides/mcp-clients](https://docs.logbrew.co/guides/mcp-clients) |
+| OpenTelemetry guide | [docs.logbrew.co/guides/opentelemetry](https://docs.logbrew.co/guides/opentelemetry) |
 | Agent Card | [logbrew.co/.well-known/agent-card.json](https://logbrew.co/.well-known/agent-card.json) |
+| MCP Server Card | [logbrew.co/.well-known/mcp/server-card.json](https://logbrew.co/.well-known/mcp/server-card.json) |
 | Documentation index (`llms.txt`) | [docs.logbrew.co/llms.txt](https://docs.logbrew.co/llms.txt) |
 | Agent skill entry point | [docs.logbrew.co/skill.md](https://docs.logbrew.co/skill.md) |
 | APIs.io provider listing | [apis.io/providers/logbrew](https://apis.io/providers/logbrew/) |

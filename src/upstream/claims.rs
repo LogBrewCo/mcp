@@ -35,7 +35,12 @@ fn valid_scope(value: &str) -> bool {
 /// # Errors
 /// Returns Unauthorized for inactive or invalid credentials. Returns
 /// Unavailable for malformed claims or an unavailable local time source.
-pub(super) fn claims(value: &Value, issuer: &str, resource: &str) -> Result<Verified, Failure> {
+pub(super) fn claims(
+    value: &Value,
+    issuer: &str,
+    resource: &str,
+    fallback_resource: Option<&str>,
+) -> Result<Verified, Failure> {
     let fields = value.as_object().ok_or(Kind::Unavailable)?;
     if fields.len() > 128 {
         return Err(Kind::Unavailable.into());
@@ -74,13 +79,17 @@ pub(super) fn claims(value: &Value, issuer: &str, resource: &str) -> Result<Veri
         expires_at: expires,
     };
     let audience = value.get("aud").ok_or(Kind::Unavailable)?;
+    let matches_audience = |entry: &str| {
+        entry == resource || fallback_resource.is_some_and(|fallback| entry == fallback)
+    };
     let audience_matches = if let Some(single) = audience.as_str() {
-        single == resource
+        matches_audience(single)
     } else if let Some(multiple) = audience.as_array() {
         multiple.iter().all(Value::is_string)
             && multiple
                 .iter()
-                .any(|entry| entry.as_str() == Some(resource))
+                .filter_map(Value::as_str)
+                .any(matches_audience)
     } else {
         return Err(Kind::Unavailable.into());
     };

@@ -289,16 +289,46 @@ async fn readonly_query_and_path_block_writes_in_band_while_preserving_default_e
         );
     }
 
-    let (unauth_status, unauth_body, _, _) = send(
-        &fixture,
-        "/mcp/readonly?auth=required",
-        "tools/list",
-        json!({}),
-        false,
-    )
-    .await?;
-    ensure_eq!(unauth_status, StatusCode::UNAUTHORIZED);
+    let mut unauth_request = request_message(1, "tools/list", json!({}), TOKEN)?;
+    *unauth_request.uri_mut() = "/mcp/readonly?auth=required".parse()?;
+    drop(unauth_request.headers_mut().remove(header::AUTHORIZATION));
+    let unauth_response = fixture.router().clone().oneshot(unauth_request).await?;
+    ensure_eq!(unauth_response.status(), StatusCode::UNAUTHORIZED);
+    ensure_eq!(
+        unauth_response
+            .headers()
+            .get(header::WWW_AUTHENTICATE)
+            .and_then(|value| value.to_str().ok()),
+        Some(
+            "Bearer resource_metadata=\"https://resource.example/.well-known/oauth-protected-resource/mcp/readonly\", scope=\"read\""
+        )
+    );
+    let unauth_bytes = to_bytes(unauth_response.into_body(), 1024).await?;
+    let unauth_body: Value = serde_json::from_slice(&unauth_bytes)?;
     ensure_eq!(unauth_body.get("error"), Some(&json!("unauthorized")));
+
+    let mut query_readonly_unauth = request_message(1, "tools/list", json!({}), TOKEN)?;
+    *query_readonly_unauth.uri_mut() = "/mcp?readonly=true&auth=required".parse()?;
+    drop(
+        query_readonly_unauth
+            .headers_mut()
+            .remove(header::AUTHORIZATION),
+    );
+    let query_readonly_response = fixture
+        .router()
+        .clone()
+        .oneshot(query_readonly_unauth)
+        .await?;
+    ensure_eq!(query_readonly_response.status(), StatusCode::UNAUTHORIZED);
+    ensure_eq!(
+        query_readonly_response
+            .headers()
+            .get(header::WWW_AUTHENTICATE)
+            .and_then(|value| value.to_str().ok()),
+        Some(
+            "Bearer resource_metadata=\"https://resource.example/.well-known/oauth-protected-resource/mcp\", scope=\"read write\""
+        )
+    );
     Ok(())
 }
 

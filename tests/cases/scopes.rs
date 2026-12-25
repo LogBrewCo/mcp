@@ -23,6 +23,8 @@ use crate::checks::{ensure, ensure_eq};
 
 type TestResult<T> = Result<T, Box<dyn core::error::Error + Send + Sync>>;
 const METADATA: &str = "https://resource.example/.well-known/oauth-protected-resource/mcp";
+const READONLY_METADATA: &str =
+    "https://resource.example/.well-known/oauth-protected-resource/mcp/readonly";
 
 #[tokio::test]
 /// # Panics
@@ -161,6 +163,280 @@ async fn initial_challenge_asks_for_read_and_write_and_metadata_lists_both_scope
         );
     }
     assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 0);
+    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+/// # Panics
+///
+/// Panics if `/mcp/readonly` stops advertising read-only RFC 9728 metadata and
+/// `scope="read"` challenges, accepts disallowed methods/origins/queries on its
+/// metadata route, or breaks RFC 8707 audience isolation for readonly tokens.
+async fn readonly_endpoint_advertises_read_only_metadata_and_challenges() {
+    let fixture = Fixture::new().await.expect("fixture");
+    let unauth_request = Request::builder()
+        .method("POST")
+        .uri("/mcp/readonly")
+        .header("Host", "resource.example")
+        .body(Body::empty())
+        .expect("unauthenticated readonly request");
+    let unauth_response = fixture
+        .router()
+        .clone()
+        .oneshot(unauth_request)
+        .await
+        .expect("readonly challenge");
+    assert_eq!(unauth_response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        unauth_response
+            .headers()
+            .get("Cache-Control")
+            .expect("cache"),
+        "no-store"
+    );
+    assert_eq!(
+        unauth_response
+            .headers()
+            .get("WWW-Authenticate")
+            .expect("challenge"),
+        format!("Bearer resource_metadata=\"{READONLY_METADATA}\", scope=\"read\"").as_str()
+    );
+    drop(unauth_response);
+
+    let claims = fixture.authority().expect("issuer claims");
+    let issuer = claims.get("iss").expect("issuer");
+    let expected = json!({
+        "resource": "https://resource.example/mcp/readonly",
+        "authorization_servers": [issuer],
+        "bearer_methods_supported": ["header"],
+        "scopes_supported": ["read"]
+    });
+    let metadata_request = Request::builder()
+        .uri("/.well-known/oauth-protected-resource/mcp/readonly")
+        .header("Host", "resource.example")
+        .body(Body::empty())
+        .expect("readonly metadata request");
+    let metadata_response = fixture
+        .router()
+        .clone()
+        .oneshot(metadata_request)
+        .await
+        .expect("readonly metadata");
+    assert_eq!(metadata_response.status(), StatusCode::OK);
+    assert_eq!(
+        metadata_response
+            .headers()
+            .get("Cache-Control")
+            .expect("cache"),
+        "public, max-age=300, s-maxage=3600"
+    );
+    assert_eq!(
+        metadata_response
+            .headers()
+            .get("Access-Control-Allow-Origin")
+            .expect("cors"),
+        "*"
+    );
+    assert_eq!(
+        metadata_response
+            .headers()
+            .get("Cross-Origin-Resource-Policy")
+            .expect("corp"),
+        "cross-origin"
+    );
+    let bytes = to_bytes(metadata_response.into_body(), 16 << 10)
+        .await
+        .expect("bounded readonly metadata");
+    let value: Value = serde_json::from_slice(&bytes).expect("readonly metadata JSON");
+    assert_eq!(value, expected);
+
+    for (method, path) in [
+        ("POST", "/.well-known/oauth-protected-resource/mcp/readonly"),
+        (
+            "GET",
+            "/.well-known/oauth-protected-resource/mcp/readonly?private=synthetic",
+        ),
+    ] {
+        let disallowed = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("Host", "resource.example")
+            .body(Body::empty())
+            .expect("disallowed readonly metadata request");
+        let response = fixture
+            .router()
+            .clone()
+            .oneshot(disallowed)
+            .await
+            .expect("disallowed readonly metadata response");
+        assert_eq!(
+            response.status(),
+            StatusCode::METHOD_NOT_ALLOWED,
+            "{method} {path}"
+        );
+        assert_eq!(
+            response.headers().get("Cache-Control").expect("cache"),
+            "no-store",
+            "{method} {path}"
+        );
+        assert!(
+            response
+                .headers()
+                .get("Access-Control-Allow-Origin")
+                .is_none(),
+            "{method} {path}"
+        );
+        assert!(
+            response
+                .headers()
+                .get("Cross-Origin-Resource-Policy")
+                .is_none(),
+            "{method} {path}"
+        );
+    }
+
+    let foreign_host = Request::builder()
+        .uri("/.well-known/oauth-protected-resource/mcp/readonly")
+        .header("Host", "foreign.example")
+        .body(Body::empty())
+        .expect("foreign host readonly metadata request");
+    let foreign_response = fixture
+        .router()
+        .clone()
+        .oneshot(foreign_host)
+        .await
+        .expect("foreign host response");
+    assert_eq!(foreign_response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(
+        foreign_response
+            .headers()
+            .get("Cache-Control")
+            .expect("cache"),
+        "no-store"
+    );
+    drop(foreign_response);
+
+    let malformed = Request::builder()
+        .method("POST")
+        .uri("/mcp/readonly")
+        .header("Host", "resource.example")
+        .header("Authorization", "Bearer bad token")
+        .body(Body::empty())
+        .expect("malformed bearer on readonly");
+    let malformed_response = fixture
+        .router()
+        .clone()
+        .oneshot(malformed)
+        .await
+        .expect("malformed response");
+    assert_eq!(malformed_response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        malformed_response
+            .headers()
+            .get("WWW-Authenticate")
+            .expect("malformed challenge"),
+        format!(
+            "Bearer resource_metadata=\"{READONLY_METADATA}\", scope=\"read\", error=\"invalid_request\""
+        )
+        .as_str()
+    );
+    drop(malformed_response);
+
+    let mut invalid_scope_claims = claims.clone();
+    *invalid_scope_claims.get_mut("scope").expect("scope") = json!("SYNTHETIC_PRIVATE_SCOPE");
+    fixture
+        .introspection_reply(
+            StatusCode::OK,
+            invalid_scope_claims.to_string(),
+            HeaderMap::new(),
+        )
+        .expect("insufficient readonly grant");
+    let mut scope_request = request_message(1, "tools/list", json!({}), TOKEN).expect("request");
+    *scope_request.uri_mut() = "/mcp/readonly".parse().expect("readonly uri");
+    let scope_response = fixture
+        .router()
+        .clone()
+        .oneshot(scope_request)
+        .await
+        .expect("scope denial on readonly");
+    assert_eq!(scope_response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(
+        scope_response
+            .headers()
+            .get("WWW-Authenticate")
+            .expect("scope challenge"),
+        format!(
+            "Bearer resource_metadata=\"{READONLY_METADATA}\", scope=\"read\", error=\"insufficient_scope\""
+        )
+        .as_str()
+    );
+    drop(scope_response);
+
+    let mut expired_claims = claims.clone();
+    *expired_claims.get_mut("exp").expect("exp") = json!(0_i32);
+    fixture
+        .introspection_reply(StatusCode::OK, expired_claims.to_string(), HeaderMap::new())
+        .expect("expired readonly grant");
+    let mut invalid_request = request_message(1, "tools/list", json!({}), TOKEN).expect("request");
+    *invalid_request.uri_mut() = "/mcp/readonly".parse().expect("readonly uri");
+    let invalid_response = fixture
+        .router()
+        .clone()
+        .oneshot(invalid_request)
+        .await
+        .expect("invalid token on readonly");
+    assert_eq!(invalid_response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        invalid_response
+            .headers()
+            .get("WWW-Authenticate")
+            .expect("invalid token challenge"),
+        format!(
+            "Bearer resource_metadata=\"{READONLY_METADATA}\", scope=\"read\", error=\"invalid_token\""
+        )
+        .as_str()
+    );
+    drop(invalid_response);
+
+    let mut readonly_aud_claims = claims;
+    *readonly_aud_claims.get_mut("aud").expect("aud") =
+        json!("https://resource.example/mcp/readonly");
+    fixture
+        .introspection_reply(
+            StatusCode::OK,
+            readonly_aud_claims.to_string(),
+            HeaderMap::new(),
+        )
+        .expect("readonly aud grant");
+    let mut readonly_ok_request =
+        request_message(1, "tools/list", json!({}), TOKEN).expect("request");
+    *readonly_ok_request.uri_mut() = "/mcp/readonly".parse().expect("readonly uri");
+    let readonly_ok = fixture
+        .router()
+        .clone()
+        .oneshot(readonly_ok_request)
+        .await
+        .expect("readonly aud accepted");
+    assert_eq!(readonly_ok.status(), StatusCode::OK);
+    drop(readonly_ok);
+
+    let default_rejected = fixture
+        .router()
+        .clone()
+        .oneshot(request_message(1, "tools/list", json!({}), TOKEN).expect("request"))
+        .await
+        .expect("readonly aud rejected on /mcp");
+    assert_eq!(default_rejected.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        default_rejected
+            .headers()
+            .get("WWW-Authenticate")
+            .expect("default challenge"),
+        format!(
+            "Bearer resource_metadata=\"{METADATA}\", scope=\"read write\", error=\"invalid_token\""
+        )
+        .as_str()
+    );
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
 }
 

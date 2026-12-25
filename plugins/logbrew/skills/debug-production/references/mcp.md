@@ -21,6 +21,12 @@ codex mcp add logbrew --url https://logbrew.co/mcp
 codex mcp login logbrew
 ```
 
+Grok Build (formerly Cursor):
+
+```bash
+grok mcp add --transport http logbrew https://logbrew.co/mcp
+```
+
 Other clients: add the URL as a remote (HTTP) MCP server. See
 [Connect an AI agent with MCP](https://docs.logbrew.co/guides/mcp).
 

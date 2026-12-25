@@ -32,7 +32,7 @@ at `https://logbrew.co/mcp`. Versions follow
   routes.
 - Added explicit tool titles to read operations, improved inline MCP Apps views
   for issue investigation and setup verification, and redacted malformed
-  `tools/call` parameters on `rmcp 3.13.0`.
+  `tools/call` parameters on `rmcp 3.16.0`.
 
 ## 0.6.1 (2026-12-17)
 

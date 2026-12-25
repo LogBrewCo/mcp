@@ -230,7 +230,10 @@ the projects that Cline can read.
 An agent that adds the server for you must not clone this repository, build
 anything or make a folder for the server. To make sure that the connection
 works, call the `projects_list` tool. It lists the projects that you approved,
-each with the `project_id` that the other tools use.
+each with the `project_id` that the other tools use. If you also use the
+[LogBrew CLI](https://github.com/LogBrewCo/cli), run
+`logbrew doctor --project "<project_id>" --json` to inspect project readiness,
+SDK delivery, and setup checks.
 
 The server is also listed as a
 [Glama connector](https://glama.ai/mcp/connectors/co.logbrew/mcp).

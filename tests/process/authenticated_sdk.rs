@@ -246,20 +246,21 @@ async fn cancellation(http2: bool, stage: PendingStage) -> TestResult<()> {
     let connected = connect(http2).await?;
     connected.upstream.observations().set_pause(stage, true);
     let execution = tool("execute", json!({"operation":"logs.read.v1","input":{}}))?;
-    let pending = connected
-        .sdk
-        .send_cancellable_request(
-            ClientRequest::CallToolRequest(CallToolRequest::new(execution.clone())),
-            PeerRequestOptions::no_options(),
-        )
-        .await?;
-    connected
-        .upstream
-        .observations()
-        .wait_for_pending(stage, 1)
-        .await?;
-    timeout(Duration::from_secs(2), pending.cancel(None)).await??;
-    drop(pending);
+    {
+        let pending = connected
+            .sdk
+            .send_cancellable_request(
+                ClientRequest::CallToolRequest(CallToolRequest::new(execution.clone())),
+                PeerRequestOptions::no_options(),
+            )
+            .await?;
+        connected
+            .upstream
+            .observations()
+            .wait_for_pending(stage, 1)
+            .await?;
+        timeout(Duration::from_secs(2), pending.cancel(None)).await??;
+    }
     connected
         .upstream
         .observations()

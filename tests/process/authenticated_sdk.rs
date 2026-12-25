@@ -259,6 +259,7 @@ async fn cancellation(http2: bool, stage: PendingStage) -> TestResult<()> {
         .wait_for_pending(stage, 1)
         .await?;
     timeout(Duration::from_secs(2), pending.cancel(None)).await??;
+    drop(pending);
     connected
         .upstream
         .observations()

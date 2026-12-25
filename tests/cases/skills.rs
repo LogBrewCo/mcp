@@ -97,10 +97,16 @@ async fn read_skill(fixture: &Fixture, skill: &Value, name: &str) -> TestResult<
     for file in files {
         let (line, content) = read_file(fixture, file).await?;
         let description = text(skill, "/frontmatter/description")?;
+        let compatibility = text(skill, "/frontmatter/compatibility")?;
+        let author = text(skill, "/frontmatter/metadata/author")?;
+        let version = text(skill, "/frontmatter/metadata/version")?;
+        let homepage = text(skill, "/frontmatter/metadata/homepage")?;
         ensure!(
             text(file, "/uri")? != uri
                 || content.starts_with(&format!(
-                    "---\nname: {name}\ndescription: {description}\nlicense: MIT\n---\n"
+                    "---\nname: {name}\ndescription: {description}\nlicense: MIT\n\
+                     compatibility: {compatibility}\nmetadata:\n  author: {author}\n  \
+                     version: \"{version}\"\n  homepage: {homepage}\n---\n"
                 ))
         );
         served.push(line);

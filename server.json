@@ -3,7 +3,7 @@
   "name": "co.logbrew/mcp",
   "title": "LogBrew",
   "description": "Query LogBrew errors, logs, traces, metrics, OpenTelemetry, and analytics from any AI coding agent.",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "websiteUrl": "https://logbrew.co/en/mcp-server",
   "icons": [
     {

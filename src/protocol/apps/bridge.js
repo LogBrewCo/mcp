@@ -538,7 +538,7 @@
       id: 1,
       method: "ui/initialize",
       params: {
-        appInfo: { name: config.appName, version: "0.6.1" },
+        appInfo: { name: config.appName, version: "0.6.2" },
         appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
         protocolVersion: PROTOCOL_VERSION
       }

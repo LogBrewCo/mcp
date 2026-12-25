@@ -7,11 +7,14 @@
 //! request selects a file only when its URI equals a URI in this table byte
 //! for byte, so no path is resolved and nothing else can be read.
 
+use core::fmt::Write as _;
+
 use rmcp::model::{
     CacheScope, GetSkillResult, ListSkillsResult, ProtocolVersion, ResourceContents, SKILL_MD,
     Skill, SkillFrontmatter, SkillResource, SkillResources, validate_skills,
 };
 use serde_json::{Map, Value};
+use sha2::{Digest as _, Sha256};
 
 use crate::{Failure, error::Kind};
 
@@ -155,6 +158,17 @@ fn frontmatter(manifest: &str) -> Option<SkillFrontmatter> {
     ))
 }
 
+fn skill_resource(file: &File) -> Option<SkillResource> {
+    let bytes = file.text.as_bytes();
+    let size = u64::try_from(bytes.len()).ok()?;
+    let mut digest = String::with_capacity(71);
+    digest.push_str("sha256:");
+    for byte in Sha256::digest(bytes) {
+        write!(digest, "{byte:02x}").ok()?;
+    }
+    Some(SkillResource::new(file.uri, digest, size))
+}
+
 /// The manifest of every skill, with the digest and size of each file.
 ///
 /// # Errors
@@ -168,8 +182,8 @@ pub(super) fn skills() -> Result<Vec<Skill>, Failure> {
             let files = FILES
                 .iter()
                 .filter(|file| file.skill == manifest.skill)
-                .map(|file| SkillResource::from_bytes(file.uri, file.text.as_bytes()))
-                .collect();
+                .map(skill_resource)
+                .collect::<Option<Vec<SkillResource>>>()?;
             Some(Skill::new(
                 manifest.uri,
                 frontmatter(manifest.text)?,

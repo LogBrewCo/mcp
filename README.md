@@ -3,8 +3,9 @@
 The hosted [LogBrew MCP server](https://logbrew.co/en/mcp-server) connects any
 AI coding agent to your LogBrew errors, logs, distributed traces, metrics,
 releases, OpenTelemetry data, and product analytics. It works with Claude Code,
-Codex, Cursor, Windsurf, Gemini CLI, OpenCode, Cline, VS Code, and any other
-compatible MCP client. You do not install it. Add its URL to your MCP client:
+Grok Build (formerly Cursor), Codex, Gemini CLI, Windsurf, OpenCode, Cline, VS
+Code, and any other compatible MCP client. You do not install it. Add its URL
+to your MCP client:
 
 ```text
 https://logbrew.co/mcp
@@ -183,6 +184,24 @@ to connect any compatible MCP client. For example, in Claude Code:
 ```sh
 claude mcp add --transport http logbrew https://logbrew.co/mcp
 claude mcp login logbrew
+```
+
+In Grok Build (formerly Cursor), run this command in the TUI:
+
+```sh
+grok mcp add --transport http logbrew https://logbrew.co/mcp
+```
+
+You can also add the server to `.cursor/mcp.json` or `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "logbrew": {
+      "url": "https://logbrew.co/mcp"
+    }
+  }
+}
 ```
 
 In Cline, add this entry under `mcpServers` in `cline_mcp_settings.json`. To

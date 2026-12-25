@@ -4,6 +4,36 @@ This file lists the changes in each version of the hosted LogBrew MCP server
 at `https://logbrew.co/mcp`. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## 0.6.2 (2026-12-25)
+
+### Added
+
+- RFC 9728 protected resource metadata for `/mcp/readonly` at
+  `/.well-known/oauth-protected-resource/mcp/readonly` with
+  `resource: "<origin>/mcp/readonly"` and `scopes_supported: ["read"]`, plus
+  `WWW-Authenticate` challenges on `/mcp/readonly` pointing to that document
+  with `scope="read"`. Tokens scoped strictly to `<origin>/mcp/readonly` are
+  accepted on `/mcp/readonly` and rejected on `/mcp`.
+- Pathless well-known discovery routes at
+  `/.well-known/oauth-protected-resource` and
+  `/.well-known/mcp/server-card.json` with cacheable cross-origin headers.
+
+### Changed
+
+- Updated compiled-in LogBrew agent skills (`debug-production`,
+  `instrument-app`, `product-analytics`, and `verify-release`) from
+  `LogBrewCo/observability` to include metrics and distributed trace
+  investigation guidance, framework instrumentation updates, and structured
+  skill frontmatter metadata.
+- Updated `server.json`, `initialize`, the MCP Server Card, and the Microsoft
+  Copilot manifest description and website URL to
+  `https://logbrew.co/en/mcp-server`, omitted the unresolved `$schema` field
+  from the Server Card, and updated `/robots.txt` to allow public discovery
+  routes.
+- Added explicit tool titles to read operations, improved inline MCP Apps views
+  for issue investigation and setup verification, and redacted malformed
+  `tools/call` parameters on `rmcp 3.13.0`.
+
 ## 0.6.1 (2026-12-17)
 
 ### Added

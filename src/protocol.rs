@@ -80,15 +80,37 @@ struct RequestTrace {
     incoming: IncomingTrace,
 }
 
+/// `WWW-Authenticate` header values for one protected resource endpoint.
+struct Challenges {
+    challenge: header::HeaderValue,
+    invalid_token: header::HeaderValue,
+    invalid_request: header::HeaderValue,
+    insufficient_scope: header::HeaderValue,
+}
+
+impl Challenges {
+    fn new(metadata_url: &str, scope: &str) -> Result<Self, Failure> {
+        let challenge = format!("Bearer resource_metadata=\"{metadata_url}\", scope=\"{scope}\"");
+        let value = |text: &str| {
+            header::HeaderValue::from_str(text).map_err(Failure::redact(Kind::Configuration))
+        };
+        Ok(Self {
+            invalid_token: value(&format!("{challenge}, error=\"invalid_token\""))?,
+            invalid_request: value(&format!("{challenge}, error=\"invalid_request\""))?,
+            insufficient_scope: value(&format!("{challenge}, error=\"insufficient_scope\""))?,
+            challenge: value(&challenge)?,
+        })
+    }
+}
+
 /// One protected resource identifier, the host that serves it, and the
 /// challenges that name its own metadata (RFC 9728 sections 3 and 5.1).
 struct Resource {
     identifier: String,
+    readonly_identifier: String,
     authority: authority::HttpsAuthority,
-    challenge: header::HeaderValue,
-    invalid_token_challenge: header::HeaderValue,
-    invalid_request_challenge: header::HeaderValue,
-    insufficient_scope_challenge: header::HeaderValue,
+    challenges: Challenges,
+    readonly_challenges: Challenges,
     write_scope_challenge: header::HeaderValue,
 }
 
@@ -118,7 +140,9 @@ struct Shared {
     path: String,
     readonly_path: String,
     metadata_path: String,
+    readonly_metadata_path: String,
     server_card_path: String,
+    robots_body: String,
     slots: Arc<Semaphore>,
     limiter: Limiter,
     telemetry: Telemetry,
@@ -478,18 +502,24 @@ pub fn compatibility_tools(catalog: &Catalog) -> [Tool; 2] {
     ]
 }
 
-/// The server has no pages to index. RFC 9309 section 2.3.1.3 lets a crawler
-/// fetch every URL when robots.txt answers 4xx, so it is served explicitly.
+/// Allow public discovery metadata while keeping runtime MCP endpoints
+/// disallowed. RFC 9309 section 2.3.1.3 lets a crawler fetch every URL when
+/// robots.txt answers 4xx, so it is served explicitly.
 const ROBOTS_PATH: &str = "/robots.txt";
-const ROBOTS: &str = "User-agent: *\nDisallow: /\n";
 pub(crate) const PATHLESS_METADATA_PATH: &str = "/.well-known/oauth-protected-resource";
 pub(crate) const WELL_KNOWN_SERVER_CARD_PATH: &str = "/.well-known/mcp/server-card.json";
 /// The MCP Registry name in `server.json`.
 const SERVER_CARD_NAME: &str = "co.logbrew/mcp";
-const SERVER_CARD_SCHEMA: &str =
-    "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json";
 
 impl Resource {
+    const fn challenges(&self, path_readonly: bool) -> &Challenges {
+        if path_readonly {
+            &self.readonly_challenges
+        } else {
+            &self.challenges
+        }
+    }
+
     /// Parse one resource identifier into its host, path and challenges.
     ///
     /// # Errors
@@ -509,32 +539,32 @@ impl Resource {
             .ok_or(Kind::Configuration)?
             .to_owned();
         let path = url.path().to_owned();
+        let readonly_path = format!("{}/readonly", path.trim_end_matches('/'));
+        let readonly_identifier = format!("{}/readonly", identifier.trim_end_matches('/'));
         let authority = authority::HttpsAuthority::parse(&host).ok_or(Kind::Configuration)?;
         let metadata_url = format!("https://{host}/.well-known/oauth-protected-resource{path}");
-        // Ask for both scopes up front: many clients never ask again after a
-        // 403, so this is their only chance to offer `write`. The consent page
-        // shows `write` unticked, so the user still grants only `read` unless
-        // they tick it.
-        let challenge = format!(
-            "Bearer resource_metadata=\"{metadata_url}\", scope=\"{READ_SCOPE} {WRITE_SCOPE}\""
-        );
-        let value = |text: &str| {
-            header::HeaderValue::from_str(text).map_err(Failure::redact(Kind::Configuration))
-        };
+        let readonly_metadata_url =
+            format!("https://{host}/.well-known/oauth-protected-resource{readonly_path}");
+        // Ask for both scopes up front on the default endpoint: many clients
+        // never ask again after a 403, so this is their only chance to offer
+        // `write`. The consent page shows `write` unticked, so the user still
+        // grants only `read` unless they tick it. On `/readonly`, ask only for
+        // `read` and point to the read-only resource metadata document.
+        let challenges = Challenges::new(&metadata_url, &format!("{READ_SCOPE} {WRITE_SCOPE}"))?;
+        let readonly_challenges = Challenges::new(&readonly_metadata_url, READ_SCOPE)?;
+        let write_scope_challenge = header::HeaderValue::from_str(&format!(
+            "Bearer error=\"insufficient_scope\", scope=\"{READ_SCOPE} {WRITE_SCOPE}\", \
+             resource_metadata=\"{metadata_url}\", \
+             error_description=\"This operation needs the {WRITE_SCOPE} scope.\""
+        ))
+        .map_err(Failure::redact(Kind::Configuration))?;
         let resource = Self {
             identifier,
+            readonly_identifier,
             authority,
-            invalid_token_challenge: value(&format!("{challenge}, error=\"invalid_token\""))?,
-            invalid_request_challenge: value(&format!("{challenge}, error=\"invalid_request\""))?,
-            insufficient_scope_challenge: value(&format!(
-                "{challenge}, error=\"insufficient_scope\""
-            ))?,
-            write_scope_challenge: value(&format!(
-                "Bearer error=\"insufficient_scope\", scope=\"{READ_SCOPE} {WRITE_SCOPE}\", \
-                 resource_metadata=\"{metadata_url}\", \
-                 error_description=\"This operation needs the {WRITE_SCOPE} scope.\""
-            ))?,
-            challenge: value(&challenge)?,
+            challenges,
+            readonly_challenges,
+            write_scope_challenge,
         };
         Ok((resource, host, path))
     }
@@ -608,7 +638,11 @@ pub fn router(
     let path = shared_path.ok_or(Kind::Configuration)?;
     let readonly_path = format!("{}/readonly", path.trim_end_matches('/'));
     let metadata_path = format!("/.well-known/oauth-protected-resource{path}");
+    let readonly_metadata_path = format!("/.well-known/oauth-protected-resource{readonly_path}");
     let server_card_path = format!("{path}/server-card");
+    let robots_body = format!(
+        "User-agent: *\nAllow: /.well-known/\nAllow: {server_card_path}\nAllow: {ROBOTS_PATH}\nDisallow: /\n"
+    );
     let origins: Vec<String> = hosts.iter().map(|host| format!("https://{host}")).collect();
     let config = StreamableHttpServerConfig::default()
         .with_legacy_session_mode(false)
@@ -660,7 +694,9 @@ pub fn router(
         path: path.clone(),
         readonly_path: readonly_path.clone(),
         metadata_path: metadata_path.clone(),
+        readonly_metadata_path: readonly_metadata_path.clone(),
         server_card_path: server_card_path.clone(),
+        robots_body,
         slots: Arc::new(Semaphore::new(64)),
         limiter,
         telemetry,
@@ -682,10 +718,11 @@ pub fn router(
         .route_service(&path, service)
         .route_service(&readonly_path, readonly_service)
         .route(&metadata_path, any(metadata))
+        .route(&readonly_metadata_path, any(metadata))
         .route(PATHLESS_METADATA_PATH, any(metadata))
         .route(&server_card_path, any(server_card))
         .route(WELL_KNOWN_SERVER_CARD_PATH, any(server_card))
-        .route(ROBOTS_PATH, get(async || ROBOTS))
+        .route(ROBOTS_PATH, get(robots))
         .fallback(async || (StatusCode::NOT_FOUND, "not found"))
         .layer(middleware::from_fn_with_state(
             Arc::clone(&shared),
@@ -783,12 +820,17 @@ async fn server_card(State(shared): State<Arc<Shared>>, request: Request) -> Res
         return (StatusCode::INTERNAL_SERVER_ERROR, "server card unavailable").into_response();
     };
     drop(card.insert("name".to_owned(), json!(SERVER_CARD_NAME)));
-    drop(card.insert("$schema".to_owned(), json!(SERVER_CARD_SCHEMA)));
     drop(card.insert(
         "remotes".to_owned(),
         json!([{"type":"streamable-http","url":resource.identifier}]),
     ));
     axum::Json(card).into_response()
+}
+
+/// Crawler policy at `/robots.txt`: allow public discovery metadata while
+/// keeping runtime MCP endpoints disallowed.
+async fn robots(State(shared): State<Arc<Shared>>) -> String {
+    shared.robots_body.clone()
 }
 
 /// RFC 9728 section 3.3: `resource` equals the identifier this metadata URL was
@@ -805,9 +847,15 @@ async fn metadata(State(shared): State<Arc<Shared>>, request: Request) -> Respon
         )
             .into_response();
     }
+    let readonly = request.uri().path() == shared.readonly_metadata_path;
+    let (identifier, scopes): (&str, &[&str]) = if readonly {
+        (&resource.readonly_identifier, &[READ_SCOPE])
+    } else {
+        (&resource.identifier, &[READ_SCOPE, WRITE_SCOPE])
+    };
     axum::Json(
-        json!({"resource":resource.identifier,"authorization_servers":[shared.issuer],
-        "bearer_methods_supported":["header"],"scopes_supported":[READ_SCOPE,WRITE_SCOPE]}),
+        json!({"resource":identifier,"authorization_servers":[shared.issuer],
+        "bearer_methods_supported":["header"],"scopes_supported":scopes}),
     )
     .into_response()
 }

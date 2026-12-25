@@ -51,13 +51,17 @@ single-project scope unchanged.
 | 3. Logs in a window | `logbrew read logs --project "$PROJECT_ID" --service "$SERVICE" --environment production --since "$WINDOW_START" --until "$WINDOW_END" --json` | Logs around the first event |
 | 3. Error logs by text | `logbrew read logs --project "$PROJECT_ID" --severity error --search "$TEXT" --since 24h --json` | Matching error logs |
 | 3. Error traces | `logbrew traces --project "$PROJECT_ID" --service "$SERVICE" --status error --since 24h --json` | Failed requests |
+| 3. Metric investigation | `logbrew explain metric "$METRIC_NAME" --project "$PROJECT_ID" --service "$SERVICE" --environment production --since 24h --json` | Metric semantics, prior-window comparison, linked trace exemplars, nearby deployments |
+| 3. Metric samples | `logbrew read metrics --project "$PROJECT_ID" --name "$METRIC_NAME" --service "$SERVICE" --environment production --since "$WINDOW_START" --until "$WINDOW_END" --json` | Bounded raw metric samples and trace/span links |
 | 7. Verify a fix | `logbrew investigate issue "$ISSUE_ID" verify --baseline-occurrence "$OCCURRENCE_ID" --candidate-deployment "$DEPLOYMENT_ID" --json` | `status`: `recurrence_observed`, `no_recurrence_observed`, `insufficient_traffic`, or `unavailable` |
 | 7. Watch live | `logbrew watch issues --json` | New issue events as they arrive |
 | After approval | `logbrew resolve "$ISSUE_ID" --json` | Changes issue status. Ask first: show the command and wait for a yes |
 
 `--since` takes a duration such as `30m`, `24h`, or `7d`, or an RFC 3339
 time. `--until` is an RFC 3339 time and is exclusive. Severity values are
-`info`, `warning`, `error`, and `critical`.
+`info`, `warning`, `error`, and `critical`. LogBrew stores OpenTelemetry OTLP
+logs, traces, and metrics in the same way as SDK data
+([OpenTelemetry guide](https://docs.logbrew.co/guides/opentelemetry)).
 
 ## Read every page
 

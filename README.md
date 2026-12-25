@@ -576,14 +576,19 @@ its tool or `execute`, gets HTTP 403
 before contacting the API, with an `insufficient_scope` challenge that asks
 for `read write`. Scopes are not configurable. The server publishes RFC 9728
 protected resource metadata at `/.well-known/oauth-protected-resource`
-followed by the resource path, and at the pathless fallback
-`/.well-known/oauth-protected-resource`, on the host of each resource URL. Each document
-names its own resource URL, and the issuer as the only
-authorization server and lists the `read` and `write` scopes. The 401
-challenge asks for `read write`, so a client that does not ask again after a
-403 can still offer `write` at sign-in. The user grants `write` only if they
-allow it. Every 401 and 403 challenge links to the path-inserted
-document on the host that the request reached. `GET` on the resource path
+followed by the resource path, at `/.well-known/oauth-protected-resource`
+followed by `<resource path>/readonly` for the read-only endpoint, and at the
+pathless fallback `/.well-known/oauth-protected-resource`, on the host of each
+resource URL. The default and pathless documents name the default resource URL
+and the issuer as the only authorization server and list the `read` and `write`
+scopes; the `/readonly` document names `<resource URL>/readonly` and lists only
+the `read` scope. On the default endpoint, the 401 challenge asks for
+`read write`, so a client that does not ask again after a 403 can still offer
+`write` at sign-in. The user grants `write` only if they allow it. On the
+`/readonly` endpoint, every 400, 401, and 403 challenge asks for `read` and
+links to the `/readonly` protected resource metadata document. Every 401 and
+403 challenge links to the path-inserted document on the host that the request
+reached. `GET` on the resource path
 followed by `/server-card` and on `/.well-known/mcp/server-card.json` returns
 the MCP Server Card (SEP-2127) without a token: the `server.json` registry
 entry, with the resource URL of that host as its only remote. Cacheable `GET`

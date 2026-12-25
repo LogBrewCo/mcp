@@ -216,7 +216,7 @@ impl Upstream {
     /// # Errors
     /// Distinguishes rejected credentials, insufficient scope, and unavailable authorization.
     pub async fn verify(&self, token: &str, resource: &str) -> Result<Principal, Failure> {
-        self.verify_request(token, resource, TraceHeaders::default())
+        self.verify_request(token, resource, None, TraceHeaders::default())
             .await
             .map_err(AuthorizationFailure::failure)
     }
@@ -232,6 +232,7 @@ impl Upstream {
         &self,
         token: &str,
         resource: &str,
+        fallback_resource: Option<&str>,
         trace: TraceHeaders,
     ) -> Result<Principal, AuthorizationFailure> {
         // The resource is a canonical URL, so it holds no NUL byte to blur the boundary.
@@ -244,7 +245,9 @@ impl Upstream {
         if let Some(failure) = self.recently_rejected(&key) {
             return Err(failure);
         }
-        let result = self.introspect(token, resource, trace).await;
+        let result = self
+            .introspect(token, resource, fallback_resource, trace)
+            .await;
         if let Err(failure) = result {
             self.remember_rejection(key, failure);
         }
@@ -295,12 +298,13 @@ impl Upstream {
         &self,
         token: &str,
         resource: &str,
+        fallback_resource: Option<&str>,
         trace: TraceHeaders,
     ) -> Result<Principal, AuthorizationFailure> {
         let measurement = self.telemetry.begin(Stage::Introspection);
         let result = deadline::within(
             Duration::from_secs(5),
-            self.verify_inner(token, resource, trace),
+            self.verify_inner(token, resource, fallback_resource, trace),
         )
         .await
         .unwrap_or_else(|| Err(Kind::Unavailable.into()));
@@ -321,6 +325,7 @@ impl Upstream {
         &self,
         token: &str,
         resource: &str,
+        fallback_resource: Option<&str>,
         trace: TraceHeaders,
     ) -> Result<Principal, AuthorizationFailure> {
         if !bearer::valid(token) {
@@ -347,7 +352,7 @@ impl Upstream {
         let bytes = bounded_response(response, CLAIM_BYTES).await?;
         let value =
             strict_json::object(&bytes, CLAIM_BYTES).map_err(Failure::redact(Kind::Unavailable))?;
-        let verified = claims(&value, &self.options.issuer, resource)?;
+        let verified = claims(&value, &self.options.issuer, resource, fallback_resource)?;
         if !verified.scope_allowed {
             return Err(AuthorizationFailure::InsufficientScope);
         }

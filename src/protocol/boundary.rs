@@ -16,7 +16,8 @@ use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
 use super::{
-    Authority, CursorSupplied, OriginalArguments, RequestTrace, Resource, Shared, agent_skills,
+    Authority, Challenges, CursorSupplied, OriginalArguments, RequestTrace, Resource, Shared,
+    agent_skills,
 };
 use crate::{
     REQUEST_BYTES,
@@ -38,6 +39,7 @@ const MAX_QUERY_BYTES: usize = 512;
 #[derive(Clone, Copy)]
 struct EndpointQuery {
     auth_required: bool,
+    path_readonly: bool,
     filter: OperationFilter,
 }
 
@@ -55,6 +57,7 @@ pub(super) async fn boundary(
     let cacheable_discovery = request.method() == axum::http::Method::GET
         && request.uri().query().is_none()
         && (path == shared.metadata_path
+            || path == shared.readonly_metadata_path
             || path == super::PATHLESS_METADATA_PATH
             || path == shared.server_card_path
             || path == super::WELL_KNOWN_SERVER_CARD_PATH);
@@ -162,11 +165,12 @@ async fn authorized(
     ticket: Ticket,
     introspect_trace: TraceHeaders,
 ) -> Response {
+    let challenges = resource.challenges(endpoint.path_readonly);
     let token = match bearer::parse(request.headers()) {
         Ok(token) => Zeroizing::new(token.to_owned()),
         Err(bearer::Rejection::Missing) => {
             if endpoint.auth_required {
-                return unauthorized(resource);
+                return unauthorized(challenges);
             }
             let work = async {
                 match public_request(request).await {
@@ -174,7 +178,7 @@ async fn authorized(
                         prepared_request(shared, resource, false, endpoint.filter, request, next)
                             .await
                     }
-                    None => unauthorized(resource),
+                    None => unauthorized(challenges),
                 }
             };
             return deadline::within(Duration::from_secs(10), work)
@@ -187,24 +191,32 @@ async fn authorized(
             return transport::json_error_with_header(
                 StatusCode::BAD_REQUEST,
                 header::WWW_AUTHENTICATE,
-                resource.invalid_request_challenge.clone(),
+                challenges.invalid_request.clone(),
                 "invalid_request",
                 "The Authorization header is malformed.",
                 "Send one Authorization header with the Bearer scheme and a valid token.",
             );
         }
     };
+    let (target_resource, fallback_resource) = if endpoint.path_readonly {
+        (
+            resource.readonly_identifier.as_str(),
+            Some(resource.identifier.as_str()),
+        )
+    } else {
+        (resource.identifier.as_str(), None)
+    };
     let work = async {
         let principal = match shared
             .upstream
-            .verify_request(&token, &resource.identifier, introspect_trace)
+            .verify_request(&token, target_resource, fallback_resource, introspect_trace)
             .await
         {
             Ok(principal) if principal.valid() => {
                 shared.limiter.refund(ticket);
                 principal
             }
-            Err(failure) => return authorization_failure(resource, failure),
+            Err(failure) => return authorization_failure(challenges, failure),
             _ => {
                 return (StatusCode::SERVICE_UNAVAILABLE, "authorization unavailable")
                     .into_response();
@@ -411,6 +423,7 @@ fn parse_endpoint_query(
     let Some(raw) = query else {
         return Some(EndpointQuery {
             auth_required: false,
+            path_readonly,
             filter: OperationFilter {
                 read_only: path_readonly,
                 toolsets: None,
@@ -450,6 +463,7 @@ fn parse_endpoint_query(
     }
     Some(EndpointQuery {
         auth_required,
+        path_readonly,
         filter: OperationFilter {
             read_only: path_readonly || query_readonly,
             toolsets,
@@ -507,23 +521,23 @@ fn throttled(wait: Duration) -> Response {
         .into_response()
 }
 
-fn unauthorized(resource: &Resource) -> Response {
+fn unauthorized(challenges: &Challenges) -> Response {
     transport::json_error_with_header(
         StatusCode::UNAUTHORIZED,
         header::WWW_AUTHENTICATE,
-        resource.challenge.clone(),
+        challenges.challenge.clone(),
         "unauthorized",
         "Authentication is required for this MCP request.",
         "Discover OAuth metadata from the WWW-Authenticate resource_metadata URL and retry with a Bearer token.",
     )
 }
 
-fn authorization_failure(resource: &Resource, failure: AuthorizationFailure) -> Response {
+fn authorization_failure(challenges: &Challenges, failure: AuthorizationFailure) -> Response {
     match failure {
         AuthorizationFailure::InsufficientScope => transport::json_error_with_header(
             StatusCode::FORBIDDEN,
             header::WWW_AUTHENTICATE,
-            resource.insufficient_scope_challenge.clone(),
+            challenges.insufficient_scope.clone(),
             "insufficient_scope",
             "The bearer token lacks the required scope.",
             "Re-authorize with the scopes listed in WWW-Authenticate and retry.",
@@ -532,7 +546,7 @@ fn authorization_failure(resource: &Resource, failure: AuthorizationFailure) -> 
             transport::json_error_with_header(
                 StatusCode::UNAUTHORIZED,
                 header::WWW_AUTHENTICATE,
-                resource.invalid_token_challenge.clone(),
+                challenges.invalid_token.clone(),
                 "invalid_token",
                 "The bearer token is invalid or expired.",
                 "Refresh or re-authorize your OAuth token using the WWW-Authenticate resource_metadata URL and retry.",

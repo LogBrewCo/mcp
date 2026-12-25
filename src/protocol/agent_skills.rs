@@ -11,6 +11,7 @@ use rmcp::model::{
     CacheScope, GetSkillResult, ListSkillsResult, ProtocolVersion, ResourceContents, SKILL_MD,
     Skill, SkillFrontmatter, SkillResource, SkillResources, validate_skills,
 };
+use serde_json::{Map, Value};
 
 use crate::{Failure, error::Kind};
 
@@ -63,26 +64,90 @@ pub(super) fn served(version: Option<&str>) -> bool {
     version.is_some_and(|version| version >= ProtocolVersion::V_2026_07_28.as_str())
 }
 
-/// The frontmatter of a `SKILL.md` whose fields are one-line plain strings.
-/// Any other YAML form returns `None`, so a skill this cannot describe exactly
-/// stops the server at startup.
+fn is_plain_scalar(value: &str) -> bool {
+    value.starts_with(|first: char| first.is_ascii_alphanumeric())
+        && !value.contains(": ")
+        && !value.contains(" #")
+        && value.trim_end() == value
+}
+
+fn metadata_string(value: &str) -> Option<&str> {
+    if let Some(quoted) = value
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+    {
+        let valid = !quoted.is_empty() && !quoted.contains(['"', '\\']);
+        return valid.then_some(quoted);
+    }
+    let plain_word = value.starts_with(|first: char| first.is_ascii_alphabetic())
+        && is_plain_scalar(value)
+        && !value.eq_ignore_ascii_case("true")
+        && !value.eq_ignore_ascii_case("false")
+        && !value.eq_ignore_ascii_case("null");
+    plain_word.then_some(value)
+}
+
+/// The frontmatter of a `SKILL.md` whose top-level fields are one-line plain
+/// strings, with an optional flat string `metadata:` mapping. Any other YAML
+/// form returns `None`, so a skill this cannot describe exactly stops the
+/// server at startup.
 fn frontmatter(manifest: &str) -> Option<SkillFrontmatter> {
     let (block, _body) = manifest.strip_prefix("---\n")?.split_once("\n---\n")?;
     let mut name = None;
     let mut description = None;
-    let mut others = Vec::new();
+    let mut others: Vec<(&str, Value)> = Vec::new();
+    let mut metadata: Option<Map<String, Value>> = None;
+    let mut in_metadata = false;
     for line in block.lines() {
+        if in_metadata {
+            if let Some(entry) = line.strip_prefix("  ") {
+                if entry.starts_with(' ') {
+                    return None;
+                }
+                let (key, raw) = entry.split_once(": ")?;
+                if key.is_empty()
+                    || !key
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+                {
+                    return None;
+                }
+                let parsed = metadata_string(raw)?;
+                let map = metadata.as_mut()?;
+                if map.contains_key(key) {
+                    return None;
+                }
+                drop(map.insert(key.to_owned(), Value::String(parsed.to_owned())));
+                continue;
+            }
+            in_metadata = false;
+        }
+        if line == "metadata:" {
+            if metadata.is_some() {
+                return None;
+            }
+            metadata = Some(Map::new());
+            in_metadata = true;
+            continue;
+        }
         let (key, value) = line.split_once(": ")?;
-        let plain = value.starts_with(|first: char| first.is_ascii_alphanumeric())
-            && !value.contains(": ")
-            && !value.contains(" #")
-            && value.trim_end() == value;
+        let plain = is_plain_scalar(value);
         match (key, plain) {
-            ("name", true) => name = Some(value),
-            ("description", true) => description = Some(value),
-            ("license" | "compatibility", true) => others.push((key, value)),
+            ("name", true) if name.is_none() => name = Some(value),
+            ("description", true) if description.is_none() => description = Some(value),
+            ("license" | "compatibility", true)
+                if !others.iter().any(|(existing, _)| *existing == key) =>
+            {
+                others.push((key, Value::String(value.to_owned())));
+            }
             _ => return None,
         }
+    }
+    if let Some(map) = metadata {
+        if map.is_empty() {
+            return None;
+        }
+        others.push(("metadata", Value::Object(map)));
     }
     Some(others.into_iter().fold(
         SkillFrontmatter::new(name?, description?),

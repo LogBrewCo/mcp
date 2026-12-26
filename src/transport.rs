@@ -195,16 +195,16 @@ pub fn invalid_params(status: StatusCode, body: &Value) -> Response {
 }
 
 fn rpc_error_response(status: StatusCode, body: &Value, code: i32, message: &str) -> Response {
-    let mut error = json!({"jsonrpc":"2.0","error":{"code":code,"message":message}});
-    if let Some(id) = body.get("id").filter(|id| valid_id(id))
-        && let Some(fields) = error.as_object_mut()
-    {
-        drop(fields.insert("id".to_owned(), id.clone()));
-    }
+    let id = body
+        .get("id")
+        .filter(|id| valid_id(id))
+        .cloned()
+        .unwrap_or(Value::Null);
+    let error = json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}});
     (status, Json(error)).into_response()
 }
 
-fn acceptable(headers: &HeaderMap) -> bool {
+pub fn acceptable(headers: &HeaderMap) -> bool {
     let mut json = false;
     let mut events = false;
     for field in headers.get_all(header::ACCEPT) {

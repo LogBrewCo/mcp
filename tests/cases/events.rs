@@ -365,7 +365,7 @@ async fn events_need_protocol_2026_07_28_and_the_activity_operation() -> TestRes
             legacy::send(&fixture, None, Some(TOKEN), &legacy::initialize(version)).await?;
         ensure_eq!(
             init.pointer("/result/capabilities"),
-            Some(&json!({"resources":{},"tools":{}}))
+            Some(&json!({"prompts":{},"resources":{},"tools":{}}))
         );
         let message = json!({"jsonrpc":"2.0","id":2_u32,"method":"events/list","params":{}});
         let (_, reply, _) = legacy::send(&fixture, Some(version), Some(TOKEN), &message).await?;

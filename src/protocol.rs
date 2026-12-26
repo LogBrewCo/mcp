@@ -15,11 +15,12 @@ use rmcp::{
     ErrorData, RoleServer, ServerHandler,
     model::{
         CallToolRequestParams, CallToolResponse, CustomRequest, CustomResult, ErrorCode,
-        GetSkillRequestMethod, GetSkillRequestParams, GetSkillResult, Icon, IconTheme,
-        InitializeRequestParams, InitializeResult, ListResourceTemplatesResult,
-        ListResourcesResult, ListSkillsRequestMethod, ListSkillsResult, ListToolsResult,
-        PaginatedRequestParams, ProtocolVersion, ReadResourceRequestParams, ReadResourceResponse,
-        ReadResourceResult, Resource as McpResource, ServerCapabilities, ServerConfig, Skill, Tool,
+        GetPromptRequestParams, GetPromptResponse, GetSkillRequestMethod, GetSkillRequestParams,
+        GetSkillResult, Icon, IconTheme, InitializeRequestParams, InitializeResult,
+        ListPromptsResult, ListResourceTemplatesResult, ListResourcesResult,
+        ListSkillsRequestMethod, ListSkillsResult, ListToolsResult, PaginatedRequestParams,
+        ProtocolVersion, ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult,
+        Resource as McpResource, ServerCapabilities, ServerConfig, Skill, Tool,
     },
     service::RequestContext,
     transport::streamable_http_server::{
@@ -36,6 +37,7 @@ mod authority;
 mod boundary;
 mod compact;
 mod events;
+mod prompts;
 mod tools;
 
 use boundary::boundary;
@@ -159,6 +161,7 @@ impl ServerHandler for Tools {
     // Only `server/discover`, on 2026-07-28 and later, reports these.
     fn get_info(&self) -> ServerConfig {
         let mut capabilities = ServerCapabilities::builder()
+            .enable_prompts()
             .enable_resources()
             .enable_tools()
             .enable_skills()
@@ -183,11 +186,38 @@ impl ServerHandler for Tools {
         context.peer.set_peer_info(request.clone());
         core::future::ready(self.negotiate_initialize(&request).map(|mut info| {
             info.capabilities = ServerCapabilities::builder()
+                .enable_prompts()
                 .enable_resources()
                 .enable_tools()
                 .build();
             info
         }))
+    }
+
+    fn list_prompts(
+        &self,
+        request: Option<PaginatedRequestParams>,
+        context: RequestContext<RoleServer>,
+    ) -> impl core::future::Future<Output = Result<ListPromptsResult, ErrorData>>
+    + rmcp::service::MaybeSendFuture
+    + '_ {
+        if has_cursor(request.as_ref(), &context) {
+            return core::future::ready(Err(ErrorData::invalid_params(
+                "invalid prompt cursor",
+                None,
+            )));
+        }
+        core::future::ready(Ok(prompts::list()))
+    }
+
+    fn get_prompt(
+        &self,
+        request: GetPromptRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> impl core::future::Future<Output = Result<GetPromptResponse, ErrorData>>
+    + rmcp::service::MaybeSendFuture
+    + '_ {
+        core::future::ready(prompts::get(&request).map(Into::into))
     }
 
     fn list_skills(
@@ -354,6 +384,8 @@ impl ServerHandler for Tools {
             | "resources/list"
             | "resources/templates/list"
             | "resources/read"
+            | "prompts/list"
+            | "prompts/get"
             | "ping" => true,
             "skills/list" | "skills/get" => serves_skills(&context),
             _ => false,
@@ -740,7 +772,7 @@ logs_list. For one request, call traces_investigate with its trace_id. For relea
 releases_list or releases_investigate. For product analytics, start with analytics_overview. \
 Filter list calls with project_id, environment, service_name, since, or until before paging with \
 next_cursor. Read-only connections list only read tools. Write tools need the write scope, and \
-destructive tools such as issues_archive require a confirming second call.";
+destructive write actions require a confirming second call.";
 
 /// URL filter attached by the HTTP boundary middleware, defaulting to unfiltered.
 fn request_filter(context: &RequestContext<RoleServer>) -> OperationFilter {

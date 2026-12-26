@@ -83,7 +83,7 @@ async fn crawlers_get_robots_txt_and_plain_not_found_while_mcp_is_unchanged() {
         .header("Host", "resource.example")
         .header("Accept", "application/json, text/event-stream")
         .header("Content-Type", "application/json")
-        .body("{}")
+        .body(r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"execute","arguments":{}}}"#)
         .send()
         .await
         .expect("MCP request");

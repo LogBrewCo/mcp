@@ -351,7 +351,7 @@ fn assert_inventory(method: &str, result: &Value) -> TestResult<()> {
         ensure_eq!(
             result.pointer("/result/capabilities"),
             Some(
-                &json!({"extensions":{"io.modelcontextprotocol/skills":{}},"resources":{},"tools":{}})
+                &json!({"extensions":{"io.modelcontextprotocol/skills":{}},"prompts":{},"resources":{},"tools":{}})
             )
         );
     }

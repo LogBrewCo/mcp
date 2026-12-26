@@ -236,44 +236,54 @@ async fn authorized(
         })
 }
 
-/// Methods a client may send without a token.
-///
-/// They return only the public tool catalog, static read-only `ui://` app
-/// templates, the published agent skills, and protocol metadata, never project
-/// data, so a client can inspect the server before it signs in. Every
-/// `tools/call` still needs a verified token, and its 401 challenge starts the
-/// client's OAuth flow.
-const PUBLIC_METHODS: [&str; 7] = [
-    "initialize",
-    "notifications/initialized",
-    "server/discover",
-    "tools/list",
-    "resources/list",
-    "resources/templates/list",
-    "resources/read",
+/// Methods that require a verified Bearer token on `POST /mcp`, returning
+/// HTTP 401 with an RFC 9728 `WWW-Authenticate` challenge when unauthenticated.
+const PROTECTED_METHODS: [&str; 6] = [
+    "tools/call",
+    "events/poll",
+    "events/subscribe",
+    "events/unsubscribe",
+    "events/stream",
+    "notifications/cancelled",
 ];
 
-/// The request rebuilt from its bounded body when it is a JSON-RPC POST for a
-/// public method. Anything else gets the same 401 challenge as before.
+/// The request rebuilt from its bounded body when an unauthenticated `POST /mcp`
+/// should receive a public MCP answer or a JSON-RPC 2.0 error (`-32700`,
+/// `-32600`, `-32601`). Protected methods, version-gated extensions on older
+/// protocol versions, non-POST requests, and probes without valid MCP media
+/// headers keep the RFC 9728 401 OAuth challenge.
 async fn public_request(request: Request) -> Option<Request> {
     if request.method() != axum::http::Method::POST {
         return None;
     }
+    if !crate::media::unencoded(request.headers())
+        || !crate::media::json(request.headers())
+        || !transport::acceptable(request.headers())
+    {
+        return None;
+    }
     let (parts, body) = request.into_parts();
     let bytes = to_bytes(body, REQUEST_BYTES).await.ok()?;
-    let value = strict_json::object(&bytes, REQUEST_BYTES).ok()?;
-    let method = value.get("method").and_then(Value::as_str)?;
-    let public = match method {
+    let Ok(value) = strict_json::object(&bytes, REQUEST_BYTES) else {
+        return Some(Request::from_parts(parts, Body::from(bytes)));
+    };
+    if value.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
+        return Some(Request::from_parts(parts, Body::from(bytes)));
+    }
+    let Some(method) = value.get("method").and_then(Value::as_str) else {
+        return Some(Request::from_parts(parts, Body::from(bytes)));
+    };
+    let protected = match method {
         // Protocol versions without the Skills and Events extensions keep the
         // challenge. `events/list` describes event types and holds no data.
-        "skills/list" | "skills/get" | "events/list" => agent_skills::served(
+        "skills/list" | "skills/get" | "events/list" => !agent_skills::served(
             value
                 .pointer("/params/_meta/io.modelcontextprotocol~1protocolVersion")
                 .and_then(Value::as_str),
         ),
-        _ => PUBLIC_METHODS.contains(&method),
+        _ => PROTECTED_METHODS.contains(&method),
     };
-    public.then(|| Request::from_parts(parts, Body::from(bytes)))
+    (!protected).then(|| Request::from_parts(parts, Body::from(bytes)))
 }
 
 /// Validate and bind a request body before SDK dispatch. `write` says whether
@@ -375,7 +385,13 @@ async fn prepared_request(
         // Keep cursor presence when the SDK drops a malformed optional value.
         if matches!(
             value.get("method").and_then(Value::as_str),
-            Some("tools/list" | "resources/list" | "resources/templates/list" | "skills/list")
+            Some(
+                "tools/list"
+                    | "resources/list"
+                    | "resources/templates/list"
+                    | "prompts/list"
+                    | "skills/list"
+            )
         ) && value.pointer("/params/cursor").is_some()
         {
             let _previous_cursor = parts.extensions.insert(CursorSupplied);

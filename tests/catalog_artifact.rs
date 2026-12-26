@@ -666,6 +666,11 @@ fn instructions_name_only_shipped_tools_and_fields() {
     let bytes = read("catalog/operations.json").expect("catalog");
     let catalog = shipped_catalog();
     let tools: BTreeSet<&str> = catalog.tools().map(|tool| tool.0).collect();
+    let write_tools: BTreeSet<&str> = catalog
+        .tools()
+        .filter(|(_, operation)| operation.info.permission == "write")
+        .map(|(name, _)| name)
+        .collect();
     let text = String::from_utf8(bytes).expect("UTF-8 catalog");
     let names: Vec<&str> = INSTRUCTIONS
         .split(|character: char| !(character.is_ascii_lowercase() || character == '_'))
@@ -688,6 +693,10 @@ fn instructions_name_only_shipped_tools_and_fields() {
         );
     }
     for name in names {
+        assert!(
+            !write_tools.contains(name),
+            "instructions must not reference write-only tool {name}"
+        );
         assert!(
             tools.contains(name) || text.contains(&format!("\"{name}\"")),
             "{name}"

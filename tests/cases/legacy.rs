@@ -349,7 +349,7 @@ async fn assert_no_skills(version: &str) {
         .expect("initialize");
     assert_eq!(
         init.pointer("/result/capabilities"),
-        Some(&json!({"resources":{},"tools":{}})),
+        Some(&json!({"prompts":{},"resources":{},"tools":{}})),
         "{version}"
     );
     let resource_not_found = json!({"code":-32002_i32,"message":"unknown resource"});

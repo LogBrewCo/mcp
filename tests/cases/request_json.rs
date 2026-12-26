@@ -92,7 +92,10 @@ async fn unreadable_json_returns_protocol_errors_and_recovers() {
         let value: Value = serde_json::from_slice(&response_bytes).expect("protocol error");
         assert_eq!(value.get("jsonrpc"), Some(&json!("2.0")));
         assert_eq!(value.pointer("/error/code"), Some(&json!(code)));
-        assert_eq!(value.get("id"), expected_id.map(|id| json!(id)).as_ref());
+        assert_eq!(
+            value.get("id"),
+            Some(&expected_id.map_or(Value::Null, |id| json!(id)))
+        );
         assert!(value.get("result").is_none());
         assert!(value.pointer("/error/data").is_none());
         assert!(!String::from_utf8_lossy(&response_bytes).contains("SYNTHETIC_PRIVATE_MARKER"));

@@ -14,7 +14,7 @@ use super::{
     http::{Fixture, TOKEN, request_message},
     runtime::Running,
 };
-use crate::checks::{ensure, ensure_eq};
+use crate::checks::ensure_eq;
 
 type TestResult<T> = Result<T, Box<dyn core::error::Error + Send + Sync>>;
 
@@ -208,7 +208,7 @@ async fn fractional_ids_are_not_rounded_into_integer_ids_before_execution() -> T
         let (status, response) = reply(&fixture, request(&body)?).await?;
         ensure_eq!(status, StatusCode::BAD_REQUEST);
         ensure_eq!(response.pointer("/error/code"), Some(&json!(-32_600_i32)));
-        ensure!(response.get("id").is_none());
+        ensure_eq!(response.get("id"), Some(&Value::Null));
     }
     ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 5);
     ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);

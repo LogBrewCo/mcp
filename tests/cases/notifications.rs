@@ -148,7 +148,7 @@ async fn exercise(sender: &mut Sender, fixture: &Fixture) -> TestResult<()> {
         } else {
             let error: Value = serde_json::from_slice(&bytes)?;
             assert_eq!(error.pointer("/error/code"), Some(&json!(-32_600_i32)));
-            assert!(error.get("id").is_none());
+            assert_eq!(error.get("id"), Some(&Value::Null));
         }
         assert!(!String::from_utf8_lossy(&bytes).contains("SYNTHETIC_"));
         assert_eq!(fixture.state().calls().load(Ordering::SeqCst), calls);

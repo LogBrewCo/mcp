@@ -104,7 +104,7 @@ async fn anonymous_clients_discover_and_list_the_signed_in_catalog() -> TestResu
     ensure_eq!(
         discovery.body.pointer("/result/capabilities"),
         Some(
-            &json!({"extensions":{"io.modelcontextprotocol/skills":{}},"resources":{},"tools":{}})
+            &json!({"extensions":{"io.modelcontextprotocol/skills":{}},"prompts":{},"resources":{},"tools":{}})
         )
     );
     ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), verifies);
@@ -115,9 +115,9 @@ async fn anonymous_clients_discover_and_list_the_signed_in_catalog() -> TestResu
 #[tokio::test]
 /// # Errors
 ///
-/// Returns an error if a tool call, another method, a non-POST request or a
-/// malformed body without a token gets anything but the OAuth challenge, or
-/// if one of them starts introspection or an API call.
+/// Returns an error if a protected request or non-POST request without a token
+/// gets anything but the OAuth challenge, or if one of them starts
+/// introspection or an API call.
 ///
 /// # Panics
 ///
@@ -149,22 +149,12 @@ async fn anonymous_tool_calls_and_other_requests_get_the_oauth_challenge() -> Te
     }
     for method in [
         "notifications/cancelled",
-        "ping",
-        "prompts/list",
-        "SYNTHETIC_PRIVATE_METHOD",
+        "events/poll",
+        "events/subscribe",
+        "events/unsubscribe",
+        "events/stream",
     ] {
         requests.push(request_message(4, method, json!({}), TOKEN)?);
-    }
-    for body in ["{}", "[]", "not json"] {
-        requests.push(
-            Request::builder()
-                .method("POST")
-                .uri("/mcp")
-                .header("Host", "resource.example")
-                .header("Content-Type", "application/json")
-                .header("Accept", "application/json, text/event-stream")
-                .body(Body::from(body))?,
-        );
     }
     for method in ["GET", "DELETE"] {
         requests.push(
@@ -209,6 +199,109 @@ async fn anonymous_tool_calls_and_other_requests_get_the_oauth_challenge() -> Te
         );
     }
     ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), verifies);
+    ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
+    Ok(())
+}
+
+#[tokio::test]
+/// # Errors
+///
+/// Returns an error if unauthenticated JSON-RPC syntax errors, invalid request
+/// objects, unknown methods, `ping`, or `prompts/list` fail to return compliant
+/// JSON-RPC 2.0 responses or trigger introspection/API calls.
+///
+/// # Panics
+///
+/// Panics if the Tokio runtime cannot start.
+async fn anonymous_jsonrpc_errors_ping_and_prompts_follow_protocol() -> TestResult<()> {
+    let fixture = Fixture::new().await?;
+    let post_raw = |body: &'static str| -> Result<Request<Body>, axum::http::Error> {
+        Request::builder()
+            .method("POST")
+            .uri("/mcp")
+            .header("Host", "resource.example")
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json, text/event-stream")
+            .body(Body::from(body))
+    };
+
+    for (body, expected_code, expected_id) in [
+        ("not json", -32_700_i32, Value::Null),
+        ("{invalid json", -32_700_i32, Value::Null),
+        ("{}", -32_600_i32, Value::Null),
+        ("[]", -32_600_i32, Value::Null),
+        (r#"{"jsonrpc":"2.0","id":2}"#, -32_600_i32, json!(2_i32)),
+        (
+            r#"{"jsonrpc":"1.0","id":3,"method":"tools/call"}"#,
+            -32_600_i32,
+            json!(3_i32),
+        ),
+    ] {
+        let reply = anonymous(&fixture, post_raw(body)?).await?;
+        ensure_eq!(reply.status, StatusCode::BAD_REQUEST);
+        ensure!(reply.challenge.is_none());
+        ensure_eq!(reply.body.get("jsonrpc"), Some(&json!("2.0")));
+        ensure_eq!(reply.body.get("id"), Some(&expected_id));
+        ensure_eq!(
+            reply.body.pointer("/error/code"),
+            Some(&json!(expected_code))
+        );
+        ensure!(reply.body.get("result").is_none());
+    }
+
+    let unknown_v2 = anonymous(
+        &fixture,
+        request_message(4, "SYNTHETIC_PRIVATE_METHOD", json!({}), TOKEN)?,
+    )
+    .await?;
+    ensure_eq!(unknown_v2.status, StatusCode::NOT_FOUND);
+    ensure!(unknown_v2.challenge.is_none());
+    ensure_eq!(unknown_v2.body.get("id"), Some(&json!(4_u32)));
+    ensure_eq!(
+        unknown_v2.body.pointer("/error/code"),
+        Some(&json!(-32_601_i32))
+    );
+    ensure!(!unknown_v2.body.to_string().contains("SYNTHETIC_PRIVATE_"));
+
+    let unknown_bare = anonymous(
+        &fixture,
+        post_raw(r#"{"jsonrpc":"2.0","id":5,"method":"nonexistent/method"}"#)?,
+    )
+    .await?;
+    ensure_eq!(unknown_bare.status, StatusCode::OK);
+    ensure!(unknown_bare.challenge.is_none());
+    ensure_eq!(unknown_bare.body.get("id"), Some(&json!(5_u32)));
+    ensure_eq!(
+        unknown_bare.body.pointer("/error/code"),
+        Some(&json!(-32_601_i32))
+    );
+
+    let ping = anonymous(
+        &fixture,
+        post_raw(r#"{"jsonrpc":"2.0","id":6,"method":"ping","params":{}}"#)?,
+    )
+    .await?;
+    ensure_eq!(ping.status, StatusCode::OK);
+    ensure!(ping.challenge.is_none());
+    ensure_eq!(ping.body.get("id"), Some(&json!(6_u32)));
+    ensure_eq!(ping.body.get("result"), Some(&json!({})));
+
+    let prompts = anonymous(
+        &fixture,
+        request_message(7, "prompts/list", json!({}), TOKEN)?,
+    )
+    .await?;
+    ensure_eq!(prompts.status, StatusCode::OK);
+    ensure!(prompts.challenge.is_none());
+    ensure!(
+        prompts
+            .body
+            .pointer("/result/prompts")
+            .and_then(Value::as_array)
+            .is_some_and(|items| !items.is_empty())
+    );
+
+    ensure_eq!(fixture.state().verifies().load(Ordering::SeqCst), 0);
     ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
     Ok(())
 }
@@ -268,6 +361,11 @@ async fn assert_auth_required_challenges(fixture: &Fixture, initialize: &Value) 
         ("resources/list", json!({})),
         ("resources/templates/list", json!({})),
         ("resources/read", json!({"uri":"ui://logbrew/issue-detail"})),
+        ("prompts/list", json!({})),
+        (
+            "prompts/get",
+            json!({"name":"investigate_slow_trace","arguments":{"trace_id":"trc_1"}}),
+        ),
         ("skills/list", json!({})),
         (
             "skills/get",

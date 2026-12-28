@@ -61,29 +61,8 @@ fn expected_tools(catalog: &Value) -> TestResult<Vec<(Value, Value)>> {
                 drop(annotations.insert("title".to_owned(), title.clone()));
                 drop(tool.insert("title".to_owned(), title.clone()));
             }
-            let tool_name = family.replace('.', "_");
-            let mut meta = Map::new();
-            if matches!(
-                tool_name.as_str(),
-                "projects_list" | "issues_list" | "issues_investigate" | "logs_list"
-            ) {
-                drop(meta.insert("anthropic/alwaysLoad".to_owned(), json!(true)));
-            }
-            let ui_uri = match tool_name.as_str() {
-                "issues_investigate" => Some("ui://logbrew/issue-detail"),
-                "traces_investigate" => Some("ui://logbrew/trace-waterfall"),
-                "analytics_overview" | "analytics_funnel" => Some("ui://logbrew/analytics-summary"),
-                "projects_list" | "projects_sample_data" => Some("ui://logbrew/setup-verify"),
-                _ => None,
-            };
-            if let Some(uri) = ui_uri {
-                drop(meta.insert("ui".to_owned(), json!({"resourceUri":uri})));
-            }
-            if !meta.is_empty() {
-                drop(tool.insert("_meta".to_owned(), Value::Object(meta)));
-            }
             for (field, value) in [
-                ("name", json!(tool_name)),
+                ("name", json!(family.replace('.', "_"))),
                 (
                     "description",
                     info.get("summary").cloned().unwrap_or_default(),
@@ -110,12 +89,12 @@ fn expected_tools(catalog: &Value) -> TestResult<Vec<(Value, Value)>> {
 /// differs from the exact read-only subset of the full list, a tool's
 /// description, title, hints, or advertised input parameter keys differ from
 /// its catalog entry, a listed operation tool repeats the shared
-/// `outputSchema`, a UI-bound tool is not read-only or mismatches
-/// `resources/list`, any tool input schema fails Draft 2020-12 compilation or
+/// `outputSchema`, the upfront tools or their app bindings change, a write tool
+/// advertises either, any tool input schema fails Draft 2020-12 compilation or
 /// uses top-level combinators, any parameter lacks a description or keeps
 /// `"default": null`, the instructions and the descriptions of always-loaded
-/// tools total over 4,096 characters, or the serialized `tools/list` payload
-/// exceeds its byte budget for full or read-only scopes.
+/// tools exceed 4,096 characters, or the upfront definitions or full and
+/// read-only tool lists exceed their budgets.
 ///
 /// # Panics
 ///
@@ -144,14 +123,14 @@ async fn tool_list_has_one_tool_per_newest_catalog_operation() -> TestResult<()>
                 .as_object()
                 .into_iter()
                 .flatten()
-                .filter(|&(field, _)| field != "inputSchema")
+                .filter(|&(field, _)| field != "inputSchema" && field != "_meta")
                 .map(|(field, value)| (field.clone(), value.clone()))
                 .collect();
             Value::Object(fields)
         })
         .collect();
-    let expected_meta: Vec<Value> = expected.iter().map(|entry| entry.0.clone()).collect();
-    ensure_eq!(listed, expected_meta);
+    let expected_fields: Vec<Value> = expected.iter().map(|entry| entry.0.clone()).collect();
+    ensure_eq!(listed, expected_fields);
     for (tool, entry) in tools.iter().zip(&expected) {
         let listed_schema = tool.get("inputSchema").ok_or("inputSchema")?;
         ensure_eq!(
@@ -161,7 +140,7 @@ async fn tool_list_has_one_tool_per_newest_catalog_operation() -> TestResult<()>
         ensure_eq!(required_names(listed_schema), required_names(&entry.1));
     }
     assert_listed_texts(&fixture, tools)?;
-    assert_ui_bindings(&fixture, tools).await?;
+    assert_tool_metadata(&fixture, tools).await?;
     assert_tool_schemas_and_budgets(&fixture, result, tools).await
 }
 
@@ -389,14 +368,12 @@ fn collect_def_gaps(
     }
 }
 
-/// Assert that every UI-bound tool is read-only and binds exactly the set of
-/// listed `ui://` resources.
+/// Check the complete set of upfront tools and MCP Apps bindings.
 ///
 /// # Errors
-/// Returns a request or assertion error if `resources/list` fails, a bound tool
-/// is not read-only, references an unlisted URI, or leaves a listed resource
-/// unbound.
-async fn assert_ui_bindings(fixture: &Fixture, tools: &[Value]) -> TestResult<()> {
+/// Fails for missing or extra metadata, a write tool with metadata, or a
+/// mismatch between the bound URIs and `resources/list`.
+async fn assert_tool_metadata(fixture: &Fixture, tools: &[Value]) -> TestResult<()> {
     let (res_status, res_reply) = fixture.request("resources/list", json!({}), TOKEN).await?;
     ensure_eq!(res_status, StatusCode::OK);
     let listed_uris: BTreeSet<&str> = res_reply
@@ -406,24 +383,82 @@ async fn assert_ui_bindings(fixture: &Fixture, tools: &[Value]) -> TestResult<()
         .iter()
         .filter_map(|item| item.get("uri").and_then(Value::as_str))
         .collect();
+    let mut metadata = Map::new();
+    let mut upfront = Vec::new();
     let mut bound_uris = BTreeSet::new();
-    for (tool, uri) in tools.iter().filter_map(|tool| {
-        tool.pointer("/_meta/ui/resourceUri")
-            .and_then(Value::as_str)
-            .map(|uri| (tool, uri))
-    }) {
+    for tool in tools {
+        let Some(meta) = tool.get("_meta") else {
+            continue;
+        };
         let name = tool.get("name").and_then(Value::as_str).ok_or("name")?;
         ensure_eq!(
             tool.pointer("/annotations/readOnlyHint"),
             Some(&json!(true))
         );
-        ensure!(
-            listed_uris.contains(uri),
-            "tool {name} points to unlisted UI resource {uri}"
-        );
-        let _inserted: bool = bound_uris.insert(uri);
+        drop(metadata.insert(name.to_owned(), meta.clone()));
+        if meta.get("anthropic/alwaysLoad") == Some(&Value::Bool(true)) {
+            upfront.push(tool);
+        }
+        if let Some(uri) = meta.pointer("/ui/resourceUri").and_then(Value::as_str) {
+            let _inserted: bool = bound_uris.insert(uri);
+        }
     }
+    ensure_eq!(
+        Value::Object(metadata),
+        json!({
+            "projects_list": {
+                "anthropic/alwaysLoad": true,
+                "ui": {"resourceUri": "ui://logbrew/setup-verify"}
+            },
+            "issues_investigate": {
+                "anthropic/alwaysLoad": true,
+                "ui": {"resourceUri": "ui://logbrew/issue-detail"}
+            },
+            "issues_list": {"anthropic/alwaysLoad": true},
+            "logs_list": {"anthropic/alwaysLoad": true},
+            "traces_investigate": {"ui": {"resourceUri": "ui://logbrew/trace-waterfall"}},
+            "analytics_overview": {"ui": {"resourceUri": "ui://logbrew/analytics-summary"}},
+            "analytics_funnel": {"ui": {"resourceUri": "ui://logbrew/analytics-summary"}},
+            "projects_sample_data": {"ui": {"resourceUri": "ui://logbrew/setup-verify"}}
+        })
+    );
     ensure_eq!(bound_uris, listed_uris);
+    assert_upfront_budget(fixture, &upfront).await
+}
+
+/// Measure the instructions and tool definitions a client can load upfront.
+///
+/// # Errors
+/// Fails if discovery omits instructions or the text or token estimate exceeds its budget.
+async fn assert_upfront_budget(fixture: &Fixture, upfront: &[&Value]) -> TestResult<()> {
+    // Claude Code limits each field separately. Keep their combined text within one limit.
+    const MAX_UPFRONT_CHARS: usize = 4_096;
+    const MAX_UPFRONT_TOKENS: usize = 10_000;
+
+    let (status, discovery) = fixture.request("server/discover", json!({}), TOKEN).await?;
+    ensure_eq!(status, StatusCode::OK);
+    let instructions = discovery
+        .pointer("/result/instructions")
+        .and_then(Value::as_str)
+        .ok_or("server instructions")?;
+    let upfront_chars: usize = upfront
+        .iter()
+        .filter_map(|tool| tool.get("description").and_then(Value::as_str))
+        .chain([instructions])
+        .map(|text| text.chars().count())
+        .sum();
+    ensure!(
+        upfront_chars <= MAX_UPFRONT_CHARS,
+        "instructions and always-loaded descriptions total {upfront_chars} chars (limit {MAX_UPFRONT_CHARS})"
+    );
+    let upfront_bytes = serde_json::to_vec(upfront)?
+        .len()
+        .saturating_add(instructions.len());
+    let estimated_tokens = upfront_bytes.div_ceil(4);
+    ensure!(
+        estimated_tokens < MAX_UPFRONT_TOKENS,
+        "upfront tools and instructions total about {estimated_tokens} tokens at 4 bytes per token"
+    );
     Ok(())
 }
 
@@ -448,11 +483,10 @@ fn assert_no_top_level_combinators(tool: &Value) -> TestResult<()> {
 }
 
 /// Check parameter hygiene, top-level combinators, Draft 2020-12 compilation,
-/// the upfront character budget, and byte budgets.
+/// and serialized tool sizes.
 ///
 /// # Errors
-/// Returns a schema, request, JSON, or assertion error if any schema hygiene,
-/// character budget, or size budget check fails.
+/// Returns a schema, request, JSON, or assertion error if a check fails.
 async fn assert_tool_schemas_and_budgets(
     fixture: &Fixture,
     result: &Value,
@@ -462,21 +496,6 @@ async fn assert_tool_schemas_and_budgets(
     const MAX_TOOL_BYTES: usize = 4_800;
     const MAX_CORE_BYTES: usize = 35_000;
     const MAX_READ_ONLY_BYTES: usize = 33_000;
-    // Clients with tool search cut upfront text at 4,096 characters. The
-    // instructions and every always-loaded description share that one cap.
-    const MAX_UPFRONT_CHARS: usize = 4_096;
-
-    let upfront_chars: usize = tools
-        .iter()
-        .filter(|tool| tool.pointer("/_meta/anthropic~1alwaysLoad").is_some())
-        .filter_map(|tool| tool.get("description").and_then(Value::as_str))
-        .chain([logbrew_mcp::protocol::INSTRUCTIONS])
-        .map(|text| text.chars().count())
-        .sum();
-    ensure!(
-        upfront_chars <= MAX_UPFRONT_CHARS,
-        "instructions and always-loaded descriptions total {upfront_chars} chars (limit {MAX_UPFRONT_CHARS})"
-    );
 
     let mut missing = Vec::new();
     let mut null_defaults = Vec::new();

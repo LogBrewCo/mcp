@@ -2,7 +2,7 @@
 
 use alloc::sync::Arc;
 
-use rmcp::model::{CallToolResult, JsonObject, MetaObject, Tool, ToolAnnotations};
+use rmcp::model::{CallToolResult, JsonObject, Tool, ToolAnnotations};
 use serde_json::{Value, json};
 
 use super::compact;
@@ -157,7 +157,7 @@ pub(super) fn definition(name: &str, catalog: &Catalog) -> Tool {
         .with_annotations(annotations)
 }
 
-/// Read-only entry tools preloaded upfront by MCP clients with tool search.
+/// Read-only tools that Claude Code can load before tool search.
 const ALWAYS_LOAD_TOOLS: [&str; 4] = [
     "projects_list",
     "issues_list",
@@ -189,19 +189,15 @@ pub(super) fn operation_definition(name: &str, operation: &Operation) -> Tool {
     let input = compact::input_schema(&operation.input_schema);
     let tool = Tool::new(name.to_owned(), info.summary.clone(), Arc::new(input))
         .with_annotations(annotations);
-    let tool = match info.title.as_deref() {
+    let mut tool = match info.title.as_deref() {
         Some(title) => tool.with_title(title),
         None => tool,
     };
     if info.permission == "read" {
-        let mut meta =
-            super::apps::tool_meta(name).map_or_else(JsonObject::new, |existing| existing.0);
+        tool.meta = super::apps::tool_meta(name);
         if ALWAYS_LOAD_TOOLS.contains(&name) {
-            let _previous: Option<Value> =
-                meta.insert("anthropic/alwaysLoad".to_owned(), json!(true));
-        }
-        if !meta.is_empty() {
-            return tool.with_meta(MetaObject(meta));
+            let meta = tool.meta.get_or_insert_default();
+            drop(meta.insert("anthropic/alwaysLoad".to_owned(), Value::Bool(true)));
         }
     }
     tool

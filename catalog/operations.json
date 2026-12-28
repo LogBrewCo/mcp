@@ -9,7 +9,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect one log by log_id (logs_list): message, severity, attributes, trace, nearby logs, linked issues, actions, and metrics. To browse logs, use logs_list.",
+        "summary": "Inspect one log's message, severity, attributes, trace, nearby logs, issues, actions, and metrics. Browse logs with logs_list.",
         "title": "Investigate Log"
       },
       "input_schema": {
@@ -2297,7 +2297,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect one trace by trace_id (traces_list, issue, or log): spans, first error, slowest path, linked logs, issues, and actions. For one span against peers, use spans_investigate.",
+        "summary": "Inspect a trace's spans, first error, slowest path, logs, issues, and actions. Compare a span with peers using spans_investigate.",
         "title": "Investigate Trace"
       },
       "input_schema": {
@@ -25827,7 +25827,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect an issue by issue_id (issues_list) for cause: selected occurrence (most useful by default, or selection or occurrence_id), stack trace, breadcrumbs, related issues, source links, suspect commits, and affected users. For one log, trace, or span, use logs_investigate, traces_investigate, or spans_investigate.",
+        "summary": "Investigate an issue's cause using its stack trace, breadcrumbs, related issues, source links, suspect commits, and affected users. Choose an occurrence with selection or occurrence_id.",
         "title": "Investigate Issue"
       },
       "input_schema": {
@@ -25873,7 +25873,7 @@
                 "$ref": "#/$defs/IssueInvestigationOccurrenceSelectionMode"
               }
             ],
-            "description": "Occurrence (default recommended)."
+            "description": "Which occurrence to inspect. Defaults to recommended."
           }
         },
         "required": [
@@ -30110,7 +30110,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect one product action by action_id (actions_list): properties, trace, nearby logs, linked issues and metrics. To browse actions, use actions_list.",
+        "summary": "Inspect one action's properties, trace, nearby logs, issues, and metrics. Browse actions with actions_list.",
         "title": "Investigate Action"
       },
       "input_schema": {
@@ -32470,7 +32470,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Explain one metric by name: meaning, description, latest sample and series, exemplars, and deployments. For bucketed values only, use metrics_series.",
+        "summary": "Explain a metric with its latest sample, series, exemplars, and deployments. For time buckets, use metrics_series.",
         "title": "Investigate Metric"
       },
       "input_schema": {
@@ -34566,7 +34566,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect one span by trace_id, span_id, project_id, environment, and release (traces_investigate): peer latency, error, linked issues and logs. For the full request, use traces_investigate.",
+        "summary": "Compare a span's latency with peers and inspect errors, issues, and logs. For the full request, use traces_investigate.",
         "title": "Investigate Span"
       },
       "input_schema": {
@@ -37194,7 +37194,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect one service release by project_id, environment, service_name, and release (releases_list): deploy comparisons, signals, SDK coverage, and markers.",
+        "summary": "Inspect one service release, deployment comparisons, SDK coverage, and markers. Find releases with releases_list.",
         "title": "Investigate Release"
       },
       "input_schema": {
@@ -44149,7 +44149,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List grouped issues as compact triage rows (ID, project, title, severity, status, priority, count, last seen). Page with next_cursor. Inspect one with issues_investigate.",
+        "summary": "List grouped issues with severity, status, priority, count, and last seen time. Page with next_cursor. Inspect one with issues_investigate.",
         "title": "List Issues"
       },
       "input_schema": {
@@ -44646,7 +44646,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Find owners for an issue by issue_id (issues_list): matching rules, CODEOWNERS, teams, recent triagers, and suggested assignee. Use before issues_assign; for project rules, use issues_ownership.",
+        "summary": "Find suggested owners from rules, CODEOWNERS, teams, and recent triagers. Assign with issues_assign.",
         "title": "Find Issue Owners"
       },
       "input_schema": {
@@ -45473,7 +45473,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Read an issue's history by issue_id (issues_list), newest first: status, priority, assignee, archive rules, and first seen. Page with next_cursor. For cause, use issues_investigate.",
+        "summary": "List changes to issue status, priority, assignee, and archive rules, newest first. Page with next_cursor. For causes, use issues_investigate.",
         "title": "Issue Activity"
       },
       "input_schema": {
@@ -45829,7 +45829,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Read a project's ownership rules, CODEOWNERS text, and unresolved owners by project_id (projects_list). Read-only (edit in dashboard). For one issue, use issues_owners.",
+        "summary": "Read project ownership rules, CODEOWNERS, and unresolved owners. For one issue, use issues_owners.",
         "title": "Get Ownership Rules"
       },
       "input_schema": {
@@ -45901,7 +45901,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Preview an inbound filter for an issue by issue_id (issues_list): proposes a wildcard pattern and counts matching errors and logs from the last 7 days. Read-only; creates no filter.",
+        "summary": "Preview a wildcard filter and count matching errors and logs over the last 7 days. Creates no filter.",
         "title": "Preview Similar Events"
       },
       "input_schema": {
@@ -45916,7 +45916,7 @@
           },
           "pattern": {
             "default": null,
-            "description": "Pattern (* any, ? one, case-insensitive); omit for proposed.",
+            "description": "Case-insensitive wildcard (* any text, ? one character). Omit for a suggestion.",
             "type": "string"
           }
         },
@@ -46330,7 +46330,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List recorded product actions (page views, taps, custom events), newest first. Page with next_cursor. For application logs, use logs_list.",
+        "summary": "List page views, taps, and custom events, newest first. Page with next_cursor. For logs, use logs_list.",
         "title": "List Actions"
       },
       "input_schema": {
@@ -46601,7 +46601,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List raw metric samples, newest first, without aggregation. Page with next_cursor. For aggregated series, use metrics_series.",
+        "summary": "List raw metric samples, newest first. Page with next_cursor. For aggregates, use metrics_series.",
         "title": "List Metric Samples"
       },
       "input_schema": {
@@ -47200,7 +47200,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Read one metric as aggregated time buckets with aggregation semantics and coverage limits. For metric meaning and exemplars, use metrics_investigate.",
+        "summary": "Read a metric in time buckets with aggregation and coverage details. For exemplars, use metrics_investigate.",
         "title": "Query Metric Series"
       },
       "input_schema": {
@@ -47744,7 +47744,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Count issues, logs, traces, actions, and metrics in time buckets with totals, peaks, and coverage limits. Use first to spot spikes, then open issues_list, logs_list, traces_list, actions_list, or metrics_series.",
+        "summary": "Spot spikes in issues, logs, traces, actions, and metrics. Returns counts by time bucket, totals, peaks, and coverage.",
         "title": "Signal Volume Summary"
       },
       "input_schema": {
@@ -49604,7 +49604,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Show top page views, screens, and interactions with session counts, prior-period change, and examples. For traffic sources or properties, use analytics_properties; for flows, use analytics_paths.",
+        "summary": "Show top page views, screens, actions, session counts, and trends. Use analytics_properties for sources or analytics_paths for flows.",
         "title": "Analytics Overview"
       },
       "input_schema": {
@@ -51600,7 +51600,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Show property keys, top values, sessions per value, change, and examples (browser SDKs capture tag.utm_* and tag.referrer_domain). For top events, use analytics_overview.",
+        "summary": "Show top property values and session counts, including tag.utm_* and tag.referrer_domain. For events, use analytics_overview.",
         "title": "List Analytics Properties"
       },
       "input_schema": {
@@ -53067,7 +53067,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Measure conversion across 2 to 8 ordered steps with prior-period change, optional breakdown_property split, and example units. For segments on one outcome, use analytics_segments_compare.",
+        "summary": "Measure conversion by step, optionally split by property. Compare groups for one outcome with analytics_segments_compare.",
         "title": "Analyze Funnel"
       },
       "input_schema": {
@@ -55572,7 +55572,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Classify users or anonymous browsers into new, returning, resurrected, and dormant per period; subject kinds never merge. For cohort return rates, use analytics_retention.",
+        "summary": "Count new, returning, resurrected, and dormant users or anonymous browsers by period. For cohorts, use analytics_retention.",
         "title": "Analyze Lifecycle"
       },
       "input_schema": {
@@ -57436,7 +57436,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Show session paths before or after an anchor event with counts, prior-period change, and examples. For top events overall, use analytics_overview.",
+        "summary": "Show paths before or after an event, counts, changes, and example sessions. For top events, use analytics_overview.",
         "title": "Analyze User Paths"
       },
       "input_schema": {
@@ -57521,7 +57521,7 @@
         "properties": {
           "anchor": {
             "$ref": "#/$defs/SdkProductAnalyticsEventRequest",
-            "description": "Anchor event."
+            "description": "Event that anchors each session path."
           },
           "collapse_repeated": {
             "description": "Collapse adjacent duplicates.",
@@ -57542,7 +57542,7 @@
           },
           "direction": {
             "$ref": "#/$defs/SdkProductAnalyticsPathDirection",
-            "description": "Direction from anchor."
+            "description": "Look before or after the anchor."
           },
           "environment": {
             "description": "Environment.",
@@ -57552,7 +57552,7 @@
             ]
           },
           "path_limit": {
-            "description": "Max top paths.",
+            "description": "Maximum paths to return.",
             "format": "uint8",
             "maximum": 20,
             "minimum": 1,
@@ -62084,7 +62084,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Measure cohort return rates for users or anonymous browsers across all activity or start_event to return_event, with change and examples. For growth and churn counts, use analytics_lifecycle.",
+        "summary": "Measure cohort return rates for users or browsers across all activity or selected events. For churn counts, use analytics_lifecycle.",
         "title": "Analyze Retention"
       },
       "input_schema": {
@@ -64472,7 +64472,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Compare one outcome across 2 to 4 segments (first is baseline) with change, sample size, confidence, and examples. For ordered steps, use analytics_funnel; for property values, use analytics_properties.",
+        "summary": "Compare one outcome across segments with change, sample size, confidence, and examples. Use analytics_funnel for ordered steps.",
         "title": "Compare Segments"
       },
       "input_schema": {
@@ -64555,7 +64555,7 @@
                 "type": "string"
               },
               "property_filters": {
-                "description": "0 to 4 property filters (AND).",
+                "description": "Up to 4 filters. All must match.",
                 "items": {
                   "$ref": "#/$defs/SdkProductAnalyticsSegmentPropertyFilterRequest"
                 },
@@ -64634,7 +64634,7 @@
             ]
           },
           "segments": {
-            "description": "2 to 4 segments; first is baseline.",
+            "description": "2 to 4 segments. The first is the baseline.",
             "items": {
               "$ref": "#/$defs/SdkProductAnalyticsSegmentRequest"
             },
@@ -64649,7 +64649,7 @@
           },
           "target": {
             "$ref": "#/$defs/SdkProductAnalyticsEventRequest",
-            "description": "Outcome event."
+            "description": "Event to compare across segments."
           },
           "until": {
             "description": "End RFC 3339 (default now).",
@@ -65645,7 +65645,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List projects this connection can read (project_id, name, setup status, latest release and environment). Call first for a project_id. To create one, use projects_create.",
+        "summary": "List projects this connection can read, with setup status, latest release, and environment. Start here for project_id.",
         "title": "List Projects"
       },
       "input_schema": {
@@ -65903,7 +65903,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Check whether a project holds sample data by project_id (projects_list), with sample counts per signal. Read-only; ignores real events. Use before projects_sample_data_load or projects_sample_data_remove.",
+        "summary": "Count sample events by signal before projects_sample_data_load or projects_sample_data_remove. Excludes real events.",
         "title": "Check Sample Data"
       },
       "input_schema": {
@@ -65983,7 +65983,7 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Resolve an issue by issue_id (issues_list) after a fix ships; a later event reopens it as a regression within a minute. Needs write scope; idempotent. Use issues_archive to set aside, issues_reopen to undo.",
+        "summary": "Resolve a fixed issue. A new event reopens it as a regression within a minute. Needs write scope. To defer it, use issues_archive.",
         "title": "Resolve Issue"
       },
       "input_schema": {
@@ -66716,7 +66716,7 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Reopen a resolved or archived issue by issue_id (issues_list). Needs write scope; idempotent.",
+        "summary": "Reopen a resolved or archived issue. Needs write scope.",
         "title": "Reopen Issue"
       },
       "input_schema": {
@@ -67449,7 +67449,7 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Archive an issue by issue_id (issues_list) until reopened or an archive rule triggers. First call returns a confirmation token; resend within 5m. Needs write scope. Use issues_resolve if fixed, issues_reopen to undo.",
+        "summary": "Archive an issue until a rule triggers or you use issues_reopen. Confirm within 5 minutes. Needs write scope. For fixes, use issues_resolve.",
         "title": "Archive Issue"
       },
       "input_schema": {
@@ -67457,16 +67457,16 @@
         "properties": {
           "archive": {
             "additionalProperties": false,
-            "description": "Auto-reopen rule; omit to stay archived.",
+            "description": "Reopen rule. Omit to keep the issue archived.",
             "properties": {
               "count": {
-                "description": "Events or users for until=events or users.",
+                "description": "New events or users needed to reopen the issue.",
                 "maximum": 1000000,
                 "minimum": 1,
                 "type": "integer"
               },
               "duration": {
-                "description": "Duration for until=time (24h, 7d).",
+                "description": "Wait time for until=time, such as 24h.",
                 "pattern": "^[1-9][0-9]{0,5}[mhd]$",
                 "type": "string"
               },
@@ -67488,7 +67488,7 @@
             "type": "object"
           },
           "confirmation": {
-            "description": "Omit first; resend token within 5m.",
+            "description": "Omit first. Send the returned token within 5 minutes.",
             "maxLength": 256,
             "minLength": 1,
             "type": "string"
@@ -68250,7 +68250,7 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Set an issue's priority by issue_id (issues_list); overrides derived priority. Needs write scope; idempotent. To assign an owner, use issues_assign.",
+        "summary": "Override an issue's automatic priority. Needs write scope. To assign an owner, use issues_assign.",
         "title": "Set Issue Priority"
       },
       "input_schema": {
@@ -68993,7 +68993,7 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Assign an issue by issue_id (issues_list) to me, a user ID, or team:<team_id>. Needs write scope; idempotent. Pick an owner with issues_owners; remove with issues_unassign.",
+        "summary": "Assign an issue to a user or team. Find candidates with issues_owners. Clear with issues_unassign. Needs write scope.",
         "title": "Assign Issue"
       },
       "input_schema": {
@@ -69732,7 +69732,7 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Remove an issue's assignee by issue_id (issues_list). Needs write scope; idempotent. To assign someone, use issues_assign.",
+        "summary": "Remove an issue's assignee. Needs write scope. To reassign it, use issues_assign.",
         "title": "Unassign Issue"
       },
       "input_schema": {
@@ -70465,7 +70465,7 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Create an owned project; returns setup details and a one-time setup key and grants this connection access. Needs write scope; use idempotency_key for safe retries. Add keys with projects_keys_create.",
+        "summary": "Create a project and grant this connection access. Returns the setup key once. Needs write scope. Retry with the same idempotency_key.",
         "title": "Create Project"
       },
       "input_schema": {
@@ -70478,7 +70478,7 @@
             "type": "string"
           },
           "idempotency_key": {
-            "description": "Unique key for 24h safe retries.",
+            "description": "Unique key to reuse with the same input within 24h.",
             "pattern": "^[!-~]{1,128}$",
             "type": "string"
           },
@@ -71043,24 +71043,24 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Create an ingest or read key for an owned project by project_id (projects_list); secret is shown once in token. Needs write scope; use idempotency_key for safe retries. Revoke with projects_keys_revoke.",
+        "summary": "Create an ingest or read key for a project you own. Returns the token once. Needs write scope. Retry with the same idempotency_key.",
         "title": "Create Project Key"
       },
       "input_schema": {
         "additionalProperties": false,
         "properties": {
           "expires_at": {
-            "description": "RFC 3339 expiry; omit for none.",
+            "description": "RFC 3339 expiry. Omit for no expiry.",
             "format": "date-time",
             "type": "string"
           },
           "idempotency_key": {
-            "description": "Unique key for 24h safe retries.",
+            "description": "Unique key to reuse with the same input within 24h.",
             "pattern": "^[!-~]{1,128}$",
             "type": "string"
           },
           "kind": {
-            "description": "Key type (read reads; others ingest).",
+            "description": "Use read for queries and other kinds for ingest.",
             "enum": [
               "sdk",
               "browser",
@@ -71230,14 +71230,14 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Revoke a key of an owned project by project_id and key_id (projects_keys_create); callers using it stop working. First call returns a confirmation token; resend within 5m. Needs write scope; idempotent.",
+        "summary": "Revoke a key for a project you own. Clients using it lose access. Confirm within 5 minutes. Needs write scope.",
         "title": "Revoke Project Key"
       },
       "input_schema": {
         "additionalProperties": false,
         "properties": {
           "confirmation": {
-            "description": "Omit first; resend token within 5m.",
+            "description": "Omit first. Send the returned token within 5 minutes.",
             "maxLength": 256,
             "minLength": 1,
             "type": "string"
@@ -71385,7 +71385,7 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Send one test log to a project by project_id (projects_list) and read it back to verify setup or an ingest_key. Needs write scope; counts as real telemetry and creates a new event each call.",
+        "summary": "Verify setup or an ingest key by sending and reading a test log. Each call adds a real event. Needs write scope.",
         "title": "Send Test Event"
       },
       "input_schema": {
@@ -71506,7 +71506,7 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Load sample issue, trace, logs, and actions into an empty project by project_id (projects_list). Needs write scope; idempotent and excluded from usage.",
+        "summary": "Load a sample issue, trace, logs, and actions into an empty project. Samples do not count toward usage. Needs write scope.",
         "title": "Load Sample Data"
       },
       "input_schema": {
@@ -71586,14 +71586,14 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Remove sample data from a project by project_id (projects_list); real events stay. First call returns a confirmation token; resend within 5m. Needs write scope; idempotent. Check with projects_sample_data.",
+        "summary": "Remove only sample data. Confirm within 5 minutes. Needs write scope. Check counts with projects_sample_data.",
         "title": "Remove Sample Data"
       },
       "input_schema": {
         "additionalProperties": false,
         "properties": {
           "confirmation": {
-            "description": "Omit first; resend token within 5m.",
+            "description": "Omit first. Send the returned token within 5 minutes.",
             "maxLength": 256,
             "minLength": 1,
             "type": "string"

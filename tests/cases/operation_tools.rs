@@ -141,7 +141,7 @@ async fn tool_list_has_one_tool_per_newest_catalog_operation() -> TestResult<()>
     }
     assert_listed_texts(&fixture, tools)?;
     assert_tool_metadata(&fixture, tools).await?;
-    assert_tool_schemas_and_budgets(&fixture, result, tools).await
+    assert_tool_schemas_and_budgets(&fixture, &reply, tools).await
 }
 
 /// Top-level property names of a JSON Schema object.
@@ -282,90 +282,55 @@ fn assert_listed_texts(fixture: &Fixture, tools: &[Value]) -> TestResult<()> {
     Ok(())
 }
 
-/// Collect property paths in a JSON Schema that lack a non-empty `description`
-/// or still carry `"default": null` after nullability compaction.
-fn check_parameter_hygiene(
-    tool: &str,
-    schema: &Value,
-    prefix: &str,
-    missing: &mut Vec<String>,
-    null_defaults: &mut Vec<String>,
-) {
+/// Check every named input, including fields inside array items and shared schemas.
+/// Visit schema keywords only. Values in `default` or `examples` are data.
+///
+/// # Errors
+/// Fails on a missing or blank description, a null default, or a malformed schema.
+fn check_parameters(schema: &Value, path: &str) -> TestResult<()> {
     let Some(object) = schema.as_object() else {
-        return;
+        return Ok(());
     };
-    collect_property_gaps(tool, object, prefix, missing, null_defaults);
-    if let Some(items) = object.get("items") {
-        let next = format!("{prefix}[]");
-        check_parameter_hygiene(tool, items, &next, missing, null_defaults);
-    }
-    collect_combinator_gaps(tool, object, prefix, missing, null_defaults);
-    collect_def_gaps(tool, object, missing, null_defaults);
-}
-
-/// Record undocumented entries or `null` defaults under a schema object's `properties`.
-fn collect_property_gaps(
-    tool: &str,
-    object: &Map<String, Value>,
-    prefix: &str,
-    missing: &mut Vec<String>,
-    null_defaults: &mut Vec<String>,
-) {
-    let Some(properties) = object.get("properties").and_then(Value::as_object) else {
-        return;
-    };
-    for (name, property) in properties {
-        let path = if prefix.is_empty() {
-            format!("{tool}.{name}")
-        } else {
-            format!("{prefix}.{name}")
-        };
-        let described = property
-            .get("description")
-            .and_then(Value::as_str)
-            .is_some_and(|text| !text.trim().is_empty());
-        if !described {
-            missing.push(path.clone());
-        }
-        if property.get("default").is_some_and(Value::is_null) {
-            null_defaults.push(path.clone());
-        }
-        check_parameter_hygiene(tool, property, &path, missing, null_defaults);
-    }
-}
-
-/// Recurse into `oneOf`, `anyOf`, and `allOf` subschemas.
-fn collect_combinator_gaps(
-    tool: &str,
-    object: &Map<String, Value>,
-    prefix: &str,
-    missing: &mut Vec<String>,
-    null_defaults: &mut Vec<String>,
-) {
-    for keyword in ["oneOf", "anyOf", "allOf"] {
-        let Some(branches) = object.get(keyword).and_then(Value::as_array) else {
-            continue;
-        };
-        for branch in branches {
-            check_parameter_hygiene(tool, branch, prefix, missing, null_defaults);
+    for (keyword, value) in object {
+        match keyword.as_str() {
+            "properties" | "$defs" | "patternProperties" | "dependentSchemas" => {
+                for (name, child) in value.as_object().ok_or("schema map")? {
+                    let field = format!("{path}.{keyword}.{name}");
+                    check_parameters(child, &field)?;
+                    if keyword != "properties" {
+                        continue;
+                    }
+                    let description = child.get("description").and_then(Value::as_str);
+                    ensure!(
+                        description.is_some_and(|text| !text.trim().is_empty()),
+                        "missing description on {field}"
+                    );
+                    ensure!(
+                        !child.get("default").is_some_and(Value::is_null),
+                        "null default on {field}"
+                    );
+                }
+            }
+            "prefixItems" | "oneOf" | "anyOf" | "allOf" => {
+                for (index, child) in value.as_array().ok_or("schema array")?.iter().enumerate() {
+                    check_parameters(child, &format!("{path}.{keyword}[{index}]"))?;
+                }
+            }
+            "items"
+            | "contains"
+            | "additionalProperties"
+            | "unevaluatedItems"
+            | "unevaluatedProperties"
+            | "propertyNames"
+            | "not"
+            | "if"
+            | "then"
+            | "else"
+            | "contentSchema" => check_parameters(value, &format!("{path}.{keyword}"))?,
+            _ => {}
         }
     }
-}
-
-/// Recurse into `$defs` entries.
-fn collect_def_gaps(
-    tool: &str,
-    object: &Map<String, Value>,
-    missing: &mut Vec<String>,
-    null_defaults: &mut Vec<String>,
-) {
-    let Some(defs) = object.get("$defs").and_then(Value::as_object) else {
-        return;
-    };
-    for (name, def) in defs {
-        let next = format!("{tool}.$defs.{name}");
-        check_parameter_hygiene(tool, def, &next, missing, null_defaults);
-    }
+    Ok(())
 }
 
 /// Check the complete set of upfront tools and MCP Apps bindings.
@@ -482,24 +447,20 @@ fn assert_no_top_level_combinators(tool: &Value) -> TestResult<()> {
     Ok(())
 }
 
-/// Check parameter hygiene, top-level combinators, Draft 2020-12 compilation,
-/// and serialized tool sizes.
+/// Check Draft 2020-12 inputs and estimate tokens for each tool and the full reply.
 ///
 /// # Errors
 /// Returns a schema, request, JSON, or assertion error if a check fails.
 async fn assert_tool_schemas_and_budgets(
     fixture: &Fixture,
-    result: &Value,
+    reply: &Value,
     tools: &[Value],
 ) -> TestResult<()> {
-    const MAX_LIST_BYTES: usize = 42_000;
-    const MAX_TOOL_BYTES: usize = 4_800;
+    const LIST_TOKEN_LIMIT: usize = 10_000;
+    const TOOL_TOKEN_LIMIT: usize = 1_200;
     const MAX_CORE_BYTES: usize = 35_000;
     const MAX_READ_ONLY_BYTES: usize = 33_000;
 
-    let mut missing = Vec::new();
-    let mut null_defaults = Vec::new();
-    let mut oversized = Vec::new();
     let mut core = Vec::with_capacity(tools.len());
     for tool in tools {
         let name = tool.get("name").and_then(Value::as_str).ok_or("name")?;
@@ -514,10 +475,11 @@ async fn assert_tool_schemas_and_budgets(
             .filter(|text| !text.trim().is_empty())
             .ok_or_else(|| format!("missing annotations.title on {name}"))?;
         ensure_eq!(title, annotation_title);
-        let tool_bytes = serde_json::to_vec(tool)?.len();
-        if tool_bytes > MAX_TOOL_BYTES {
-            oversized.push(format!("{name} ({tool_bytes} bytes)"));
-        }
+        let tool_tokens = serde_json::to_vec(tool)?.len().div_ceil(4);
+        ensure!(
+            tool_tokens < TOOL_TOKEN_LIMIT,
+            "{name} uses about {tool_tokens} tokens at 4 bytes per token (limit {TOOL_TOKEN_LIMIT})"
+        );
         let input_schema = tool.get("inputSchema").ok_or("inputSchema")?;
         assert_no_top_level_combinators(tool)?;
         drop(
@@ -525,7 +487,7 @@ async fn assert_tool_schemas_and_budgets(
                 .with_draft(jsonschema::Draft::Draft202012)
                 .build(input_schema)?,
         );
-        check_parameter_hygiene(name, input_schema, "", &mut missing, &mut null_defaults);
+        check_parameters(input_schema, name)?;
         core.push(json!({
             "name": name,
             "description": tool.get("description"),
@@ -535,29 +497,12 @@ async fn assert_tool_schemas_and_budgets(
     for name in ["search", "execute"] {
         assert_no_top_level_combinators(&fixture.compatibility_tool(name)?)?;
     }
-    let list_bytes = serde_json::to_vec(result)?.len();
+    let list_tokens = serde_json::to_vec(reply)?.len().div_ceil(4);
+    ensure!(
+        list_tokens < LIST_TOKEN_LIMIT,
+        "tools/list uses about {list_tokens} tokens at 4 bytes per token (limit {LIST_TOKEN_LIMIT})"
+    );
     let core_bytes = serde_json::to_vec(&core)?.len();
-    ensure!(
-        missing.is_empty(),
-        "undocumented parameters ({}): {}",
-        missing.len(),
-        missing.join(", ")
-    );
-    ensure!(
-        null_defaults.is_empty(),
-        "null defaults left on non-null parameters ({}): {}",
-        null_defaults.len(),
-        null_defaults.join(", ")
-    );
-    ensure!(
-        list_bytes <= MAX_LIST_BYTES,
-        "tools/list serialized to {list_bytes} bytes (limit {MAX_LIST_BYTES})"
-    );
-    ensure!(
-        oversized.is_empty(),
-        "tools over {MAX_TOOL_BYTES} bytes: {}",
-        oversized.join(", ")
-    );
     ensure!(
         core_bytes <= MAX_CORE_BYTES,
         "tools/list core serialized to {core_bytes} bytes (limit {MAX_CORE_BYTES})"
@@ -596,7 +541,7 @@ async fn assert_tool_schemas_and_budgets(
     fixture.grant("read write")?;
     let (full_status, full_reply) = fixture.request("tools/list", json!({}), TOKEN).await?;
     ensure_eq!(full_status, StatusCode::OK);
-    ensure_eq!(full_reply.get("result"), Some(result));
+    ensure_eq!(full_reply.get("result"), reply.get("result"));
     Ok(())
 }
 

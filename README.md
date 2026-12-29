@@ -53,9 +53,11 @@ plan limits.
 The server lists 1 tool for each operation in the catalog. The tool name is the
 operation name without its version, with `_` in place of each `.`: for
 example, `issues_list` runs `issues.list.v8`, the newest version. Each tool has
-the operation's summary as its description, the operation's input schema, and
-the `readOnlyHint`, `destructiveHint`, `idempotentHint`, and `openWorldHint` annotations. A read
-tool is read-only and idempotent. A write tool has the hints of its operation.
+the operation's summary as its description, the operation's input schema, a
+compact Draft 2020-12 `outputSchema` for the result envelope, and the
+`readOnlyHint`, `destructiveHint`, `idempotentHint`, and `openWorldHint`
+annotations. A read tool is read-only and idempotent. A write tool has the
+hints of its operation.
 
 Two more tools, `search` and `execute`, are not in the tool list, but a client
 that calls them gets the same results as before:
@@ -106,6 +108,23 @@ themes, and sets strict read-only CSP metadata (`_meta.ui.csp` and
 `_meta["openai/widgetCSP"]`) with no external network requests or third-party
 domains. Clients that do not support MCP Apps use the standard structured text
 result unchanged.
+
+### Prompts
+
+Clients on `2026-07-28`, `2025-11-25`, and `2025-06-18` can list and render 4
+static read-only prompts through `prompts/list` and `prompts/get` before
+signing in:
+
+| Prompt | Required arguments | Optional arguments | What it guides |
+| --- | --- | --- | --- |
+| `debug_production_issue` | `issue_id` | `project_id` | Investigates a production error or regression across issues, traces, logs, and releases. |
+| `investigate_slow_trace` | `trace_id` | `project_id` | Breaks down latency bottlenecks across the trace waterfall, spans, and service metrics. |
+| `verify_release_health` | `project_id` | `release`, `environment` | Checks post-deploy health across new or regressed issues and signal volume. |
+| `analyze_product_funnel` | `project_id` | `since` | Analyzes user conversion, navigation paths, and segment differences. |
+
+Every prompt references read-only catalog operations, so all 4 work on both
+read-only and read-write connections. Each argument must be a non-empty string
+up to 256 bytes without control characters.
 
 ### Agent skills
 
@@ -576,11 +595,17 @@ audience, the resource URL that the request reached (RFC 8707). A token for
 reverse. The server accepts any client ID that the authorization server confirms, if it
 has 1 to 2048 printable ASCII characters. Without a token, a client can send
 `initialize`, `notifications/initialized`, `server/discover`, `tools/list`,
-`resources/list`, `resources/templates/list`, and `resources/read`. These
-return only the public tool list, static read-only `ui://` app templates, and
-server details, never project data, and the server does not contact the
-authorization server or the API for them. Every other request without a token,
-every tool call included, gets HTTP 401 with the challenge. Adding
+`resources/list`, `resources/templates/list`, `resources/read`,
+`prompts/list`, `prompts/get`, `ping`, and on `2026-07-28` also `skills/list`,
+`skills/get`, and `events/list`. These return only the public tool list, static
+read-only `ui://` app templates, static prompts, pinned skill files, event
+descriptions, and server details, never project data, and the server does not
+contact the authorization server or the API for them. Protected methods without
+a token (`tools/call`, `events/poll`, `events/subscribe`, `events/unsubscribe`,
+`events/stream`, and `notifications/cancelled`), non-POST probes, and
+version-gated extension requests on older protocol versions get HTTP 401 with
+the challenge, while malformed or unknown JSON-RPC 2.0 requests return standard
+JSON-RPC 2.0 errors (`-32700`, `-32600`, `-32601`). Adding
 `?auth=required` to the endpoint URL requires a valid bearer token on every
 method, including `initialize` and `tools/list`, and returns HTTP 401 with the
 same challenge when no token is sent. Adding `?readonly=true`, `?readonly=1`, or
@@ -698,13 +723,14 @@ cannot be encoded within its limit. Raw artifact integrity remains a separate
 startup check against the configured SHA-256.
 
 All tools return the same `data`/`error`/`provenance` result envelope. The
-unlisted `search` and `execute` tools advertise that envelope as their
-`outputSchema`; listed operation tools omit `outputSchema` and compact their
-input schemas so `tools/list` stays small in an agent's context. The shared
-envelope schema distinguishes successful data from errors, requires valid
-catalog provenance for success, and constrains error codes, matching recovery
-actions, and retry delays. Local tests validate that schema and reject
-inconsistent envelopes.
+unlisted `search` and `execute` tools advertise the full envelope as their
+`outputSchema`; listed operation tools advertise a compact Draft 2020-12
+`outputSchema` for that envelope and compact their input schemas so
+`tools/list` stays small in an agent's context while runtime validation still
+enforces every catalog input and output contract. The shared envelope schema
+distinguishes successful data from errors, requires valid catalog provenance for
+success, and constrains error codes, matching recovery actions, and retry
+delays. Local tests validate both schemas and reject inconsistent envelopes.
 
 Errors include `code`,
 `next_action`, `message`, and `retry_after_ms`. An input error of an operation

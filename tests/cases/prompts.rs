@@ -150,6 +150,73 @@ async fn prompts_list_and_get_serve_static_workflows_without_upstream_calls() ->
     }
 
     ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
+    assert_prompt_tools_exist_in_shipped_catalog().await
+}
+
+/// Every tool name referenced inside rendered static prompts must exist as a
+/// read-only tool in the shipped operation catalog.
+///
+/// # Errors
+/// Returns a catalog, fixture, request, or assertion error.
+async fn assert_prompt_tools_exist_in_shipped_catalog() -> TestResult<()> {
+    let bytes = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/catalog/operations.json"
+    ))?;
+    let fixture = Fixture::with_catalog(bytes).await?;
+    fixture.grant("read")?;
+    let (status, listed) = fixture.request("tools/list", json!({}), TOKEN).await?;
+    ensure_eq!(status, StatusCode::OK);
+    let read_tools: alloc::collections::BTreeSet<&str> = listed
+        .pointer("/result/tools")
+        .and_then(Value::as_array)
+        .ok_or("tools")?
+        .iter()
+        .filter_map(|tool| tool.get("name").and_then(Value::as_str))
+        .collect();
+    for (name, args) in [
+        ("debug_production_issue", json!({"issue_id":"iss_1"})),
+        ("investigate_slow_trace", json!({"trace_id":"trc_1"})),
+        (
+            "verify_release_health",
+            json!({"project_id":"00000000-0000-4000-8000-000000000001"}),
+        ),
+        (
+            "analyze_product_funnel",
+            json!({"project_id":"00000000-0000-4000-8000-000000000001"}),
+        ),
+    ] {
+        let (get_status, reply) = send_anonymous(
+            &fixture,
+            "prompts/get",
+            json!({"name": name, "arguments": args}),
+        )
+        .await?;
+        ensure_eq!(get_status, StatusCode::OK);
+        let text = reply
+            .pointer("/result/messages/0/content/text")
+            .and_then(Value::as_str)
+            .ok_or("prompt text")?;
+        let words: Vec<&str> = text
+            .split(|character: char| {
+                !(character.is_ascii_lowercase() || character.is_ascii_digit() || character == '_')
+            })
+            .filter(|word| word.contains('_'))
+            .collect();
+        ensure!(
+            words.iter().any(|word| read_tools.contains(word)),
+            "{name} referenced no read-only shipped tools"
+        );
+        for word in words {
+            if matches!(word, "iss_1" | "trc_1" | "trace_id") {
+                continue;
+            }
+            ensure!(
+                read_tools.contains(word),
+                "{name} referenced non-read-only or unknown tool {word}"
+            );
+        }
+    }
     Ok(())
 }
 

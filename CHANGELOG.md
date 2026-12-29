@@ -26,6 +26,11 @@ at `https://logbrew.co/mcp`. Versions follow
 - Pathless well-known discovery routes at
   `/.well-known/oauth-protected-resource` and
   `/.well-known/mcp/server-card.json` with cacheable cross-origin headers.
+- Hybrid SEP-2127 and SEP-1649 MCP Server Card metadata on `/mcp/server-card`
+  and `/.well-known/mcp/server-card.json`, adding `repository`,
+  `protocolVersion`, `supportedProtocolVersions`, `serverInfo`, `capabilities`,
+  per-host OAuth `authentication`, and compact `tools` definitions (without
+  `outputSchema` or `_meta`) while preserving `remotes` and omitting `$schema`.
 
 ### Changed
 

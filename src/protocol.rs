@@ -16,17 +16,18 @@ use rmcp::{
     model::{
         CallToolRequestParams, CallToolResponse, CustomRequest, CustomResult, ErrorCode,
         GetPromptRequestParams, GetPromptResponse, GetSkillRequestMethod, GetSkillRequestParams,
-        GetSkillResult, Icon, IconTheme, InitializeRequestParams, InitializeResult,
+        GetSkillResult, Icon, IconTheme, InitializeRequestParams, InitializeResult, JsonObject,
         ListPromptsResult, ListResourceTemplatesResult, ListResourcesResult,
         ListSkillsRequestMethod, ListSkillsResult, ListToolsResult, PaginatedRequestParams,
         ProtocolVersion, ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult,
-        Resource as McpResource, ServerCapabilities, ServerConfig, Skill, Tool,
+        Resource as McpResource, ServerCapabilities, ServerConfig, Skill, Tool, ToolAnnotations,
     },
     service::RequestContext,
     transport::streamable_http_server::{
         StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
     },
 };
+use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 use zeroize::Zeroizing;
@@ -110,6 +111,7 @@ impl Challenges {
 struct Resource {
     identifier: String,
     readonly_identifier: String,
+    metadata_url: String,
     authority: authority::HttpsAuthority,
     challenges: Challenges,
     readonly_challenges: Challenges,
@@ -542,6 +544,10 @@ pub(crate) const PATHLESS_METADATA_PATH: &str = "/.well-known/oauth-protected-re
 pub(crate) const WELL_KNOWN_SERVER_CARD_PATH: &str = "/.well-known/mcp/server-card.json";
 /// The MCP Registry name in `server.json`.
 const SERVER_CARD_NAME: &str = "co.logbrew/mcp";
+/// The repository metadata matching `server.json`.
+const SERVER_CARD_REPOSITORY_URL: &str = "https://github.com/LogBrewCo/mcp";
+const SERVER_CARD_REPOSITORY_SOURCE: &str = "github";
+const SERVER_CARD_REPOSITORY_ID: &str = "1360177980";
 
 impl Resource {
     const fn challenges(&self, path_readonly: bool) -> &Challenges {
@@ -593,6 +599,7 @@ impl Resource {
         let resource = Self {
             identifier,
             readonly_identifier,
+            metadata_url,
             authority,
             challenges,
             readonly_challenges,
@@ -834,8 +841,24 @@ fn server_info() -> rmcp::model::Implementation {
         .with_website_url("https://logbrew.co/en/mcp-server")
 }
 
-/// SEP-2127 Server Card at `<server URL>/server-card`: the registry name, the
-/// `initialize` identity, and the one remote this host serves.
+/// Compact tool entry for the MCP Server Card (omits `outputSchema` and `_meta`).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ServerCardTool<'tool> {
+    name: &'tool str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<&'tool str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<&'tool str>,
+    input_schema: &'tool JsonObject,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    annotations: Option<&'tool ToolAnnotations>,
+}
+
+/// Hybrid SEP-2127 and SEP-1649 MCP Server Card at `<server URL>/server-card`
+/// and `/.well-known/mcp/server-card.json`: the registry entry and this host's
+/// remote, plus protocol versions, `serverInfo`, `capabilities`, OAuth
+/// `authentication`, and compact `tools`.
 async fn server_card(State(shared): State<Arc<Shared>>, request: Request) -> Response {
     let Some(resource) = shared.resource(&request) else {
         return (StatusCode::FORBIDDEN, "invalid host or origin").into_response();
@@ -848,14 +871,77 @@ async fn server_card(State(shared): State<Arc<Shared>>, request: Request) -> Res
         )
             .into_response();
     }
-    let Ok(Value::Object(mut card)) = serde_json::to_value(server_info()) else {
+    let info = server_info();
+    let Ok(Value::Object(mut card)) = serde_json::to_value(&info) else {
         return (StatusCode::INTERNAL_SERVER_ERROR, "server card unavailable").into_response();
     };
-    drop(card.insert("name".to_owned(), json!(SERVER_CARD_NAME)));
-    drop(card.insert(
-        "remotes".to_owned(),
-        json!([{"type":"streamable-http","url":resource.identifier}]),
-    ));
+    let tools: Vec<ServerCardTool<'_>> = shared
+        .tools
+        .iter()
+        .map(|tool| ServerCardTool {
+            name: tool.name.as_ref(),
+            title: tool.title.as_deref(),
+            description: tool.description.as_deref(),
+            input_schema: tool.input_schema.as_ref(),
+            annotations: tool.annotations.as_ref(),
+        })
+        .collect();
+    let Ok(tools_value) = serde_json::to_value(tools) else {
+        return (StatusCode::INTERNAL_SERVER_ERROR, "server card unavailable").into_response();
+    };
+    let supported_versions: Vec<&str> = SUPPORTED_PROTOCOL_VERSIONS
+        .iter()
+        .map(ProtocolVersion::as_str)
+        .collect();
+    for (field, value) in [
+        ("name", json!(SERVER_CARD_NAME)),
+        (
+            "repository",
+            json!({
+                "url": SERVER_CARD_REPOSITORY_URL,
+                "source": SERVER_CARD_REPOSITORY_SOURCE,
+                "id": SERVER_CARD_REPOSITORY_ID,
+            }),
+        ),
+        (
+            "remotes",
+            json!([{"type": "streamable-http", "url": resource.identifier}]),
+        ),
+        (
+            "protocolVersion",
+            json!(ProtocolVersion::V_2026_07_28.as_str()),
+        ),
+        ("supportedProtocolVersions", json!(supported_versions)),
+        (
+            "serverInfo",
+            json!({
+                "name": info.name,
+                "title": info.title,
+                "version": info.version,
+            }),
+        ),
+        (
+            "capabilities",
+            json!({
+                "tools": {"listChanged": false},
+                "resources": {"subscribe": false, "listChanged": false},
+                "prompts": {"listChanged": false},
+            }),
+        ),
+        (
+            "authentication",
+            json!({
+                "required": true,
+                "schemes": ["oauth2", "bearer"],
+                "oauthProtectedResource": resource.metadata_url,
+                "authorizationServers": [shared.issuer],
+                "scopesSupported": [READ_SCOPE, WRITE_SCOPE],
+            }),
+        ),
+        ("tools", tools_value),
+    ] {
+        drop(card.insert(field.to_owned(), value));
+    }
     axum::Json(card).into_response()
 }
 

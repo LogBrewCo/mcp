@@ -637,10 +637,12 @@ links to the `/readonly` protected resource metadata document. Every 401 and
 403 challenge links to the path-inserted document on the host that the request
 reached. `GET` on the resource path
 followed by `/server-card` and on `/.well-known/mcp/server-card.json` returns
-the MCP Server Card (SEP-2127) without a token: the `server.json` registry
-entry, with the resource URL of that host as its only remote. Cacheable `GET`
-responses on these discovery endpoints set `Access-Control-Allow-Origin: *` and
-`Cross-Origin-Resource-Policy: cross-origin`.
+the MCP Server Card (SEP-2127 and SEP-1649) without a token: the `server.json`
+registry entry with the resource URL of that host as its only remote, plus
+`protocolVersion`, `supportedProtocolVersions`, `serverInfo`, `capabilities`,
+per-host OAuth `authentication`, and compact `tools` definitions. Cacheable
+`GET` responses on these discovery endpoints set `Access-Control-Allow-Origin: *`
+and `Cross-Origin-Resource-Policy: cross-origin`.
 
 The server starts offline, stops on both shutdown signals, and rejects a
 mismatched certificate and key. The process admits at most 64 connections, including TLS negotiation, and closes

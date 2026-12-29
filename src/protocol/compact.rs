@@ -1,21 +1,20 @@
-//! Compact JSON Schema 2020-12 inputs for `tools/list` without dropping
-//! advertised parameter types, descriptions, or validation constraints.
+//! Compact JSON Schema 2020-12 input and output schemas for `tools/list`.
 
 use alloc::collections::{BTreeMap, BTreeSet};
 
 use rmcp::model::JsonObject;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 const DEFS_PREFIX: &str = "#/$defs/";
-const RUST_INT_FORMATS: [&str; 6] = ["uint8", "uint16", "uint32", "uint64", "int32", "int64"];
 
 /// Build a compact Draft 2020-12 input schema for a listed tool.
 ///
 /// Drops root-only metadata (`$schema`, `title`, `description`), collapses
-/// multi-line description whitespace, strips non-standard integer width
-/// formats, converts single-type `const` `oneOf` lists to `enum`, simplifies
-/// optional nullable wrappers and `null` defaults, and inlines single-use or
-/// enum `$defs`.
+/// multi-line description whitespace, strips wire-only validation metadata
+/// (`additionalProperties: false`, string `pattern`/`format`/`minLength`/`maxLength`)
+/// that the server still enforces against the full catalog schema at runtime,
+/// converts single-type `const` `oneOf` lists to `enum`, simplifies optional
+/// nullable wrappers and `null` defaults, and inlines single-use or enum `$defs`.
 pub(super) fn input_schema(schema: &Value) -> JsonObject {
     let Some(mut root) = schema.as_object().cloned() else {
         return JsonObject::new();
@@ -30,6 +29,28 @@ pub(super) fn input_schema(schema: &Value) -> JsonObject {
     };
     inline_defs(&mut compact);
     compact
+}
+
+/// Build a compact Draft 2020-12 output schema for a listed operation tool,
+/// wrapping the operation's `output_schema` root type in the server's
+/// `{data, error, provenance}` result envelope.
+pub(super) fn output_schema(schema: &Value) -> JsonObject {
+    let data = match schema.get("type").and_then(Value::as_str) {
+        Some(kind) => json!({"type": [kind, "null"]}),
+        None => json!({}),
+    };
+    json!({
+        "type": "object",
+        "properties": {
+            "data": data,
+            "error": {},
+            "provenance": {},
+        },
+        "required": ["data", "error", "provenance"],
+    })
+    .as_object()
+    .cloned()
+    .unwrap_or_default()
 }
 
 /// Normalize schema nodes in place before `$defs` inlining.
@@ -48,7 +69,7 @@ fn normalize(value: &mut Value) {
 /// Normalize one JSON Schema object node.
 fn normalize_object(object: &mut Map<String, Value>) {
     flatten_const_enum(object);
-    strip_int_format(object);
+    strip_wire_constraints(object);
     collapse_description(object);
     drop_null_type(object);
     unwrap_nullable_any_of(object);
@@ -98,14 +119,20 @@ fn const_enum_parts(value: Option<&Value>) -> Option<(Vec<Value>, Option<String>
     Some((values, uniform))
 }
 
-/// Remove non-standard integer-width `format` tags when bounds already exist.
-fn strip_int_format(object: &mut Map<String, Value>) {
-    let is_rust_int = object
-        .get("format")
-        .and_then(Value::as_str)
-        .is_some_and(|format| RUST_INT_FORMATS.contains(&format));
-    if is_rust_int {
-        drop(object.remove("format"));
+/// Remove validation-only keywords enforced server-side from advertised schemas.
+fn strip_wire_constraints(object: &mut Map<String, Value>) {
+    if object.get("additionalProperties") == Some(&Value::Bool(false)) {
+        drop(object.remove("additionalProperties"));
+    }
+    for key in ["format", "pattern"] {
+        if object.get(key).is_some_and(Value::is_string) {
+            drop(object.remove(key));
+        }
+    }
+    for key in ["minLength", "maxLength"] {
+        if object.get(key).is_some_and(Value::is_number) {
+            drop(object.remove(key));
+        }
     }
 }
 

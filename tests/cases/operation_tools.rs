@@ -58,7 +58,6 @@ fn expected_tools(catalog: &Value) -> TestResult<Vec<(Value, Value)>> {
                 drop(annotations.insert(field.to_owned(), value));
             }
             if let Some(title) = info.get("title") {
-                drop(annotations.insert("title".to_owned(), title.clone()));
                 drop(tool.insert("title".to_owned(), title.clone()));
             }
             for (field, value) in [
@@ -88,13 +87,13 @@ fn expected_tools(catalog: &Value) -> TestResult<Vec<(Value, Value)>> {
 /// newest operation of each catalog family, a read-only token's tool list
 /// differs from the exact read-only subset of the full list, a tool's
 /// description, title, hints, or advertised input parameter keys differ from
-/// its catalog entry, a listed operation tool repeats the shared
+/// its catalog entry, a listed operation tool lacks a valid compact
 /// `outputSchema`, the upfront tools or their app bindings change, a write tool
-/// advertises either, any tool input schema fails Draft 2020-12 compilation or
-/// uses top-level combinators, any parameter lacks a description or keeps
-/// `"default": null`, the instructions and the descriptions of always-loaded
-/// tools exceed 4,096 characters, or the upfront definitions or full and
-/// read-only tool lists exceed their budgets.
+/// advertises either, any tool input or output schema fails Draft 2020-12
+/// compilation or uses top-level combinators, any parameter lacks a description
+/// or keeps `"default": null`, the instructions and the descriptions of
+/// always-loaded tools exceed 4,096 characters, or the upfront definitions or
+/// full and read-only tool lists exceed their budgets.
 ///
 /// # Panics
 ///
@@ -115,7 +114,7 @@ async fn tool_list_has_one_tool_per_newest_catalog_operation() -> TestResult<()>
         .get("tools")
         .and_then(Value::as_array)
         .ok_or("tools")?;
-    ensure!(tools.iter().all(|tool| tool.get("outputSchema").is_none()));
+    ensure!(tools.iter().all(|tool| tool.get("outputSchema").is_some()));
     let listed: Vec<Value> = tools
         .iter()
         .map(|tool| {
@@ -123,7 +122,9 @@ async fn tool_list_has_one_tool_per_newest_catalog_operation() -> TestResult<()>
                 .as_object()
                 .into_iter()
                 .flatten()
-                .filter(|&(field, _)| field != "inputSchema" && field != "_meta")
+                .filter(|&(field, _)| {
+                    field != "inputSchema" && field != "outputSchema" && field != "_meta"
+                })
                 .map(|(field, value)| (field.clone(), value.clone()))
                 .collect();
             Value::Object(fields)
@@ -427,27 +428,28 @@ async fn assert_upfront_budget(fixture: &Fixture, upfront: &[&Value]) -> TestRes
     Ok(())
 }
 
-/// Assert that one tool's `inputSchema` is a plain object with no top-level
+/// Assert that a tool's schema field is a plain object with no top-level
 /// combinators.
 ///
 /// # Errors
-/// Returns an error if `inputSchema` is absent, not an object schema, or uses a
+/// Returns an error if the schema is absent, not an object schema, or uses a
 /// top-level combinator keyword.
-fn assert_no_top_level_combinators(tool: &Value) -> TestResult<()> {
+fn assert_plain_object_schema(tool: &Value, field: &str) -> TestResult<()> {
     let schema = tool
-        .get("inputSchema")
+        .get(field)
         .and_then(Value::as_object)
-        .ok_or("inputSchema object")?;
+        .ok_or_else(|| format!("{field} object"))?;
     ensure_eq!(schema.get("type"), Some(&json!("object")));
     let combinators: Vec<_> = ["oneOf", "anyOf", "allOf", "not", "if", "enum", "const"]
         .into_iter()
         .filter(|keyword| schema.contains_key(*keyword))
         .collect();
-    ensure!(combinators.is_empty(), "top-level {combinators:?}");
+    ensure!(combinators.is_empty(), "{field} top-level {combinators:?}");
     Ok(())
 }
 
-/// Check Draft 2020-12 inputs and estimate tokens for each tool and the full reply.
+/// Check Draft 2020-12 input and output schemas and estimate tokens for each
+/// tool and the full reply.
 ///
 /// # Errors
 /// Returns a schema, request, JSON, or assertion error if a check fails.
@@ -456,7 +458,7 @@ async fn assert_tool_schemas_and_budgets(
     reply: &Value,
     tools: &[Value],
 ) -> TestResult<()> {
-    const LIST_TOKEN_LIMIT: usize = 10_000;
+    const LIST_TOKEN_LIMIT: usize = 9_500;
     const TOOL_TOKEN_LIMIT: usize = 1_200;
     const MAX_CORE_BYTES: usize = 35_000;
     const MAX_READ_ONLY_BYTES: usize = 33_000;
@@ -464,30 +466,50 @@ async fn assert_tool_schemas_and_budgets(
     let mut core = Vec::with_capacity(tools.len());
     for tool in tools {
         let name = tool.get("name").and_then(Value::as_str).ok_or("name")?;
-        let title = tool
-            .get("title")
-            .and_then(Value::as_str)
-            .filter(|text| !text.trim().is_empty())
-            .ok_or_else(|| format!("missing title on {name}"))?;
-        let annotation_title = tool
-            .pointer("/annotations/title")
-            .and_then(Value::as_str)
-            .filter(|text| !text.trim().is_empty())
-            .ok_or_else(|| format!("missing annotations.title on {name}"))?;
-        ensure_eq!(title, annotation_title);
+        ensure!(
+            tool.get("title")
+                .and_then(Value::as_str)
+                .is_some_and(|text| !text.trim().is_empty()),
+            "missing title on {name}"
+        );
+        ensure!(
+            tool.pointer("/annotations/title").is_none(),
+            "duplicate annotations.title on {name}"
+        );
         let tool_tokens = serde_json::to_vec(tool)?.len().div_ceil(4);
         ensure!(
             tool_tokens < TOOL_TOKEN_LIMIT,
             "{name} uses about {tool_tokens} tokens at 4 bytes per token (limit {TOOL_TOKEN_LIMIT})"
         );
         let input_schema = tool.get("inputSchema").ok_or("inputSchema")?;
-        assert_no_top_level_combinators(tool)?;
+        assert_plain_object_schema(tool, "inputSchema")?;
         drop(
             jsonschema::options()
                 .with_draft(jsonschema::Draft::Draft202012)
                 .build(input_schema)?,
         );
         check_parameters(input_schema, name)?;
+        let output_schema = tool.get("outputSchema").ok_or("outputSchema")?;
+        assert_plain_object_schema(tool, "outputSchema")?;
+        let output_validator = jsonschema::options()
+            .with_draft(jsonschema::Draft::Draft202012)
+            .build(output_schema)?;
+        ensure!(output_validator.is_valid(&json!({
+            "data": {},
+            "error": null,
+            "provenance": {"definition_sha256": "a".repeat(64)}
+        })));
+        ensure!(output_validator.is_valid(&json!({
+            "data": null,
+            "error": {"code": "invalid_input"},
+            "provenance": null
+        })));
+        ensure!(!output_validator.is_valid(&json!({
+            "data": "not-an-object",
+            "error": null,
+            "provenance": null
+        })));
+        ensure!(!output_validator.is_valid(&json!({"data": {}})));
         core.push(json!({
             "name": name,
             "description": tool.get("description"),
@@ -495,7 +517,7 @@ async fn assert_tool_schemas_and_budgets(
         }));
     }
     for name in ["search", "execute"] {
-        assert_no_top_level_combinators(&fixture.compatibility_tool(name)?)?;
+        assert_plain_object_schema(&fixture.compatibility_tool(name)?, "inputSchema")?;
     }
     let list_tokens = serde_json::to_vec(reply)?.len().div_ceil(4);
     ensure!(
@@ -531,7 +553,7 @@ async fn assert_tool_schemas_and_budgets(
     ensure!(
         read_tools
             .iter()
-            .all(|tool| tool.get("outputSchema").is_none())
+            .all(|tool| tool.get("outputSchema").is_some())
     );
     let read_bytes = serde_json::to_vec(read_result)?.len();
     ensure!(

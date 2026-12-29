@@ -165,17 +165,11 @@ const ALWAYS_LOAD_TOOLS: [&str; 4] = [
     "logs_list",
 ];
 
-/// The tool for one operation: its summary, compacted input schema, title and hints.
-///
-/// Operation tools omit the repeated result envelope `outputSchema` in `tools/list`
-/// while still returning the same structured result envelope.
+/// The tool for one operation: its summary, compacted input and output schemas,
+/// top-level title, and behavior hints.
 pub(super) fn operation_definition(name: &str, operation: &Operation) -> Tool {
     let info = &operation.info;
-    let annotations = info
-        .title
-        .as_ref()
-        .map_or_else(ToolAnnotations::new, ToolAnnotations::with_title)
-        .open_world(false);
+    let annotations = ToolAnnotations::new().open_world(false);
     let annotations = match info.hints {
         Some(hints) => annotations
             .read_only(hints.read_only_hint)
@@ -187,7 +181,9 @@ pub(super) fn operation_definition(name: &str, operation: &Operation) -> Tool {
             .idempotent(true),
     };
     let input = compact::input_schema(&operation.input_schema);
+    let output = compact::output_schema(&operation.output_schema);
     let tool = Tool::new(name.to_owned(), info.summary.clone(), Arc::new(input))
+        .with_raw_output_schema(Arc::new(output))
         .with_annotations(annotations);
     let mut tool = match info.title.as_deref() {
         Some(title) => tool.with_title(title),

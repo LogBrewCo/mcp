@@ -4,10 +4,19 @@ This file lists the changes in each version of the hosted LogBrew MCP server
 at `https://logbrew.co/mcp`. Versions follow
 [Semantic Versioning](https://semver.org/).
 
-## 0.6.2 (2026-12-25)
+## 0.6.2 (2026-12-29)
 
 ### Added
 
+- Four static read-only MCP prompts (`debug_production_issue`,
+  `investigate_slow_trace`, `verify_release_health`, and
+  `analyze_product_funnel`) served through `prompts/list` and `prompts/get`
+  without sign-in across protocol versions `2026-07-28`, `2025-11-25`, and
+  `2025-06-18`.
+- Compact Draft 2020-12 `outputSchema` definitions on all 40 listed tools,
+  wrapping each operation's output root type in the `{data, error, provenance}`
+  envelope while keeping the full JSON-RPC `tools/list` response under 9,500
+  estimated tokens (37,775 bytes, 9,444 estimated tokens).
 - RFC 9728 protected resource metadata for `/mcp/readonly` at
   `/.well-known/oauth-protected-resource/mcp/readonly` with
   `resource: "<origin>/mcp/readonly"` and `scopes_supported: ["read"]`, plus
@@ -20,19 +29,35 @@ at `https://logbrew.co/mcp`. Versions follow
 
 ### Changed
 
-- Updated compiled-in LogBrew agent skills (`debug-production`,
-  `instrument-app`, `product-analytics`, and `verify-release`) from
-  `LogBrewCo/observability` to include metrics and distributed trace
-  investigation guidance, framework instrumentation updates, and structured
-  skill frontmatter metadata.
+- Synced the compiled-in LogBrew agent skills (`debug-production`,
+  `instrument-app`, `product-analytics`, and `verify-release`) to
+  `LogBrewCo/observability` `v0.3.25` (`fe9d4330`), adding structured skill
+  frontmatter metadata, metrics and distributed trace guidance, current MCP
+  prompt and `outputSchema` references, CLI references, and updated framework
+  guides.
 - Updated `server.json`, `initialize`, the MCP Server Card, and the Microsoft
-  Copilot manifest description and website URL to
+  Copilot manifest description and `websiteUrl` to
   `https://logbrew.co/en/mcp-server`, omitted the unresolved `$schema` field
-  from the Server Card, and updated `/robots.txt` to allow public discovery
-  routes.
-- Added explicit tool titles to read operations, improved inline MCP Apps views
-  for issue investigation and setup verification, and redacted malformed
-  `tools/call` parameters on `rmcp 3.16.0`.
+  from the Server Card, updated the Copilot privacy policy link to its
+  canonical URL, and updated `/robots.txt` to allow public discovery routes.
+- Added explicit human-readable titles to read operations, removed duplicate
+  `annotations.title` fields and wire-only validation metadata from listed
+  tools, tightened tool and parameter descriptions, and removed write-only tool
+  references from `initialize` server instructions.
+- Improved the layout and readability of inline MCP Apps views
+  (`issue-detail`, `trace-waterfall`, `analytics-summary`, and `setup-verify`).
+- Updated the server to `rmcp 3.16.0` and refreshed core dependencies.
+
+### Fixed
+
+- Return compliant JSON-RPC 2.0 protocol errors: always include `id: null` when
+  no valid request ID is present, and return standard `-32700`, `-32600`, and
+  `-32601` errors for unauthenticated malformed or unknown requests while
+  keeping RFC 9728 HTTP `401` challenges on protected operations.
+- Validate `tools/call` parameters at the HTTP boundary so malformed inputs
+  return a redacted JSON-RPC `-32602` error without echoing client data.
+- Preserve MCP Apps `_meta` bindings when setting
+  `_meta["anthropic/alwaysLoad"]: true` on upfront entry tools.
 
 ## 0.6.1 (2026-12-17)
 

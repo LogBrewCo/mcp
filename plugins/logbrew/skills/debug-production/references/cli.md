@@ -107,6 +107,21 @@ and `--limit` on each page. Stop when `next_cursor` is `null`.
 logbrew read issues --project "$PROJECT_ID" --status unresolved --since 24h --pagination cursor --limit 100 --json
 ```
 
+## JSON output and confirmations
+
+CLI `v0.1.103` and newer default to JSON automatically when stdout is
+redirected and a coding agent sets `CLAUDECODE`, `CODEX_CI`, `CURSOR_AGENT`,
+`GEMINI_CLI`, `OPENCODE`, or `OPENCODE_CLIENT` (ignoring empty values and
+`0`, `false`, `no`, or `off`). Set `LOGBREW_OUTPUT=json` or
+`LOGBREW_OUTPUT=text` to override the default; `--json` always takes
+precedence and stays recommended for portability across terminals, shell
+scripts, and older builds.
+
+In those agent sessions, mutating commands (`projects archive`,
+`projects keys revoke`, `mcp revoke`, and `mcp install`) require `--yes`,
+even in text mode. On `confirmation_required`, read `next` and ask first
+before running with `--yes`.
+
 ## Exit codes
 
 - `0`: the command ran. A successful JSON result keeps the API shape and

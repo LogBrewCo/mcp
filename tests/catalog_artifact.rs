@@ -329,6 +329,7 @@ fn shipped_input_contracts_reject_smuggled_fields() {
             json!({"issue_id":log,"pagination":"cursor"}),
         ),
         ("issues.ownership.v1", json!({})),
+        ("issues.ownership.v2", json!({})),
     ] {
         let failure = catalog.input(id, &input).expect_err("smuggled field");
         assert_eq!(failure.kind, Kind::InvalidInput, "{id} {input}");
@@ -401,6 +402,35 @@ fn shipped_query_inputs_match_backend_validation() {
     catalog
         .input("issues.ownership.v1", &json!({"project_id":issue}))
         .expect("project ownership");
+    catalog
+        .input("issues.ownership.v2", &json!({"project_id":issue}))
+        .expect("project ownership v2");
+    catalog
+        .output(
+            "issues.ownership.v2",
+            &json!({
+                "project_id": issue,
+                "rules": "path:src/* @team",
+                "codeowners": "",
+                "updated_at": null,
+                "unresolved_owners": [],
+                "auto_assign": true
+            }),
+        )
+        .expect("project ownership v2 output");
+    let missing_auto_assign = catalog
+        .output(
+            "issues.ownership.v2",
+            &json!({
+                "project_id": issue,
+                "rules": "",
+                "codeowners": "",
+                "updated_at": null,
+                "unresolved_owners": []
+            }),
+        )
+        .expect_err("v2 requires auto_assign");
+    assert_eq!(missing_auto_assign.kind, Kind::InvalidOutput);
     for assignee in ["my_teams", "team:0b9f7c4e-2f2a-4a8e-9a65-2d2a7e8f1c11"] {
         catalog
             .input("issues.list.v4", &json!({"assignee":assignee}))

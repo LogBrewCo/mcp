@@ -45894,6 +45894,83 @@
       }
     },
     {
+      "id": "issues.ownership.v2",
+      "info": {
+        "cost": "One bounded read; counts toward the account's API rate limit.",
+        "documentation": "https://github.com/LogBrewCo/mcp#operation-reference",
+        "permission": "read",
+        "safety": "read_only",
+        "stability": "experimental",
+        "summary": "Read project ownership rules, CODEOWNERS, unresolved owners, and auto-assign setting. For one issue, use issues_owners.",
+        "title": "Get Ownership Rules"
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "Project whose ownership to read.",
+        "properties": {
+          "project_id": {
+            "description": "Project UUID",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "title": "IssueOwnershipQuery",
+        "type": "object"
+      },
+      "output_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "A project's ownership in response version 2: version 1 with the auto-assign setting.",
+        "properties": {
+          "auto_assign": {
+            "description": "Whether each new issue goes to the owner of its last matching ownership rule, else of\nits last matching CODEOWNERS line. An issue that someone assigned or unassigned keeps\nthat choice. The assignment shows in the issue activity with no actor.",
+            "type": "boolean"
+          },
+          "codeowners": {
+            "description": "CODEOWNERS text, or an empty string.",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project ID.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "rules": {
+            "description": "Ownership rules, or an empty string.",
+            "type": "string"
+          },
+          "unresolved_owners": {
+            "description": "Owners, as written, that name no account that can read the project. Rules that name\nonly such owners suggest nobody.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "updated_at": {
+            "description": "When either text last changed, or null when neither was ever set.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "project_id",
+          "rules",
+          "codeowners",
+          "updated_at",
+          "unresolved_owners",
+          "auto_assign"
+        ],
+        "title": "IssueOwnershipV2Response",
+        "type": "object"
+      }
+    },
+    {
       "id": "issues.similar_events.v1",
       "info": {
         "cost": "One bounded read; counts toward the account's API rate limit.",

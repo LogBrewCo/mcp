@@ -31,9 +31,9 @@ clients never read it.
 | Next.js | `@logbrew/sdk`, `@logbrew/node`, `@logbrew/next` from npm, with `next`, `react`, `react-dom` | [Next.js](https://docs.logbrew.co/guides/nextjs) | [`@logbrew/next`](https://github.com/LogBrewCo/sdk/tree/main/js/logbrew-next) |
 | React | `@logbrew/sdk`, `@logbrew/browser`, `@logbrew/react` from npm, with `react` | [React](https://docs.logbrew.co/guides/react) | [`@logbrew/react`](https://github.com/LogBrewCo/sdk/tree/main/js/logbrew-react) |
 | Browser | `@logbrew/sdk`, `@logbrew/browser` from npm | [Browser](https://docs.logbrew.co/guides/browser) | [`@logbrew/browser`](https://github.com/LogBrewCo/sdk/tree/main/js/logbrew-browser) |
-| Vue | `@logbrew/sdk`, `@logbrew/vue` from npm | [Vue](https://docs.logbrew.co/guides/vue) | [`@logbrew/vue`](https://github.com/LogBrewCo/sdk/tree/main/js/logbrew-vue) |
+| Vue | `@logbrew/sdk`, `@logbrew/browser`, `@logbrew/vue` from npm, with `vue` | [Vue](https://docs.logbrew.co/guides/vue) | [`@logbrew/vue`](https://github.com/LogBrewCo/sdk/tree/main/js/logbrew-vue) |
 | Nuxt | `@logbrew/nuxt`, `@logbrew/vue`, `@logbrew/browser`, `@logbrew/node`, `@logbrew/sdk` from npm, with Nuxt 4 or later | [Nuxt](https://docs.logbrew.co/guides/nuxt) | [`@logbrew/nuxt`](https://github.com/LogBrewCo/sdk/tree/main/js/logbrew-nuxt) |
-| Angular | `@logbrew/sdk`, `@logbrew/angular` from npm | [Angular](https://docs.logbrew.co/guides/angular) | [`@logbrew/angular`](https://github.com/LogBrewCo/sdk/tree/main/js/logbrew-angular) |
+| Angular | `@logbrew/sdk`, `@logbrew/browser`, `@logbrew/angular` from npm, with `@angular/core` | [Angular](https://docs.logbrew.co/guides/angular) | [`@logbrew/angular`](https://github.com/LogBrewCo/sdk/tree/main/js/logbrew-angular) |
 | Svelte and SvelteKit | `@logbrew/sdk`, `@logbrew/browser`, `@logbrew/svelte` from npm | [Svelte](https://docs.logbrew.co/guides/svelte) | [`@logbrew/svelte`](https://github.com/LogBrewCo/sdk/tree/main/js/logbrew-svelte) |
 | Astro | `@logbrew/astro`, `@logbrew/browser`, `@logbrew/sdk` from npm, with Astro 5 or later. Add `@logbrew/node` for server requests | [Astro](https://docs.logbrew.co/guides/astro) | [`@logbrew/astro`](https://github.com/LogBrewCo/sdk/tree/main/js/logbrew-astro) |
 | React Native | `@logbrew/sdk`, `@logbrew/react-native` from npm | [React Native](https://docs.logbrew.co/guides/react-native) | [`@logbrew/react-native`](https://github.com/LogBrewCo/sdk/tree/main/js/logbrew-react-native) |
@@ -59,7 +59,7 @@ clients never read it.
 | PHP, Laravel, Symfony | `logbrew/sdk` from Packagist | [PHP](https://docs.logbrew.co/guides/php), [Laravel](https://docs.logbrew.co/guides/laravel), [Symfony](https://docs.logbrew.co/guides/symfony) | [`logbrew/sdk`](https://github.com/LogBrewCo/sdk/tree/main/php/logbrew-php) |
 | Rust | `logbrew` crate with the `http` feature (and opt-in `persistence` for durable disk queueing) | [Rust](https://docs.logbrew.co/guides/rust) | [`logbrew`](https://github.com/LogBrewCo/sdk/tree/main/rust/logbrew) |
 | Java and Spring | `co.logbrew:logbrew-sdk` from Maven Central | [Java](https://docs.logbrew.co/guides/java) | [`logbrew-java`](https://github.com/LogBrewCo/sdk/tree/main/java/logbrew-java) |
-| Kotlin and Android | `co.logbrew:logbrew-kotlin` from Maven Central (current 0.2.5; 0.2.4 or later for Android crash and ANR reporting) | [Kotlin](https://docs.logbrew.co/guides/kotlin), [Android](https://docs.logbrew.co/guides/android) | [`logbrew-kotlin`](https://github.com/LogBrewCo/sdk/tree/main/kotlin/logbrew-kotlin) |
+| Kotlin and Android | `co.logbrew:logbrew-kotlin` from Maven Central (current 0.2.7; 0.2.4 or later for Android crash and ANR reporting) | [Kotlin](https://docs.logbrew.co/guides/kotlin), [Android](https://docs.logbrew.co/guides/android) | [`logbrew-kotlin`](https://github.com/LogBrewCo/sdk/tree/main/kotlin/logbrew-kotlin) |
 | Kotlin OkHttp | `co.logbrew:logbrew-kotlin-okhttp` from Maven Central (current 0.2.7) | [Kotlin](https://docs.logbrew.co/guides/kotlin) | [`logbrew-kotlin-okhttp`](https://github.com/LogBrewCo/sdk/tree/main/kotlin/logbrew-kotlin-okhttp) |
 | .NET | `LogBrew` from NuGet | [SDK guide](https://docs.logbrew.co/guides/sdk-ingestion) | [`LogBrew`](https://github.com/LogBrewCo/sdk/tree/main/dotnet/logbrew-dotnet) |
 | ASP.NET Core | `LogBrew.AspNetCore` from NuGet | [ASP.NET Core](https://docs.logbrew.co/guides/aspnetcore) | [`LogBrew.AspNetCore`](https://github.com/LogBrewCo/sdk/tree/main/dotnet/logbrew-dotnet/src/LogBrew.AspNetCore) |
@@ -692,7 +692,7 @@ reporting success.
 
 ```ruby
 # Gemfile
-gem "logbrew-sdk", "~> 0.1.22"
+gem "logbrew-sdk", "~> 0.1.24"
 ```
 
 ```bash
@@ -937,7 +937,7 @@ Confirm that `claude_code.api_request` logs and `claude_code.session.count` or
 
 ## Kotlin Android crash and ANR reporting
 
-Add `co.logbrew:logbrew-kotlin:0.2.5` (minimum `co.logbrew:logbrew-kotlin:0.2.4`
+Add `co.logbrew:logbrew-kotlin:0.2.7` (minimum `co.logbrew:logbrew-kotlin:0.2.4`
 for Android crash and ANR reporting). Call
 `LogBrewAndroid.installCrashReporting(...)` 1 time from
 `Application.onCreate`. Use only a key of kind `browser` (`--kind browser`) in
@@ -1107,12 +1107,12 @@ as the primary read-back check before reporting success.
 the package addition and code changes, ask a direct question, and wait for a
 yes.
 
-Add `https://github.com/LogBrewCo/sdk.git` (from `0.1.28`) in `Package.swift`
+Add `https://github.com/LogBrewCo/sdk.git` (from `0.1.29`) in `Package.swift`
 with both the `LogBrew` and `LogBrewCrash` products:
 
 ```swift
 // Package.swift
-.package(url: "https://github.com/LogBrewCo/sdk.git", from: "0.1.28")
+.package(url: "https://github.com/LogBrewCo/sdk.git", from: "0.1.29")
 // Target dependencies: .product(name: "LogBrew", package: "sdk"), .product(name: "LogBrewCrash", package: "sdk")
 ```
 

@@ -16,7 +16,11 @@ at `https://logbrew.co/mcp`. Versions follow
 - Compact Draft 2020-12 `outputSchema` definitions on all 40 listed tools,
   wrapping each operation's output root type in the `{data, error, provenance}`
   envelope while keeping the full JSON-RPC `tools/list` response under 9,500
-  estimated tokens (37,775 bytes, 9,444 estimated tokens).
+  estimated tokens (37,796 bytes, 9,449 estimated tokens).
+- `issues.ownership.v2` catalog operation returning `auto_assign` alongside a
+  project's ownership rules, CODEOWNERS text, and unresolved owners. The
+  existing `issues_ownership` tool now calls `issues.ownership.v2` while
+  keeping 40 listed tools.
 - RFC 9728 protected resource metadata for `/mcp/readonly` at
   `/.well-known/oauth-protected-resource/mcp/readonly` with
   `resource: "<origin>/mcp/readonly"` and `scopes_supported: ["read"]`, plus
@@ -36,10 +40,10 @@ at `https://logbrew.co/mcp`. Versions follow
 
 - Synced the compiled-in LogBrew agent skills (`debug-production`,
   `instrument-app`, `product-analytics`, and `verify-release`) to
-  `LogBrewCo/observability` `v0.3.25` (`fe9d4330`), adding structured skill
+  `LogBrewCo/observability` `main` (`aad75081`), adding structured skill
   frontmatter metadata, metrics and distributed trace guidance, current MCP
-  prompt and `outputSchema` references, CLI references, and updated framework
-  guides.
+  prompt, `outputSchema`, and Server Card references, CLI auto-JSON and
+  confirmation references, and updated SDK peer installs and versions.
 - Updated `server.json`, `initialize`, the MCP Server Card, and the Microsoft
   Copilot manifest description and `websiteUrl` to
   `https://logbrew.co/en/mcp-server`, omitted the unresolved `$schema` field

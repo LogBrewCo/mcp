@@ -32,6 +32,14 @@ configure supported clients with the `logbrew` CLI (see
 [references/cli.md](cli.md)). See
 [Connect an AI agent with MCP](https://docs.logbrew.co/guides/mcp).
 
+Clients can inspect server metadata without a token through the hybrid
+SEP-2127 and SEP-1649 MCP Server Card at
+`https://logbrew.co/.well-known/mcp/server-card.json` or
+`https://logbrew.co/mcp/server-card`. The Server Card returns `repository`,
+`protocolVersion`, `supportedProtocolVersions`, `serverInfo`, `capabilities`,
+per-host OAuth `authentication`, `remotes`, and compact `tools` definitions
+(omitting `outputSchema` and `_meta`).
+
 ## Tools
 
 The server has 1 tool for each operation. The tool name is the operation

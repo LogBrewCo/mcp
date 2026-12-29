@@ -1281,7 +1281,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Read project ownership rules, CODEOWNERS, and unresolved owners. For one issue, use issues_owners.",
+      "description": "Read project ownership rules, CODEOWNERS, unresolved owners, and auto-assign setting. For one issue, use issues_owners.",
       "inputSchema": {
         "properties": {
           "project_id": {

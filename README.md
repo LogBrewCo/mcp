@@ -368,6 +368,7 @@ version that replaces it.
 | `issues.activity.v2` | The `issues.activity.v1` entries with `team`: the team of a team assignment, or `null`. An archive that ended by itself is a `status` entry with value `unresolved` and no account. |
 | `issues.activity.v3` | The `issues.activity.v2` entries with `archive` on status entries: how an archive reopens (`until` is `forever`, `escalating`, `time`, `events`, or `users`, with `reopen_at` or `count`), and on an automatic reopen, the condition it met. |
 | `issues.ownership.v1` | A project's ownership rules and CODEOWNERS text, and the owners in them that name nobody with access to the project. |
+| `issues.ownership.v2` | The `issues.ownership.v1` result plus `auto_assign`: whether each new issue goes to the owner of its last matching ownership rule or CODEOWNERS line. |
 
 Owners and actors show a name and email only while that account can read the
 project. An account that lost access keeps only its ID in the activity and no

@@ -27,7 +27,9 @@ Grok Build (formerly Cursor):
 grok mcp add --transport http logbrew https://logbrew.co/mcp
 ```
 
-Other clients: add the URL as a remote (HTTP) MCP server. See
+Other clients: add `https://logbrew.co/mcp` as a remote HTTP MCP server, or
+configure supported clients with the `logbrew` CLI (see
+[references/cli.md](cli.md)). See
 [Connect an AI agent with MCP](https://docs.logbrew.co/guides/mcp).
 
 ## Tools
@@ -39,6 +41,30 @@ name without its version, with `_` in place of each `.`. For example, the
 A tool runs the newest version of its operation. If the version in this table
 is older, use the input fields from the tool's input schema. Omit an optional
 field; do not send `null`.
+
+All 40 listed operation tools include a compact Draft 2020-12 `outputSchema`
+in `tools/list` that wraps each operation's output root type in the
+`{data, error, provenance}` result envelope. The full `tools/list` response
+stays under 9,500 estimated tokens. The unlisted `search` and `execute`
+compatibility tools declare the full shared result envelope `outputSchema`.
+Pass `output_schema: true` alongside `operation` in `search` to inspect an
+operation's exact `output_schema` JSON Schema before parsing its `data`
+payload.
+
+## Prompts
+
+Both the hosted server and the local `logbrew mcp serve` server expose 4
+static MCP prompts via `prompts/list` and `prompts/get`. Every prompt uses
+read-only catalog operations, so all 4 work on both read-only and read-write
+connections. Each argument must be a non-empty string up to 256 bytes without
+control characters.
+
+| Prompt | Required arguments | Optional arguments | Purpose |
+| --- | --- | --- | --- |
+| `debug_production_issue` | `issue_id` | `project_id` | Investigate a production error or regression across issues, traces, logs, and releases. |
+| `investigate_slow_trace` | `trace_id` | `project_id` | Break down latency bottlenecks across the trace waterfall, spans, and service metrics. |
+| `verify_release_health` | `project_id` | `release`, `environment` | Check post-deploy health across new or regressed issues and signal volume. |
+| `analyze_product_funnel` | `project_id` | `since` | Analyze user conversion, navigation paths, and segment differences. |
 
 ## Operations by step
 

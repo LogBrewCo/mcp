@@ -46,7 +46,7 @@ single-project scope unchanged.
 | Access | `logbrew status --json` | Authentication state |
 | 1. Find the issue | `logbrew read issues --project "$PROJECT_ID" --environment production --status unresolved --since "$SYMPTOM_START" --json` | Issue IDs, titles, counts, release |
 | 1. Start with urgent issues | `logbrew read issues --project "$PROJECT_ID" --status unresolved --priority high --since 24h --json` | Same, filtered by priority |
-| 2. Stack and first release | `logbrew investigate issue "$ISSUE_ID" --occurrence recommended --json` | `subject.first_seen_at`, `event.id`, `event.occurred_at`, `occurrence_selection.reason`, `cause.status`, `fix.status`, `correlations.trace`, `impact.user_impact.status`, `evidence.status`, `next_actions` |
+| 2. Stack and first release | `logbrew investigate issue "$ISSUE_ID" --occurrence recommended --json` | `subject.first_seen_at`, `event.id`, `event.occurred_at`, `occurrence_selection.reason`, `cause.status`, `fix.status`, `correlations.trace`, `impact.user_impact.status`, `impact.affected_subjects`, `evidence.status`, `next_actions` |
 | 2. First occurrence | `logbrew investigate issue "$ISSUE_ID" --occurrence first --json` | The earliest retained occurrence |
 | 2. Short summary | `logbrew explain issue "$ISSUE_ID" --json` | Same contract as `investigate issue` |
 | 3. Trace | `logbrew read trace "$TRACE_ID" --project "$PROJECT_ID" --json` | Spans of 1 trace |
@@ -63,8 +63,12 @@ single-project scope unchanged.
 
 `--since` takes a duration such as `30m`, `24h`, or `7d`, or an RFC 3339
 time. `--until` is an RFC 3339 time and is exclusive. Severity values are
-`info`, `warning`, `error`, and `critical`. LogBrew stores OpenTelemetry OTLP
-logs, traces, and metrics in the same way as SDK data
+`info`, `warning`, `error`, and `critical`. In CLI `v0.1.104` and newer,
+`read issues` accepts `--severity <info|warning|error|critical>` with 1
+case-insensitive value, and `--level` is an alias. Those builds also request
+`response_version=18` on `investigate issue` and `explain issue` to include
+per-kind counts and coverage in `impact.affected_subjects`. LogBrew stores
+OpenTelemetry OTLP logs, traces, and metrics in the same way as SDK data
 ([OpenTelemetry guide](https://docs.logbrew.co/guides/opentelemetry)).
 
 ## Local MCP server and connected clients

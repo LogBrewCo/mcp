@@ -220,7 +220,7 @@ async fn media_rejection_does_not_poll_a_stalled_request_body() {
         ),
         (
             header::ACCEPT,
-            "application/json",
+            "text/html",
             reqwest::StatusCode::NOT_ACCEPTABLE,
             "not_acceptable",
             None,

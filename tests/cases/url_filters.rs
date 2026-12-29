@@ -526,9 +526,12 @@ async fn shipped_catalog_toolsets_validate_and_invalid_queries_fail_closed() -> 
     ensure!(scoped.iter().any(|name| name == "issues_list"));
     ensure!(scoped.iter().any(|name| name == "logs_list"));
 
+    let expected_toolsets =
+        "actions, analytics, issues, logs, metrics, projects, releases, spans, summary, traces";
     let verifies_before = fixture.state().verifies().load(Ordering::SeqCst);
     let calls_before = fixture.state().calls().load(Ordering::SeqCst);
     for invalid_uri in [
+        "/mcp?toolsets=invalid_group",
         "/mcp?toolsets=unknown",
         "/mcp?toolsets=issues,SYNTHETIC_UNKNOWN_TOOLSET",
         "/mcp?toolsets=",
@@ -563,8 +566,8 @@ async fn shipped_catalog_toolsets_validate_and_invalid_queries_fail_closed() -> 
         ensure!(
             body.get("next")
                 .and_then(Value::as_str)
-                .is_some_and(|text| !text.is_empty()),
-            "{invalid_uri}"
+                .is_some_and(|text| text.contains(expected_toolsets)),
+            "{invalid_uri}: {body}"
         );
         ensure_eq!(
             (
@@ -574,7 +577,8 @@ async fn shipped_catalog_toolsets_validate_and_invalid_queries_fail_closed() -> 
             (invalid_uri, Some(b"no-store".as_slice()))
         );
         ensure!(
-            !String::from_utf8_lossy(&raw).contains("SYNTHETIC_UNKNOWN_TOOLSET"),
+            !String::from_utf8_lossy(&raw).contains("SYNTHETIC_UNKNOWN_TOOLSET")
+                && !String::from_utf8_lossy(&raw).contains("invalid_group"),
             "{invalid_uri}"
         );
     }

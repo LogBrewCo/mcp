@@ -302,8 +302,13 @@ async fn invalid_media_types_and_accept_values_do_not_reach_execution() {
             "application/json; =missing",
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
         ),
-        ("accept", "application/json", StatusCode::NOT_ACCEPTABLE),
+        ("accept", "text/html", StatusCode::NOT_ACCEPTABLE),
         ("accept", "text/event-stream", StatusCode::NOT_ACCEPTABLE),
+        (
+            "accept",
+            "text/html, text/event-stream",
+            StatusCode::NOT_ACCEPTABLE,
+        ),
         ("accept", "*/*", StatusCode::NOT_ACCEPTABLE),
         (
             "accept",
@@ -312,17 +317,12 @@ async fn invalid_media_types_and_accept_values_do_not_reach_execution() {
         ),
         (
             "accept",
-            "application/json, text/event-stream-invalid",
+            "application/json, broken",
             StatusCode::NOT_ACCEPTABLE,
         ),
         (
             "accept",
             "application/json;q=0, text/event-stream",
-            StatusCode::NOT_ACCEPTABLE,
-        ),
-        (
-            "accept",
-            "application/json, text/event-stream;q=0",
             StatusCode::NOT_ACCEPTABLE,
         ),
         (
@@ -390,7 +390,7 @@ async fn invalid_media_types_and_accept_values_do_not_reach_execution() {
     assert_json_error(&query_body, &query_headers, "invalid_request");
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
     assert_valid_media_types(&fixture).await;
-    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 7);
+    assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 8);
 }
 
 #[tokio::test]
@@ -433,6 +433,7 @@ async fn current_transport_ignores_legacy_session_and_resume_headers() {
 /// Panics if valid media casing, parameters or separate Accept fields prevent execution.
 async fn assert_valid_media_types(fixture: &Fixture) {
     for (content_type, accepts) in [
+        ("application/json", vec!["application/json"]),
         (
             "Application/JSON; Charset=\"utf-8\"",
             vec!["Application/JSON, Text/Event-Stream"],

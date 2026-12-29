@@ -79,8 +79,8 @@ control characters.
 | Operation | Input fields | Step |
 | --- | --- | --- |
 | `projects.list.v2` | none | 1. Find the `project_id` of the approved project. |
-| `issues.list.v8` | `project_id`, `environment`, `release`, `service_name`, `status`, `priority`, `since`, `until`, `limit` | 1. Find the failing issue. 7. Check the new release. |
-| `issues.investigate.v18` | `issue_id`, `selection`, `occurrence_id` | 2. Stack, first-seen release, impact, trace link. `selection` is `recommended`, `first`, or `latest`. |
+| `issues.list.v8` | `project_id`, `environment`, `release`, `service_name`, `status`, `priority`, `severity`, `since`, `until`, `limit` | 1. Find the failing issue. 7. Check the new release. |
+| `issues.investigate.v18` | `issue_id`, `selection`, `occurrence_id` | 2. Stack, first-seen release, impact, affected subjects, trace link. `selection` is `recommended`, `first`, or `latest`. |
 | `traces.investigate.v3` | `trace_id`, `project_id`, `environment`, `release` | 3. The trace of the failing request. |
 | `logs.list.v1` | `project_id`, `trace_id`, `service_name`, `environment`, `release`, `severity`, `search`, `since`, `until`, `limit` | 3. Logs of the trace or of a time window. |
 | `metrics.investigate.v2` | `project_id`, `name`, `service_name`, `environment`, `release`, `since`, `until`, `interval`, `group_by`, `series_limit` | 3. Metric semantics, prior-window comparison, exemplars, and deployments (`metrics_investigate`). |

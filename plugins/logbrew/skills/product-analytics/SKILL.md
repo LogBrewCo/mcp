@@ -5,7 +5,7 @@ license: MIT
 compatibility: Works with any Agent Skills client; connects optionally to the hosted LogBrew MCP server (https://logbrew.co/mcp) or the logbrew CLI.
 metadata:
   author: LogBrew
-  version: "0.3.25"
+  version: "0.3.26"
   homepage: https://logbrew.co
 ---
 

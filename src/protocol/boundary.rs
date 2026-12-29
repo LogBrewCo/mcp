@@ -116,7 +116,7 @@ async fn guarded(
             StatusCode::BAD_REQUEST,
             "invalid_request",
             "The MCP endpoint query parameters are invalid or unsupported.",
-            "Use only auth=required, readonly=true, readonly=1, or toolsets=<comma-separated groups> with valid catalog toolset names.",
+            &shared.invalid_query_next,
         );
     };
     let _previous_filter: Option<OperationFilter> =
@@ -143,17 +143,52 @@ async fn guarded(
         .extensions()
         .get::<crate::delivery::Connection>()
         .cloned();
-    let response = authorized(
-        shared,
-        resource,
-        endpoint,
-        request,
-        next,
-        ticket,
-        introspect_trace,
-    )
-    .await;
+    let response = if request.method() == axum::http::Method::OPTIONS && !endpoint.auth_required {
+        options_preflight(resource, request.headers())
+    } else {
+        authorized(
+            shared,
+            resource,
+            endpoint,
+            request,
+            next,
+            ticket,
+            introspect_trace,
+        )
+        .await
+    };
     responses::hold(response, permit, connection, &shared.telemetry)
+}
+
+/// Safe `OPTIONS` answer for requests that already passed strict same-origin
+/// host and origin validation. Cross-origin requests are rejected earlier with
+/// HTTP 403 and never reach this handler.
+fn options_preflight(resource: &Resource, headers: &HeaderMap) -> Response {
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    let response_headers = response.headers_mut();
+    drop(response_headers.insert(
+        header::ALLOW,
+        header::HeaderValue::from_static("POST, OPTIONS"),
+    ));
+    drop(response_headers.insert(header::VARY, header::HeaderValue::from_static("Origin")));
+    if headers.contains_key(header::ORIGIN) {
+        drop(response_headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, resource.origin.clone()));
+        drop(response_headers.insert(
+            header::ACCESS_CONTROL_ALLOW_METHODS,
+            header::HeaderValue::from_static("POST, OPTIONS"),
+        ));
+        drop(response_headers.insert(
+            header::ACCESS_CONTROL_ALLOW_HEADERS,
+            header::HeaderValue::from_static(
+                "Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Method, Mcp-Name",
+            ),
+        ));
+        drop(response_headers.insert(
+            header::ACCESS_CONTROL_MAX_AGE,
+            header::HeaderValue::from_static("600"),
+        ));
+    }
+    response
 }
 
 async fn authorized(

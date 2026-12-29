@@ -227,6 +227,11 @@ impl Catalog {
         self.entries.get(id).map(|entry| &entry.operation)
     }
 
+    /// Canonical sorted toolset names in the catalog.
+    pub(crate) fn toolsets(&self) -> &[String] {
+        &self.toolsets
+    }
+
     /// Canonical toolset index for an exact toolset group name, if present in the catalog.
     pub(crate) fn toolset_index(&self, name: &str) -> Option<u8> {
         let position = self

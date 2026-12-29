@@ -112,6 +112,7 @@ struct Resource {
     identifier: String,
     readonly_identifier: String,
     metadata_url: String,
+    origin: header::HeaderValue,
     authority: authority::HttpsAuthority,
     challenges: Challenges,
     readonly_challenges: Challenges,
@@ -130,6 +131,9 @@ struct Shared {
     read_only_toolsets: Vec<u8>,
     /// Canonical toolsets that have at least one callable (non-internal) operation.
     callable_toolsets: ToolsetFilter,
+    /// Actionable `next` guidance for invalid MCP endpoint query parameters,
+    /// including the active catalog's valid toolset names.
+    invalid_query_next: String,
     /// Static read-only MCP Apps (`ui://`) resources advertised by `resources/list`.
     ui_resources: Vec<McpResource>,
     /// The published agent skills that clients on 2026-07-28 and later list.
@@ -580,6 +584,8 @@ impl Resource {
         let readonly_path = format!("{}/readonly", path.trim_end_matches('/'));
         let readonly_identifier = format!("{}/readonly", identifier.trim_end_matches('/'));
         let authority = authority::HttpsAuthority::parse(&host).ok_or(Kind::Configuration)?;
+        let origin = header::HeaderValue::from_str(&format!("https://{host}"))
+            .map_err(Failure::redact(Kind::Configuration))?;
         let metadata_url = format!("https://{host}/.well-known/oauth-protected-resource{path}");
         let readonly_metadata_url =
             format!("https://{host}/.well-known/oauth-protected-resource{readonly_path}");
@@ -600,6 +606,7 @@ impl Resource {
             identifier,
             readonly_identifier,
             metadata_url,
+            origin,
             authority,
             challenges,
             readonly_challenges,
@@ -716,12 +723,26 @@ pub fn router(
             callable_toolsets.insert(index);
         }
     }
+    let valid_toolsets: Vec<&str> = catalog
+        .toolsets()
+        .iter()
+        .enumerate()
+        .filter(|&(index, _)| {
+            u8::try_from(index).is_ok_and(|index| callable_toolsets.contains(index))
+        })
+        .map(|(_, name)| name.as_str())
+        .collect();
+    let invalid_query_next = format!(
+        "Use only auth=required, readonly=true, readonly=1, or toolsets=<comma-separated groups> with valid catalog toolset names: {}.",
+        valid_toolsets.join(", ")
+    );
     let shared = Arc::new(Shared {
         tools,
         tool_toolsets,
         read_only_tools,
         read_only_toolsets,
         callable_toolsets,
+        invalid_query_next,
         ui_resources: apps::resources(),
         skills: agent_skills::skills()?,
         catalog,

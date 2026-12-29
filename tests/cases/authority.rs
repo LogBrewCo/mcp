@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt as _;
 
 use super::http::{Fixture, TOKEN, request_message};
+use crate::checks::{ensure, ensure_eq};
 
 type TestResult<T> = Result<T, Box<dyn core::error::Error + Send + Sync>>;
 
@@ -341,5 +342,127 @@ async fn exact_port(resource: &str, rejected: &[Case<'_>], accepted: Case<'_>) -
     )
     .await?;
     backend_work(&fixture, 1);
+    Ok(())
+}
+
+#[tokio::test]
+/// # Errors
+///
+/// Returns a fixture, request construction, router, or assertion error if
+/// same-origin `OPTIONS` fails to answer `204` with `Allow` and same-origin
+/// CORS headers, if `?auth=required` skips the OAuth challenge, or if
+/// cross-origin `OPTIONS` bypasses strict `403` DNS-rebinding rejection.
+async fn options_allows_same_origin_preflight_and_rejects_cross_origin() -> TestResult<()> {
+    let fixture = Fixture::new().await?;
+    for uri in ["/mcp", "/mcp/readonly"] {
+        let same_origin = Request::builder()
+            .method("OPTIONS")
+            .uri(uri)
+            .header(header::HOST, "resource.example")
+            .header(header::ORIGIN, "https://resource.example")
+            .body(Body::empty())?;
+        let response = fixture.router().clone().oneshot(same_origin).await?;
+        ensure_eq!(response.status(), StatusCode::NO_CONTENT);
+        ensure_eq!(
+            response.headers().get(header::ALLOW),
+            Some(&HeaderValue::from_static("POST, OPTIONS"))
+        );
+        ensure_eq!(
+            response.headers().get(header::VARY),
+            Some(&HeaderValue::from_static("Origin"))
+        );
+        ensure_eq!(
+            response.headers().get(header::ACCESS_CONTROL_ALLOW_ORIGIN),
+            Some(&HeaderValue::from_static("https://resource.example"))
+        );
+        ensure_eq!(
+            response.headers().get(header::ACCESS_CONTROL_ALLOW_METHODS),
+            Some(&HeaderValue::from_static("POST, OPTIONS"))
+        );
+        ensure!(
+            response
+                .headers()
+                .get(header::ACCESS_CONTROL_ALLOW_HEADERS)
+                .and_then(|value| value.to_str().ok())
+                .is_some_and(|headers| {
+                    headers.contains("Authorization")
+                        && headers.contains("Content-Type")
+                        && headers.contains("Accept")
+                        && headers.contains("MCP-Protocol-Version")
+                })
+        );
+        ensure_eq!(
+            response.headers().get(header::CACHE_CONTROL),
+            Some(&HeaderValue::from_static("no-store"))
+        );
+    }
+
+    let no_origin = Request::builder()
+        .method("OPTIONS")
+        .uri("/mcp")
+        .header(header::HOST, "resource.example")
+        .body(Body::empty())?;
+    let no_origin_response = fixture.router().clone().oneshot(no_origin).await?;
+    ensure_eq!(no_origin_response.status(), StatusCode::NO_CONTENT);
+    ensure_eq!(
+        no_origin_response.headers().get(header::ALLOW),
+        Some(&HeaderValue::from_static("POST, OPTIONS"))
+    );
+    ensure!(
+        no_origin_response
+            .headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .is_none()
+    );
+
+    let auth_required = Request::builder()
+        .method("OPTIONS")
+        .uri("/mcp?auth=required")
+        .header(header::HOST, "resource.example")
+        .header(header::ORIGIN, "https://resource.example")
+        .body(Body::empty())?;
+    let auth_required_response = fixture.router().clone().oneshot(auth_required).await?;
+    ensure_eq!(auth_required_response.status(), StatusCode::UNAUTHORIZED);
+    ensure!(
+        auth_required_response
+            .headers()
+            .get(header::WWW_AUTHENTICATE)
+            .is_some()
+    );
+
+    for (origin, sec_fetch_site) in [
+        (Some("https://foreign.example"), None),
+        (Some("http://localhost:3000"), None),
+        (Some("null"), None),
+        (None, Some("cross-site")),
+    ] {
+        let mut builder = Request::builder()
+            .method("OPTIONS")
+            .uri("/mcp")
+            .header(header::HOST, "resource.example");
+        if let Some(origin) = origin {
+            builder = builder.header(header::ORIGIN, origin);
+        }
+        if let Some(site) = sec_fetch_site {
+            builder = builder.header("Sec-Fetch-Site", site);
+        }
+        let response = fixture
+            .router()
+            .clone()
+            .oneshot(builder.body(Body::empty())?)
+            .await?;
+        ensure_eq!(response.status(), StatusCode::FORBIDDEN);
+        ensure!(
+            response
+                .headers()
+                .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                .is_none()
+        );
+        ensure_eq!(
+            response.headers().get(header::CACHE_CONTROL),
+            Some(&HeaderValue::from_static("no-store"))
+        );
+    }
+    backend_work(&fixture, 0);
     Ok(())
 }

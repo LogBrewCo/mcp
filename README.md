@@ -616,7 +616,8 @@ rejects write operations in-band with `permission_denied`. Adding
 `?toolsets=<comma-separated groups>` (for example, `?toolsets=issues,logs`)
 restricts `tools/list`, `search`, and execution to those canonical operation
 groups from `catalog/operations.json`. These parameters can be combined. Other
-query parameters or unknown toolset names on the MCP endpoint return HTTP 400. Every request with a token, and every tool
+query parameters or unknown toolset names on the MCP endpoint return HTTP 400
+with the valid catalog toolset names in `next`. Every request with a token, and every tool
 call, needs the delegated `read` scope. An operation whose permission is `write` also needs the
 separately granted `write` scope. With a token that has no `write` scope,
 `tools/list` leaves out the tools of `write` operations. Without `write`, a call to a write operation, by
@@ -674,9 +675,11 @@ request carries its own bearer token and gets the same authorization as a
 they have no OAuth resource indicator and no structured tool results.
 
 Content negotiation parses complete media types, accepts case variants and
-repeated Accept fields, and requires both JSON and event-stream support with
-positive quality values. Current-version GET and DELETE requests receive HTTP
-405. Incoming legacy session and event IDs are ignored without creating sessions.
+repeated Accept fields, and accepts `application/json` (with or without
+`text/event-stream`) with a positive quality value on JSON-RPC `POST` requests.
+Same-origin `OPTIONS` requests receive HTTP 204 (`Allow: POST, OPTIONS`);
+current-version GET and DELETE requests receive HTTP 405. Incoming legacy
+session and event IDs are ignored without creating sessions.
 
 Introspected `iat` and `nbf` times may lead the local clock by up to 60
 seconds; a later time is rejected. Authorization rejects expired credentials, mismatched issuer or audience,

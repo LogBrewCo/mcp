@@ -17,10 +17,10 @@ pub use identifiers::round_trip_id;
 pub use identifiers::{prepare_id, restore_id};
 
 #[derive(Serialize)]
-struct HttpError {
+struct HttpError<'error> {
     error: &'static str,
     message: &'static str,
-    next: &'static str,
+    next: &'error str,
 }
 
 /// Build a structured JSON HTTP error response with an actionable next step.
@@ -28,7 +28,7 @@ pub fn json_error(
     status: StatusCode,
     error: &'static str,
     message: &'static str,
-    next: &'static str,
+    next: &str,
 ) -> Response {
     (
         status,
@@ -48,7 +48,7 @@ pub fn json_error_with_header(
     header_value: HeaderValue,
     error: &'static str,
     message: &'static str,
-    next: &'static str,
+    next: &str,
 ) -> Response {
     (
         status,
@@ -81,8 +81,8 @@ pub fn prepare_media(headers: &mut HeaderMap) -> Option<Response> {
         return Some(json_error(
             StatusCode::NOT_ACCEPTABLE,
             "not_acceptable",
-            "Accept header must include application/json and text/event-stream.",
-            "Set Accept: application/json, text/event-stream and retry.",
+            "Accept header must include application/json.",
+            "Set Accept: application/json, text/event-stream (or application/json) and retry.",
         ));
     }
     drop(headers.insert(
@@ -206,23 +206,20 @@ fn rpc_error_response(status: StatusCode, body: &Value, code: i32, message: &str
 
 pub fn acceptable(headers: &HeaderMap) -> bool {
     let mut json = false;
-    let mut events = false;
     for field in headers.get_all(header::ACCEPT) {
         let Ok(field) = field.to_str() else {
             return false;
         };
-        let Some((field_json, field_events)) = acceptable_field(field) else {
+        let Some(field_json) = acceptable_field(field) else {
             return false;
         };
         json |= field_json;
-        events |= field_events;
     }
-    json && events
+    json
 }
 
-fn acceptable_field(field: &str) -> Option<(bool, bool)> {
+fn acceptable_field(field: &str) -> Option<bool> {
     let mut json = false;
-    let mut events = false;
     let mut quoted = false;
     let mut escaped = false;
     for media_field in
@@ -239,9 +236,8 @@ fn acceptable_field(field: &str) -> Option<(bool, bool)> {
         }
         let enabled = weight.map_or(Some(true), |weight| positive_quality(weight.as_str()))?;
         json |= enabled && media.essence_str() == "application/json";
-        events |= enabled && media.essence_str() == "text/event-stream";
     }
-    Some((json, events))
+    Some(json)
 }
 
 const fn media_separator(character: char, quoted: &mut bool, escaped: &mut bool) -> bool {

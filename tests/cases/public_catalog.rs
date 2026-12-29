@@ -553,6 +553,121 @@ async fn auth_required_query_challenges_every_unauthenticated_method_and_accepts
     assert_auth_required_bearer_flow(&fixture, &initialize).await
 }
 
+#[tokio::test]
+/// # Errors
+///
+/// Returns an error if `Accept: application/json` fails on unauthenticated
+/// discovery requests, bypasses auth on `tools/call`, allows incompatible
+/// `Accept: text/html`, or weakens `GET` SSE `Accept` negotiation.
+///
+/// # Panics
+///
+/// Panics if the Tokio runtime cannot start.
+async fn anonymous_discovery_accepts_json_only_accept_header_and_rejects_incompatible_media()
+-> TestResult<()> {
+    let fixture = Fixture::new().await?;
+    let initialize = json!({"jsonrpc":"2.0","id":1_u32,"method":"initialize","params":{
+        "protocolVersion":"2025-11-25","capabilities":{},
+        "clientInfo":{"name":"synthetic-probe","version":"1"}}});
+    let init_req = Request::builder()
+        .method("POST")
+        .uri("/mcp")
+        .header("Host", "resource.example")
+        .header("Content-Type", "application/json")
+        .header("Accept", "application/json")
+        .body(Body::from(initialize.to_string()))?;
+    let init_reply = anonymous(&fixture, init_req).await?;
+    ensure_eq!(init_reply.status, StatusCode::OK);
+    ensure!(init_reply.challenge.is_none());
+    ensure_eq!(
+        init_reply.body.pointer("/result/protocolVersion"),
+        Some(&json!("2025-11-25"))
+    );
+
+    for (method, pointer) in [
+        ("tools/list", "/result/tools"),
+        ("resources/list", "/result/resources"),
+        ("prompts/list", "/result/prompts"),
+        ("server/discover", "/result/capabilities"),
+        ("skills/list", "/result/skills"),
+    ] {
+        let mut request = request_message(2, method, json!({}), TOKEN)?;
+        drop(
+            request
+                .headers_mut()
+                .insert(header::ACCEPT, HeaderValue::from_static("application/json")),
+        );
+        let reply = anonymous(&fixture, request).await?;
+        ensure_eq!((method, reply.status), (method, StatusCode::OK));
+        ensure!(reply.challenge.is_none(), "{method}");
+        ensure!(reply.body.pointer(pointer).is_some(), "{method}");
+    }
+
+    let mut protected = request_message(
+        3,
+        "tools/call",
+        json!({"name":"execute","arguments":{"operation":"logs.read.v1","input":{}}}),
+        TOKEN,
+    )?;
+    drop(
+        protected
+            .headers_mut()
+            .insert(header::ACCEPT, HeaderValue::from_static("application/json")),
+    );
+    let protected_reply = anonymous(&fixture, protected).await?;
+    ensure_eq!(protected_reply.status, StatusCode::UNAUTHORIZED);
+    ensure_eq!(
+        protected_reply
+            .challenge
+            .as_ref()
+            .map(HeaderValue::as_bytes),
+        Some(CHALLENGE.as_bytes())
+    );
+
+    let html_req = Request::builder()
+        .method("POST")
+        .uri("/mcp")
+        .header("Host", "resource.example")
+        .header("Content-Type", "application/json")
+        .header("Accept", "text/html")
+        .body(Body::from(initialize.to_string()))?;
+    let html_reply = anonymous(&fixture, html_req).await?;
+    ensure_eq!(html_reply.status, StatusCode::UNAUTHORIZED);
+
+    let authed_html = fixture
+        .router()
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/mcp")
+                .header("Host", "resource.example")
+                .header("Authorization", format!("Bearer {TOKEN}"))
+                .header("Content-Type", "application/json")
+                .header("Accept", "text/html")
+                .body(Body::from(initialize.to_string()))?,
+        )
+        .await?;
+    ensure_eq!(authed_html.status(), StatusCode::NOT_ACCEPTABLE);
+
+    let get_json = fixture
+        .router()
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/mcp")
+                .header("Host", "resource.example")
+                .header("Authorization", format!("Bearer {TOKEN}"))
+                .header("Accept", "application/json")
+                .body(Body::empty())?,
+        )
+        .await?;
+    ensure_eq!(get_json.status(), StatusCode::METHOD_NOT_ALLOWED);
+    ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
+    Ok(())
+}
+
 fn has_text(value: &Value, key: &str) -> bool {
     value
         .get(key)

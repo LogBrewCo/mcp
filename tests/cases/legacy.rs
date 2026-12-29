@@ -11,7 +11,7 @@ use axum::{
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
 
-use super::http::{Fixture, TOKEN};
+use super::http::{Fixture, OPEN, TOKEN};
 
 type TestResult<T> = Result<T, Box<dyn core::error::Error + Send + Sync>>;
 
@@ -195,20 +195,107 @@ fn assert_registry_identity(init: &Value, registry: &Value) {
 #[tokio::test]
 /// # Panics
 ///
-/// Panics if the Server Card stops repeating the registry entry in `server.json`
-/// for this host's endpoint, accepts a method other than GET, or starts
-/// introspection or upstream work.
+/// Panics if the Server Card stops serving the hybrid SEP-2127 and SEP-1649
+/// document (registry metadata, host remote, protocol versions, `serverInfo`,
+/// `capabilities`, OAuth `authentication`, and compact `tools` without
+/// `outputSchema` or `_meta`), emits `$schema`, accepts a method other than
+/// GET, or starts introspection or upstream work.
 async fn server_card_repeats_the_registry_entry_for_this_host() {
+    let catalog_bytes = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/catalog/operations.json"
+    ))
+    .expect("catalog");
+    let fixture = Fixture::with_catalog(catalog_bytes).await.expect("fixture");
+    let claims = fixture.authority().expect("issuer claims");
+    let issuer = claims.get("iss").expect("issuer");
+    let list = json!({"jsonrpc":"2.0","id":2_u32,"method":"tools/list","params":{}});
+    let (list_status, listed, _) = send(&fixture, Some("2025-11-25"), None, &list)
+        .await
+        .expect("tools/list");
+    assert_eq!(list_status, StatusCode::OK, "{listed}");
+    let compact_tools: Vec<Value> = listed
+        .pointer("/result/tools")
+        .and_then(Value::as_array)
+        .expect("listed tools")
+        .iter()
+        .map(|tool| {
+            let mut object = tool.as_object().expect("tool object").clone();
+            drop(object.remove("outputSchema"));
+            drop(object.remove("_meta"));
+            Value::Object(object)
+        })
+        .collect();
+    assert_eq!(compact_tools.len(), 40);
+    for tool in &compact_tools {
+        assert!(tool.get("name").and_then(Value::as_str).is_some());
+        assert!(tool.get("title").and_then(Value::as_str).is_some());
+        assert!(tool.get("description").and_then(Value::as_str).is_some());
+        assert!(tool.get("inputSchema").and_then(Value::as_object).is_some());
+        let annotations = tool
+            .get("annotations")
+            .and_then(Value::as_object)
+            .expect("tool annotations");
+        for hint in [
+            "readOnlyHint",
+            "destructiveHint",
+            "idempotentHint",
+            "openWorldHint",
+        ] {
+            assert!(
+                annotations.get(hint).and_then(Value::as_bool).is_some(),
+                "missing boolean annotation {hint}"
+            );
+        }
+        assert!(tool.get("outputSchema").is_none());
+        assert!(tool.get("_meta").is_none());
+    }
+
     let mut expected: Value =
         serde_json::from_str(include_str!("../../server.json")).expect("server.json");
     let fields = expected.as_object_mut().expect("server.json object");
     drop(fields.remove("$schema"));
-    drop(fields.remove("repository"));
-    drop(fields.insert(
-        "remotes".to_owned(),
-        json!([{"type":"streamable-http","url":"https://resource.example/mcp"}]),
-    ));
-    let fixture = Fixture::new().await.expect("fixture");
+    for (field, value) in [
+        (
+            "remotes",
+            json!([{"type":"streamable-http","url":"https://resource.example/mcp"}]),
+        ),
+        ("protocolVersion", json!("2026-07-28")),
+        (
+            "supportedProtocolVersions",
+            json!(["2026-07-28", "2025-11-25", "2025-06-18"]),
+        ),
+        (
+            "serverInfo",
+            json!({
+                "name": "logbrew-mcp",
+                "title": "LogBrew",
+                "version": env!("CARGO_PKG_VERSION"),
+            }),
+        ),
+        (
+            "capabilities",
+            json!({
+                "tools": {"listChanged": false},
+                "resources": {"subscribe": false, "listChanged": false},
+                "prompts": {"listChanged": false},
+            }),
+        ),
+        (
+            "authentication",
+            json!({
+                "required": true,
+                "schemes": ["oauth2", "bearer"],
+                "oauthProtectedResource": "https://resource.example/.well-known/oauth-protected-resource/mcp",
+                "authorizationServers": [issuer],
+                "scopesSupported": ["read", "write"],
+            }),
+        ),
+        ("tools", Value::Array(compact_tools)),
+    ] {
+        drop(fields.insert(field.to_owned(), value));
+    }
+
     for path in ["/mcp/server-card", "/.well-known/mcp/server-card.json"] {
         let card = |method: &str| {
             Request::builder()
@@ -246,10 +333,11 @@ async fn server_card_repeats_the_registry_entry_for_this_host() {
             "cross-origin",
             "{path}"
         );
-        let bytes = to_bytes(response.into_body(), 16 << 10)
+        let bytes = to_bytes(response.into_body(), 128 << 10)
             .await
             .expect("bounded card");
         let value: Value = serde_json::from_slice(&bytes).expect("card JSON");
+        assert!(value.get("$schema").is_none(), "{path}");
         assert_eq!(value, expected, "{path}");
         let refused = fixture
             .router()
@@ -280,6 +368,44 @@ async fn server_card_repeats_the_registry_entry_for_this_host() {
     }
     assert_eq!(fixture.state().verifies().load(Ordering::SeqCst), 0);
     assert_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
+
+    let multi = Fixture::for_resources(
+        vec![
+            "https://primary.example/mcp".to_owned(),
+            "https://mirror.example/mcp".to_owned(),
+        ],
+        OPEN,
+    )
+    .await
+    .expect("multi-host fixture");
+    let mirror_response = multi
+        .router()
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/.well-known/mcp/server-card.json")
+                .header("Host", "mirror.example")
+                .body(Body::empty())
+                .expect("mirror card request"),
+        )
+        .await
+        .expect("mirror card");
+    assert_eq!(mirror_response.status(), StatusCode::OK);
+    let mirror_bytes = to_bytes(mirror_response.into_body(), 128 << 10)
+        .await
+        .expect("mirror card body");
+    let mirror_card: Value = serde_json::from_slice(&mirror_bytes).expect("mirror card JSON");
+    assert_eq!(
+        mirror_card.get("remotes"),
+        Some(&json!([{"type":"streamable-http","url":"https://mirror.example/mcp"}]))
+    );
+    assert_eq!(
+        mirror_card.pointer("/authentication/oauthProtectedResource"),
+        Some(&json!(
+            "https://mirror.example/.well-known/oauth-protected-resource/mcp"
+        ))
+    );
 }
 
 #[tokio::test]

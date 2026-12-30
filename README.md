@@ -155,9 +155,9 @@ skills methods.
 
 ### Issue events
 
-A client on MCP protocol `2026-07-28` that supports the Events extension
-(`io.modelcontextprotocol/events`, SEP-3415) can subscribe to issue events, so
-an agent can act when an error appears or comes back:
+When the Events extension (`io.modelcontextprotocol/events`, SEP-3415) is enabled
+in `server/discover`, a client on MCP protocol `2026-07-28` can subscribe to
+issue events so an agent can act when an error appears or comes back:
 
 | Event | When it fires |
 | --- | --- |
@@ -186,10 +186,15 @@ for `alert_rule.fired`. The agent reads the rest with `issues_investigate`.
   before `refreshBefore`, with its current token. After a server restart, that
   call continues from the client's cursor.
 
-`server/discover` declares the extension when the operation catalog includes
-`projects.activity.v1`, the operation that reads a project's issue and alert
-activity in order. Clients on `2025-11-25` and `2025-06-18` get no events
-capability and no events methods.
+The Events extension is conditional on the loaded operation catalog: the server
+enables `events/*` and declares `io.modelcontextprotocol/events` in
+`server/discover` only when the catalog includes the unlisted
+`projects.activity.v1` activity-feed operation. The shipped
+`catalog/operations.json` does not include `projects.activity.v1`, so the
+hosted server does not advertise the Events extension and `projects.activity.v1`
+is not callable. Check `server/discover` before calling `events/*` methods; to
+read issue updates directly, use `issues_list` or `issues_activity`. Clients on
+`2025-11-25` and `2025-06-18` get no events capability and no events methods.
 
 ## Supported clients
 
@@ -598,7 +603,8 @@ has 1 to 2048 printable ASCII characters. Without a token, a client can send
 `initialize`, `notifications/initialized`, `server/discover`, `tools/list`,
 `resources/list`, `resources/templates/list`, `resources/read`,
 `prompts/list`, `prompts/get`, `ping`, and on `2026-07-28` also `skills/list`,
-`skills/get`, and `events/list`. These return only the public tool list, static
+`skills/get`, and (when the Events extension is enabled) `events/list`. These
+return only the public tool list, static
 read-only `ui://` app templates, static prompts, pinned skill files, event
 descriptions, and server details, never project data, and the server does not
 contact the authorization server or the API for them. Protected methods without

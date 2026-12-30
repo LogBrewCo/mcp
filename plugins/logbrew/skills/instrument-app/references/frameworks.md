@@ -15,9 +15,9 @@ shows the install command for each package manager.
 Show the person each install command and code change, and wait for a yes
 before you apply it.
 
-The Python, Ruby, Go, PHP, and Java clients read `LOGBREW_SERVER_API_KEY`
-when the code passes no key. A key passed in code wins. Browser and mobile
-clients never read it.
+The Node.js, Python, Ruby, Go, PHP, Java, .NET, Rust, C (`0.2.3`), and C++
+(`0.2.4`) clients read `LOGBREW_SERVER_API_KEY` when the code passes no key. A
+key passed in code wins. Browser and mobile clients never read it.
 
 ## Packages
 
@@ -66,8 +66,8 @@ clients never read it.
 | Swift and Apple apps | Add `https://github.com/LogBrewCo/sdk.git` with SwiftPM and use the `LogBrew` product | [Swift](https://docs.logbrew.co/guides/swift) | [`logbrew-swift`](https://github.com/LogBrewCo/sdk/tree/main/swift/logbrew-swift) |
 | Objective-C | Add `https://github.com/LogBrewCo/sdk.git` with SwiftPM and use the `LogBrewObjC` product, or copy the source files | [Objective-C](https://docs.logbrew.co/guides/objc) | [`logbrew-objc`](https://github.com/LogBrewCo/sdk/tree/main/objc/logbrew-objc) |
 | Unity | `co.logbrew.unity` from OpenUPM | [Unity](https://docs.logbrew.co/guides/unity) | [`logbrew-unity`](https://github.com/LogBrewCo/sdk/tree/main/unity/logbrew-unity) |
-| C | Source and header client | [C and C++](https://docs.logbrew.co/guides/c-cpp) | [`logbrew-c`](https://github.com/LogBrewCo/sdk/tree/main/c/logbrew-c) |
-| C++ | CMake `FetchContent`; `logbrew setup --json` prints the block | [C and C++](https://docs.logbrew.co/guides/c-cpp) | [`logbrew-cpp`](https://github.com/LogBrewCo/sdk/tree/main/cpp/logbrew-cpp) |
+| C | Source and header client (`0.2.3`, tag `c/logbrew-c/v0.2.3`; pass `NULL` or `""` to read `LOGBREW_SERVER_API_KEY`) | [C and C++](https://docs.logbrew.co/guides/c-cpp) | [`logbrew-c`](https://github.com/LogBrewCo/sdk/tree/main/c/logbrew-c) |
+| C++ | CMake `FetchContent` (`0.2.4`, tag `cpp/logbrew-cpp/v0.2.4`; pass `""` to read `LOGBREW_SERVER_API_KEY`); `logbrew setup --json` prints the block | [C and C++](https://docs.logbrew.co/guides/c-cpp) | [`logbrew-cpp`](https://github.com/LogBrewCo/sdk/tree/main/cpp/logbrew-cpp) |
 
 ## Express
 
@@ -163,8 +163,8 @@ export default defineNuxtConfig({
   modules: ["@logbrew/nuxt"],
   logbrew: {
     clientKey: process.env.NUXT_PUBLIC_LOGBREW_CLIENT_KEY,
-    release: "web@1.2.3",
-    environment: "production",
+    release: process.env.LOGBREW_RELEASE,
+    environment: process.env.LOGBREW_ENVIRONMENT || "production",
     serviceName: "checkout-web"
   }
 });
@@ -182,8 +182,9 @@ export default defineNuxtConfig({
 - In a server route, call `event.context.logbrew?.setUser("user_123")` with
   an ID from your app. Set `captureRequestMetrics: true` to send the
   `http.server.duration` histogram.
-- The auto-imported `useLogBrew()` returns the browser client. Call it only in
-  browser code, such as `onMounted`.
+- The auto-imported `useLogBrew()` returns `LogBrewVueContext`, so send custom
+  events with `useLogBrew().client.log(...)` and flush with
+  `useLogBrew().flush()`. Call it only in browser code, such as `onMounted`.
 
 ## Astro
 
@@ -192,14 +193,16 @@ export default defineNuxtConfig({
 change with all values filled in, ask a direct question, and stop and wait for
 a yes before applying each step.
 
-Use a key of kind `browser` in `clientKey`.
+Use a key of kind `browser` in `clientKey`, loaded from a public environment
+variable such as `process.env.PUBLIC_LOGBREW_CLIENT_KEY` in `astro.config`
+(never hardcode a key or pass a server key).
 
 ```js
 import { defineConfig } from "astro/config";
 import logbrew from "@logbrew/astro";
 
 export default defineConfig({
-  integrations: [logbrew({ clientKey: "LOGBREW_BROWSER_KEY" })]
+  integrations: [logbrew({ clientKey: process.env.PUBLIC_LOGBREW_CLIENT_KEY })]
 });
 ```
 
@@ -232,7 +235,9 @@ export const onRequest = sequence(logbrewMiddleware({ flushOnRequest: true }), y
 
 ## React
 
-Use a key of kind `browser` in `clientKey`.
+Use a key of kind `browser` in `clientKey`, loaded from your bundler's public
+environment variable (such as `import.meta.env.VITE_LOGBREW_CLIENT_KEY` in Vite
+or `process.env.NEXT_PUBLIC_LOGBREW_CLIENT_KEY` in Next.js).
 
 ```js
 import React from "react";
@@ -243,7 +248,7 @@ import {
 } from "@logbrew/react";
 
 const client = createLogBrewReactClient({
-  clientKey: "LOGBREW_CLIENT_KEY"
+  clientKey: import.meta.env.VITE_LOGBREW_CLIENT_KEY
 });
 
 export function App() {
@@ -294,13 +299,20 @@ import { PrismaClient } from "./generated/prisma/client";
 
 const logbrew = createLogBrewNodeClient({
   serverApiKey: process.env.LOGBREW_SERVER_API_KEY,
-  sdkName: "checkout-api",
-  sdkVersion: process.env.LOGBREW_RELEASE
+  context: {
+    schemaVersion: 1,
+    resource: {
+      service: {
+        name: "checkout-api",
+        ...(process.env.LOGBREW_RELEASE ? { version: process.env.LOGBREW_RELEASE } : {})
+      }
+    }
+  }
 });
 
 const prisma = new PrismaClient({
   adapter: new PrismaBetterSqlite3({ url: process.env.DATABASE_URL }),
-  log: ["info", "warn", "error"].map((level) => ({ emit: "event", level }))
+  log: (["info", "warn", "error"] as const).map((level) => ({ emit: "event" as const, level }))
 });
 const prismaTracing = instrumentLogBrewPrismaClient(prisma, {
   client: logbrew,
@@ -734,32 +746,53 @@ process restarts:
 
 ```bash
 cargo add logbrew --features http,persistence
+cargo add time --features formatting
+cargo add uuid --features v4
 ```
 
 ```rust
-use logbrew::{DiskQueueConfig, LogBrewClient, LogEvent};
+use logbrew::{
+    DiskQueueConfig, LogBrewClient, LogEvent, TelemetryContext, TelemetryDeployment,
+    TelemetryNamedVersion, TelemetryResource,
+};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use uuid::Uuid;
 
-let api_key = std::env::var("LOGBREW_SERVER_API_KEY")?;
-let mut client = LogBrewClient::builder("checkout-service", "1.2.3")
-    .api_key(api_key)
+let environment =
+    std::env::var("LOGBREW_ENVIRONMENT").unwrap_or_else(|_| "production".to_owned());
+let release = std::env::var("LOGBREW_RELEASE")?;
+let context = TelemetryContext::new().with_resource(
+    TelemetryResource::new()
+        .with_service(TelemetryNamedVersion::new("checkout-service"))
+        .with_deployment(
+            TelemetryDeployment::new()
+                .with_environment(environment)
+                .with_release(release),
+        ),
+);
+let mut client = LogBrewClient::builder("logbrew-rust", "0.2.9")
+    .context(context)
     .disk_queue(
         DiskQueueConfig::new("/var/lib/checkout/logbrew-queue")
             .with_max_events(500)
             .with_max_bytes(2 * 1024 * 1024),
     )
     .build()?;
-client.log(
-    "evt_log_001",
-    "2026-06-02T10:00:00Z",
-    LogEvent::new("worker started", "info"),
-)?;
+let event_id = format!("evt_log_{}", Uuid::new_v4().simple());
+let timestamp = OffsetDateTime::now_utc().format(&Rfc3339)?;
+client.log(event_id, timestamp, LogEvent::new("worker started", "info"))?;
 ```
 
 When configuring `DiskQueueConfig` (which backs the bounded delivery queue with
 disk storage and zero new dependencies), note these 3 operational behaviors:
 
-- Keys and disk permissions: load the API key from `LOGBREW_SERVER_API_KEY`,
-  never from source code. The queue uses owner-only permissions (`0700`
+- Keys, context, and disk permissions: omit `.api_key(...)` so
+  `LogBrewClient::builder(...)` reads `LOGBREW_SERVER_API_KEY` from the
+  environment, never from source code. Pass the SDK identity
+  (`"logbrew-rust"`, `"0.2.9"`) to `LogBrewClient::builder(...)` and set
+  service, environment, and release via `.context(TelemetryContext::...)` (or
+  through `LOGBREW_SERVICE_NAME`, `LOGBREW_ENVIRONMENT`, and
+  `LOGBREW_RELEASE`). The queue uses owner-only permissions (`0700`
   directory and `0600` event files on Unix) and never writes API keys to disk.
   Before capture returns, the client redacts, serializes, and checksums each
   event atomically.
@@ -937,8 +970,8 @@ Confirm that `claude_code.api_request` logs and `claude_code.session.count` or
 
 ## Kotlin Android crash and ANR reporting
 
-Add `co.logbrew:logbrew-kotlin:0.2.7` (minimum `co.logbrew:logbrew-kotlin:0.2.4`
-for Android crash and ANR reporting). Call
+Add `co.logbrew:logbrew-kotlin:0.2.7` (0.2.4 or later is required for Android
+crash and ANR reporting). Call
 `LogBrewAndroid.installCrashReporting(...)` 1 time from
 `Application.onCreate`. Use only a key of kind `browser` (`--kind browser`) in
 `apiKey`, never a `server`, `read`, or other key kind. Android apps never read

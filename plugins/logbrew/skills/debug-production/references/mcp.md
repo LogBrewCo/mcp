@@ -40,6 +40,25 @@ SEP-2127 and SEP-1649 MCP Server Card at
 per-host OAuth `authentication`, `remotes`, and compact `tools` definitions
 (omitting `outputSchema` and `_meta`).
 
+## URL filters
+
+Restrict the hosted endpoint at `https://logbrew.co/mcp` in the URL when an
+agent should only read or only load selected tool groups:
+
+- Read-only endpoint: use `https://logbrew.co/mcp/readonly` (or `?readonly=true`
+  or `?readonly=1`) to restrict `tools/list`, `search`, and execution to
+  read-only operations. Write calls fail in-band with `permission_denied` even
+  when the OAuth grant includes `write`.
+- Toolset filter: append `?toolsets=<groups>` (for example,
+  `https://logbrew.co/mcp?toolsets=issues,logs`) to restrict `tools/list`,
+  `search`, and execution to comma-separated toolsets.
+- Canonical toolsets: `actions`, `analytics`, `issues`, `logs`, `metrics`,
+  `projects`, `releases`, `spans`, `summary`, and `traces`.
+- Combine filters with `?auth=required` when needed, such as
+  `https://logbrew.co/mcp/readonly?toolsets=issues,logs`. Unsupported query
+  parameters, duplicate parameters, empty values, or unknown toolset names
+  return HTTP `400`.
+
 ## Tools
 
 The server has 1 tool for each operation. The tool name is the operation
@@ -86,6 +105,7 @@ control characters.
 | `metrics.investigate.v2` | `project_id`, `name`, `service_name`, `environment`, `release`, `since`, `until`, `interval`, `group_by`, `series_limit` | 3. Metric semantics, prior-window comparison, exemplars, and deployments (`metrics_investigate`). |
 | `metrics.list.v1` | `project_id`, `name`, `service_name`, `environment`, `release`, `since`, `until`, `limit` | 3. Bounded raw metric samples and trace/span links (`metrics_list`). |
 | `issues.owners.v2` | `issue_id` | 4. Suggested owners of the failing code. |
+| `issues.ownership.v2` | `project_id` | 4. Project ownership rules, CODEOWNERS text, unresolved owners, and `auto_assign` (`issues_ownership`). |
 | `releases.list.v1` | `project_id`, `environment`, `service_name`, `since`, `until` | 2. Releases and their health around the first event. |
 | `summary.volume.v1` | `project_id`, `since`, `until`, `environment`, `release`, `service_name`, `interval` | 7. Event counts before and after a deploy. |
 | `issues.resolve.v1` | `issue_id` | After step 7, only when the person asks. **Ask first.** Marks the issue resolved. |

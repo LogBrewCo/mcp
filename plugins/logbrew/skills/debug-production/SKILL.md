@@ -112,10 +112,14 @@ timestamps or messages. Inspect structured span and request fields (`route`,
 `method`, `status`, `span`, `level`) first.
 
 - CLI: `logbrew read trace "$TRACE_ID" --project "$PROJECT_ID" --json`
+- CLI: `logbrew explain span "$TRACE_ID" "$SPAN_ID" --project "$PROJECT_ID" --environment production --release "$RELEASE" --json`
 - CLI: `logbrew read logs --trace "$TRACE_ID" --project "$PROJECT_ID" --since 24h --json`
 - CLI: `logbrew read logs --project "$PROJECT_ID" --service "$SERVICE" --environment production --since "$WINDOW_START" --until "$WINDOW_END" --json`
-- MCP: `traces.investigate.v3` with `trace_id`, then `logs.list.v1` with
-  `trace_id` or with `service_name`, `since`, and `until`
+- MCP: `traces.investigate.v3` with `trace_id`, `spans.investigate.v1` with
+  `project_id`, `environment`, `release`, `trace_id`, and `span_id` to compare
+  one slow or failing span against its same-release peers and read exact-span
+  logs, then `logs.list.v1` with `trace_id` or with `service_name`, `since`,
+  and `until`
 
 Find the last successful step before the failure and the first warning or
 error. Compare the request inputs (route, method, status) with a request

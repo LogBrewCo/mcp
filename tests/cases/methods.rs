@@ -209,6 +209,113 @@ async fn invalid_method_parameters_stay_in_band_without_execution() -> TestResul
 #[tokio::test]
 /// # Errors
 ///
+/// Returns a fixture, request, router, body-read or error-contract failure.
+///
+/// Fails if malformed `initialize` requests return `-32601` instead of `-32602`,
+/// echo private parameters, or if valid `initialize` handshakes regress.
+///
+/// # Panics
+///
+/// Panics if the Tokio runtime cannot start.
+async fn malformed_initialize_returns_invalid_params_without_breaking_valid_handshake()
+-> TestResult<()> {
+    let fixture = Fixture::new().await?;
+    let post = |token: Option<&str>, payload: &Value| -> TestResult<Request<Body>> {
+        let mut builder = Request::builder()
+            .method("POST")
+            .uri("/mcp")
+            .header("Host", "resource.example")
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json, text/event-stream");
+        if let Some(token) = token {
+            builder = builder.header("Authorization", format!("Bearer {token}"));
+        }
+        Ok(builder.body(Body::from(payload.to_string()))?)
+    };
+
+    for (id, payload) in [
+        (
+            json!(6_i32),
+            json!({"jsonrpc":"2.0","id":6_i32,"method":"initialize"}),
+        ),
+        (
+            json!(7_i32),
+            json!({"jsonrpc":"2.0","id":7_i32,"method":"initialize","params":{}}),
+        ),
+        (
+            json!(8_i32),
+            json!({
+                "jsonrpc": "2.0",
+                "id": 8_i32,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": 123_i32,
+                    "capabilities": {},
+                    "clientInfo": {"name": "SYNTHETIC_PRIVATE_CLIENT", "version": "1"}
+                }
+            }),
+        ),
+        (
+            json!(9_i32),
+            json!({
+                "jsonrpc": "2.0",
+                "id": 9_i32,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-11-25",
+                    "capabilities": {},
+                    "clientInfo": "SYNTHETIC_PRIVATE_CLIENT"
+                }
+            }),
+        ),
+    ] {
+        for token in [None, Some(TOKEN)] {
+            let response = fixture
+                .router()
+                .clone()
+                .oneshot(post(token, &payload)?)
+                .await?;
+            let status = response.status();
+            let bytes = to_bytes(response.into_body(), 4096).await?;
+            assert_error(status, StatusCode::OK, &bytes, &id, -32_602_i32)?;
+        }
+    }
+
+    for version in ["2025-06-18", "2025-11-25"] {
+        let valid = json!({
+            "jsonrpc": "2.0",
+            "id": 10_i32,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": version,
+                "capabilities": {},
+                "clientInfo": {"name": "synthetic-client", "version": "1"}
+            }
+        });
+        let response = fixture
+            .router()
+            .clone()
+            .oneshot(post(None, &valid)?)
+            .await?;
+        ensure_eq!(response.status(), StatusCode::OK);
+        let bytes = to_bytes(response.into_body(), 0x8000).await?;
+        let reply: Value = serde_json::from_slice(&bytes)?;
+        ensure_eq!(reply.get("id"), Some(&json!(10_i32)));
+        ensure!(reply.get("error").is_none());
+        ensure_eq!(
+            reply.pointer("/result/protocolVersion"),
+            Some(&json!(version))
+        );
+        ensure!(reply.pointer("/result/capabilities/tools").is_some());
+    }
+
+    ensure_eq!(fixture.state().calls().load(Ordering::SeqCst), 0);
+    Ok(())
+}
+
+#[tokio::test]
+/// # Errors
+///
 /// Returns a fixture, request, router, body-read, JSON or inventory error.
 ///
 /// Fails if omitted cursors or discovery extensions are rejected, private fields

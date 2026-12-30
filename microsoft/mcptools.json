@@ -876,6 +876,8 @@
           }
         },
         "required": [
+          "project_id",
+          "since",
           "target",
           "segments"
         ],
@@ -1731,6 +1733,11 @@
             "type": "string"
           }
         },
+        "required": [
+          "project_id",
+          "name",
+          "since"
+        ],
         "type": "object"
       },
       "name": "metrics_investigate",

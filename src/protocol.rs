@@ -384,7 +384,8 @@ impl ServerHandler for Tools {
         }
         // The SDK routes malformed typed requests through this fallback too.
         let known = match request.method.as_str() {
-            "server/discover"
+            "initialize"
+            | "server/discover"
             | "tools/list"
             | "tools/call"
             | "resources/list"

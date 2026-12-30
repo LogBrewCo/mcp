@@ -25,7 +25,10 @@ named after the operation without its version, such as `issues_list` for
   `LOGBREW_PROJECT_ID` or `LOGBREW_PROJECT` from the process environment, then
   `.env.local` or `.env` upward to the Git repository root. Explicit
   `--project` wins; invalid UUIDs or conflicting values in the same scope fail
-  before any network request.
+  before any network request. With a project read key in `LOGBREW_TOKEN`,
+  `read releases`, `read issues`, `read logs`, and `traces` omit `--project`,
+  while `explain release` and `analytics` still require `--project` (or a
+  default project above); read `project_id` from `logbrew status --json`.
 - Error traces of a release in step 5:
   `logbrew traces --project "$PROJECT_ID" --release "$RELEASE" --environment production --service "$SERVICE" --status error --since "$DEPLOYED_AT" --json`
 - After a fix deploys (no MCP operation):
@@ -41,8 +44,9 @@ named after the operation without its version, such as `issues_list` for
 - `$DEPLOYMENT_ID` is your own ID, such as a CI run ID. Sending the same
   record again is safe. A different record with the same ID returns
   `idempotency_conflict`.
-- The command needs account access. It never accepts an ingest key or a
-  read key.
+- The command accepts account access or a project artifact key
+  (`--kind artifact`). It never accepts telemetry ingest keys (`sdk`, `server`,
+  `cli`, `browser`) or a read key.
 
 ## Comparison reasons
 

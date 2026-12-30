@@ -19,8 +19,9 @@ An accepted send is not proof; verify delivery in step 6.
   env files directly. Never ask a person to paste a key into the chat. Keys go
   in files with owner-only permissions or in the app's secret configuration.
 - Never use account access as SDK configuration. SDKs use a project ingest
-  key. Browser and mobile code use a key of kind `browser`, never a server
-  key or a read key.
+  key. Browser code uses a key of kind `browser`, and native mobile or game
+  apps use a key of kind `sdk` (or `browser` in React Native), never a
+  `server` key or a `read` key.
 - Keep 1 sender for each signal. If the app already sends errors or logs
   with another tool, ask the person before you add a second sender or
   remove the first.

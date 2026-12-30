@@ -31,8 +31,10 @@ in the report.
 
 ## Choose the evidence source
 
-1. **LogBrew CLI** with account access (`logbrew status --json`) or a
-   project read key in `LOGBREW_TOKEN`. The CLI can also record deployments.
+1. **LogBrew CLI** with account access or a project read key in
+   `LOGBREW_TOKEN` (validate either with `logbrew status --json`). The CLI can
+   also record deployments with account access or a project artifact key
+   (`--kind artifact`).
 2. **LogBrew MCP server** (the LogBrew tools from `https://logbrew.co/mcp`,
    such as `releases_investigate`). It cannot record a deployment.
 3. **No tool.** Ask the person for these numbers for the new and the
@@ -47,13 +49,19 @@ The MCP operation of each step is in
 
 ### 1. Name the release exactly
 
-List the projects and copy the project ID, or omit `--project` when a default
-project is configured in the environment or a repository `.env` file (see
-[references/operations.md](references/operations.md#more-cli-commands)). Then
-list recent releases and copy the exact release, environment, and service of the
-new release. Note the previous release of the same service and environment.
+Copy the project ID: with a project read key in `LOGBREW_TOKEN`, read
+`project_id` from `logbrew status --json` (do not run `logbrew projects --json`,
+which returns `403` on a read key); with account access, list projects with
+`logbrew projects --json`. You can omit `--project` on `read releases` when
+using a project read key or a default project in the environment or `.env`
+(see [references/operations.md](references/operations.md#more-cli-commands)),
+but `explain release` and `analytics` commands still require `--project` or a
+default project. Then list recent releases and copy the exact release,
+environment, and service of the new release. Note the previous release of the
+same service and environment.
 
 ```bash
+logbrew status --json
 logbrew projects --json
 logbrew read releases --project "$PROJECT_ID" --environment production --since 24h --json
 ```
@@ -62,7 +70,8 @@ logbrew read releases --project "$PROJECT_ID" --environment production --since 2
 
 The comparison uses deployment records, not version labels or event times.
 If the release pipeline does not record deployments yet, record the new one
-with account access and the exact values from step 1.
+with account access or a project artifact key (`--kind artifact`) and the exact
+values from step 1.
 
 **Ask first**: ask the person directly for any missing values (project,
 release, environment, service, deployment ID, and RFC 3339 start and finish

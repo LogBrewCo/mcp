@@ -17,9 +17,17 @@ Read access comes from one of 2 sources:
   alias; pass `--provider <name>` to pick a provider other than `github`). It
   prints a verification URL and code on 1 JSON line, waits for browser approval
   on another device, and prints 1 final JSON line on completion.
-- A project read key: set `LOGBREW_TOKEN` to a key of kind `read`. It reads 1
-  project only, so commands do not need `--project`. `logbrew status`
-  checks account access only, so test a read key with a read command.
+- A project read key: set `LOGBREW_TOKEN` to a key of kind `read`. Check it
+  with `logbrew status --json`: it validates the read key against
+  `GET /api/auth/read-key` and exits `0` with `authenticated: true`,
+  `credential: "read_key"`, and `project_id`. Telemetry reads (`read logs`,
+  `read issues`, `read actions`, `read releases`, `read metrics`, `traces`,
+  `read trace`) and `watch` use the read key's single project without
+  `--project`. Project-scoped `analytics` subcommands and
+  `explain release|metric|span` still require `--project` (or a default
+  project from the environment or `.env`): read `project_id` from
+  `logbrew status --json`, not `logbrew projects --json` (which returns `403`
+  for a read key).
 
 ## Default project resolution
 
@@ -43,7 +51,7 @@ single-project scope unchanged.
 
 | Step | Command | Read in the JSON |
 | --- | --- | --- |
-| Access | `logbrew status --json` | Authentication state |
+| Access | `logbrew status --json` | Authentication state (`credential: "read_key"` and `project_id` for a project read key) |
 | 1. Find the issue | `logbrew read issues --project "$PROJECT_ID" --environment production --status unresolved --since "$SYMPTOM_START" --json` | Issue IDs, titles, counts, release |
 | 1. Start with urgent issues | `logbrew read issues --project "$PROJECT_ID" --status unresolved --priority high --since 24h --json` | Same, filtered by priority |
 | 2. Stack and first release | `logbrew investigate issue "$ISSUE_ID" --occurrence recommended --json` | `subject.first_seen_at`, `event.id`, `event.occurred_at`, `occurrence_selection.reason`, `cause.status`, `fix.status`, `correlations.trace`, `impact.user_impact.status`, `impact.affected_subjects`, `evidence.status`, `next_actions` |

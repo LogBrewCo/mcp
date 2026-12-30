@@ -38,7 +38,8 @@ logs, and trace. Start by checking for LogBrew tools or running
    `https://logbrew.co/mcp`, such as `issues_list`, are connected. Use the
    operations in [references/mcp.md](references/mcp.md).
 3. **LogBrew CLI (optional).** `logbrew status --json` reports authenticated
-   access, or `LOGBREW_TOKEN` holds a project read key. Use the commands in
+   access for account sign-in or a project read key in `LOGBREW_TOKEN` (with
+   `credential: "read_key"` and `project_id`). Use the commands in
    [references/cli.md](references/cli.md). Add `--json` to every command. When
    you omit `--project`, the CLI resolves `LOGBREW_PROJECT_ID`,
    `LOGBREW_PROJECT`, or a repository `.env.local` or `.env` (see

@@ -25,7 +25,9 @@ for `analytics.overview.v4`, and use the input fields of its schema.
   `LOGBREW_PROJECT_ID` or `LOGBREW_PROJECT` from the process environment, then
   `.env.local` or `.env` upward to the Git repository root. Explicit
   `--project` wins; invalid UUIDs or conflicting values in the same scope fail
-  before any network request.
+  before any network request. Every `analytics` subcommand requires `--project`
+  (or a default project above), even when `LOGBREW_TOKEN` holds a project read
+  key; read `project_id` from `logbrew status --json`.
 - The pages that users open after a page in step 3:
   `logbrew analytics paths following --project "$PROJECT_ID" --since 24h --anchor-kind page-view --anchor-event /signup --json`
 

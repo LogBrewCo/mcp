@@ -37,7 +37,9 @@ the person pastes:
 2. **LogBrew MCP server (optional).** The LogBrew tools from
    `https://logbrew.co/mcp`, such as `analytics_overview`, are connected.
 3. **LogBrew CLI (optional).** Signed-in CLI access or a project read key in
-   `LOGBREW_TOKEN` is available.
+   `LOGBREW_TOKEN` is available. Every `analytics` subcommand still requires
+   `--project` (or a default project in the environment or `.env`); with a
+   project read key, read `project_id` from `logbrew status --json`.
 
 The MCP operation of each step is in
 [references/operations.md](references/operations.md).
@@ -56,19 +58,24 @@ is missing only after this retry.
 
 ### 1. Find the project and the events
 
-Run `logbrew analytics overview` as your first command (do not lead with
-`logbrew status --json` or `logbrew projects --json`) and copy the exact event
-names from its output. Omit `--project` when a default project is configured in
-the environment or a repository `.env` file (see
-[references/operations.md](references/operations.md#more-cli-commands)). Page
-views are named by their path, such as `/pricing`.
+Run `logbrew analytics overview` as your first command when `$PROJECT_ID` or a
+default project is already known (do not lead with `logbrew status --json` or
+`logbrew projects --json` unnecessarily) and copy the exact event names from
+its output. Every `analytics` subcommand requires `--project` (or a default
+project in `LOGBREW_PROJECT_ID`, `LOGBREW_PROJECT`, or a repository `.env`
+file; see [references/operations.md](references/operations.md#more-cli-commands)),
+even when `LOGBREW_TOKEN` holds a project read key. Page views are named by
+their path, such as `/pricing`.
 
 ```bash
 logbrew analytics overview --project "$PROJECT_ID" --since 24h --json
 ```
 
-Only if you do not yet know `$PROJECT_ID` and no default project is configured,
-look up the project ID with `logbrew projects --json`.
+Only if you do not yet know `$PROJECT_ID` and no default project is configured:
+with a project read key in `LOGBREW_TOKEN`, read `project_id` from
+`logbrew status --json` (do not run `logbrew projects --json`, which returns
+`403` on a read key); with account access, list projects with
+`logbrew projects --json`.
 
 Page views are trace spans, not actions, so `logbrew read actions` never
 lists them. A missing page view in that list does not mean it was not

@@ -733,3 +733,101 @@ fn instructions_name_only_shipped_tools_and_fields() {
         );
     }
 }
+
+#[test]
+/// # Panics
+///
+/// Panics if `metrics.investigate.v2` or `analytics.segments.compare.v3` omits
+/// backend-required fields from `input_schema.required`, allows `null` for
+/// required scope parameters, or rejects valid required inputs.
+fn metrics_investigate_and_segment_compare_require_backend_parameters() {
+    let catalog = shipped_catalog();
+    let project_id = "0b9f7c4e-2f2a-4a8e-9a65-2d2a7e8f1c11";
+    let required_set = |operation: &str| -> BTreeSet<String> {
+        catalog
+            .search(&json!({"operation": operation}))
+            .expect(operation)
+            .pointer("/input_schema/required")
+            .and_then(Value::as_array)
+            .expect("required array")
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect()
+    };
+
+    assert_eq!(
+        required_set("metrics.investigate.v2"),
+        BTreeSet::from([
+            "name".to_owned(),
+            "project_id".to_owned(),
+            "since".to_owned()
+        ])
+    );
+    catalog
+        .input(
+            "metrics.investigate.v2",
+            &json!({"project_id": project_id, "name": "http.server.duration", "since": "24h"}),
+        )
+        .expect("valid metrics.investigate.v2");
+    for invalid in [
+        json!({"name": "http.server.duration", "since": "24h"}),
+        json!({"project_id": project_id, "since": "24h"}),
+        json!({"project_id": project_id, "name": "http.server.duration"}),
+        json!({"project_id": null, "name": "http.server.duration", "since": "24h"}),
+        json!({"project_id": project_id, "name": "http.server.duration", "since": null}),
+    ] {
+        let failure = catalog
+            .input("metrics.investigate.v2", &invalid)
+            .expect_err("missing or null required field");
+        assert_eq!(failure.kind, Kind::InvalidInput, "{invalid}");
+    }
+
+    let segments_contract = catalog
+        .search(&json!({"operation": "analytics.segments.compare.v3"}))
+        .expect("analytics.segments.compare.v3");
+    assert_eq!(
+        required_set("analytics.segments.compare.v3"),
+        BTreeSet::from([
+            "project_id".to_owned(),
+            "segments".to_owned(),
+            "since".to_owned(),
+            "target".to_owned(),
+        ])
+    );
+    assert_eq!(
+        segments_contract.pointer("/input_schema/properties/project_id/type"),
+        Some(&json!("string"))
+    );
+    assert_eq!(
+        segments_contract.pointer("/input_schema/properties/since/type"),
+        Some(&json!("string"))
+    );
+    let target = json!({"kind": "interaction", "event_name": "checkout_completed"});
+    let segments = json!([
+        {"key": "web", "label": "Web"},
+        {"key": "ios", "label": "iOS"},
+    ]);
+    catalog
+        .input(
+            "analytics.segments.compare.v3",
+            &json!({
+                "project_id": project_id,
+                "since": "7d",
+                "target": target,
+                "segments": segments,
+            }),
+        )
+        .expect("valid analytics.segments.compare.v3");
+    for invalid in [
+        json!({"since": "7d", "target": target, "segments": segments}),
+        json!({"project_id": project_id, "target": target, "segments": segments}),
+        json!({"project_id": null, "since": "7d", "target": target, "segments": segments}),
+        json!({"project_id": project_id, "since": null, "target": target, "segments": segments}),
+    ] {
+        let failure = catalog
+            .input("analytics.segments.compare.v3", &invalid)
+            .expect_err("missing or null required field");
+        assert_eq!(failure.kind, Kind::InvalidInput, "{invalid}");
+    }
+}

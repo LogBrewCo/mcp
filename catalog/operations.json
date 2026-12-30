@@ -32523,6 +32523,11 @@
             "type": "string"
           }
         },
+        "required": [
+          "project_id",
+          "name",
+          "since"
+        ],
         "title": "MetricInvestigationQueryParams",
         "type": "object"
       },
@@ -64705,10 +64710,7 @@
           "project_id": {
             "description": "Project UUID",
             "format": "uuid",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "segments": {
             "description": "2-4 segments (first baseline)",
@@ -64719,10 +64721,7 @@
           },
           "since": {
             "description": "24h, 7d, or RFC 3339",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "target": {
             "$ref": "#/$defs/SdkProductAnalyticsEventRequest",
@@ -64737,6 +64736,8 @@
           }
         },
         "required": [
+          "project_id",
+          "since",
           "target",
           "segments"
         ],

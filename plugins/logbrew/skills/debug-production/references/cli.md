@@ -59,6 +59,7 @@ single-project scope unchanged.
 | 2. Short summary | `logbrew explain issue "$ISSUE_ID" --json` | Same contract as `investigate issue` |
 | 3. Trace | `logbrew read trace "$TRACE_ID" --project "$PROJECT_ID" --json` | Spans of 1 trace |
 | 3. Trace summary | `logbrew explain trace "$TRACE_ID" --json` | Failure and correlation context |
+| 3. Exact span investigation | `logbrew explain span "$TRACE_ID" "$SPAN_ID" --project "$PROJECT_ID" --environment production --release "$RELEASE" --json` | Selected-branch topology, same-release peer baseline, exact-span logs, same-trace signals, explicit limits (does not prove root cause) |
 | 3. Logs of the trace | `logbrew read logs --trace "$TRACE_ID" --project "$PROJECT_ID" --since 24h --json` | Logs linked to the trace |
 | 3. Logs in a window | `logbrew read logs --project "$PROJECT_ID" --service "$SERVICE" --environment production --since "$WINDOW_START" --until "$WINDOW_END" --json` | Logs around the first event |
 | 3. Error logs by text | `logbrew read logs --project "$PROJECT_ID" --severity error --search "$TEXT" --since 24h --json` | Matching error logs |

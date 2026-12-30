@@ -101,6 +101,7 @@ control characters.
 | `issues.list.v8` | `project_id`, `environment`, `release`, `service_name`, `status`, `priority`, `severity`, `since`, `until`, `limit` | 1. Find the failing issue. 7. Check the new release. |
 | `issues.investigate.v18` | `issue_id`, `selection`, `occurrence_id` | 2. Stack, first-seen release, impact, affected subjects, trace link. `selection` is `recommended`, `first`, or `latest`. |
 | `traces.investigate.v3` | `trace_id`, `project_id`, `environment`, `release` | 3. The trace of the failing request. |
+| `spans.investigate.v1` | `project_id`, `environment`, `release`, `trace_id`, `span_id` | 3. Exact span branch topology, same-release peer baseline, exact-span logs, and linked issues (`spans_investigate`). |
 | `logs.list.v1` | `project_id`, `trace_id`, `service_name`, `environment`, `release`, `severity`, `search`, `since`, `until`, `limit` | 3. Logs of the trace or of a time window. |
 | `metrics.investigate.v2` | `project_id`, `name`, `service_name`, `environment`, `release`, `since`, `until`, `interval`, `group_by`, `series_limit` | 3. Metric semantics, prior-window comparison, exemplars, and deployments (`metrics_investigate`). |
 | `metrics.list.v1` | `project_id`, `name`, `service_name`, `environment`, `release`, `since`, `until`, `limit` | 3. Bounded raw metric samples and trace/span links (`metrics_list`). |

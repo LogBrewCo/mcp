@@ -1,6 +1,6 @@
 ---
 name: product-analytics
-description: Answers questions about how people use a product from the numbers the person gives, or straight from LogBrew product analytics when it is connected, with example sessions behind each number. Shows where users come from, where they drop off in a conversion funnel, which page they open next, and whether they come back. Use when someone asks about signups, conversion, funnels, drop-off, user journeys, retention, churn, returning users, product metrics, traffic sources, UTM tags, referrers, or what users do on a page, or asks to read LogBrew analytics. Works from pasted visits, signups, and returns per traffic source, or with the LogBrew MCP server or the logbrew CLI. Not for general spreadsheets or non-product datasets. To debug a production error, use debug-production instead.
+description: Answers questions about how people use a product from the numbers the person gives, or straight from LogBrew product analytics when it is connected, with example sessions behind each number. Shows where users come from, where they drop off in a conversion funnel, which page they open next, and whether they come back. Use when someone asks about signups, conversion, funnels, drop-off, user journeys, retention, churn, returning users, user lifecycle, segment comparison, product metrics, traffic sources, UTM tags, referrers, or what users do on a page, or asks to read LogBrew analytics. Works from pasted visits, signups, and returns per traffic source, or with the LogBrew MCP server or the logbrew CLI. Not for general spreadsheets or non-product datasets. To debug a production error, use debug-production instead.
 license: MIT
 compatibility: Works with any Agent Skills client; connects optionally to the hosted LogBrew MCP server (https://logbrew.co/mcp) or the logbrew CLI.
 metadata:
@@ -109,8 +109,9 @@ logbrew analytics funnel --project "$PROJECT_ID" --since 24h --step page-view / 
 Run it again with `--breakdown tag.referrer_domain` for referred visits. The
 largest drop is the `stopped` group with the most units. Session funnels
 count visits, not people. A later visit by the same person is a new start,
-so say so when people return. To see which page users open after a
-step, use the paths command in
+so say so when people return. To compare one target event across named
+segments (`logbrew analytics compare`) or see which page users open before or
+after a step (`logbrew analytics paths`), use the commands in
 [references/operations.md](references/operations.md).
 
 ### 4. Check whether users come back
@@ -120,7 +121,10 @@ logbrew analytics retention --project "$PROJECT_ID" --since 7d --start-kind inte
 ```
 
 The `returned` and `not_returned` groups list example user IDs. A user whose
-period has not ended is not counted as lost.
+period has not ended is not counted as lost. To split active users into new
+in observed history, returning, resurrected, and dormant groups for one exact
+event over time, use `logbrew analytics lifecycle` in
+[references/operations.md](references/operations.md).
 
 ### 5. Read the sessions behind a number
 

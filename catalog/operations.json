@@ -2297,7 +2297,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Inspect a trace: spans, first error, slowest path, logs, issues, and actions. Compare one span via spans_investigate.",
+        "summary": "Inspect a trace: spans, error, slow path, logs, issues, actions. Compare one span via spans_investigate.",
         "title": "Investigate Trace"
       },
       "input_schema": {
@@ -25827,7 +25827,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Investigate an issue: stack trace, breadcrumbs, related issues, source links, suspect commits, affected users.",
+        "summary": "Investigate an issue: stack, breadcrumbs, related issues, source links, suspect commits, users.",
         "title": "Investigate Issue"
       },
       "input_schema": {
@@ -32484,10 +32484,25 @@
           },
           "group_by": {
             "description": "Group by",
+            "enum": [
+              "none",
+              "service_name",
+              "release",
+              "environment"
+            ],
             "type": "string"
           },
           "interval": {
-            "description": "Bucket interval",
+            "description": "Bucket",
+            "enum": [
+              "auto",
+              "1m",
+              "5m",
+              "15m",
+              "1h",
+              "6h",
+              "1d"
+            ],
             "type": "string"
           },
           "name": {
@@ -32515,11 +32530,11 @@
             "type": "string"
           },
           "since": {
-            "description": "24h, 7d, or RFC 3339",
+            "description": "24h/7d/RFC3339",
             "type": "string"
           },
           "until": {
-            "description": "End RFC 3339",
+            "description": "End RFC3339",
             "type": "string"
           }
         },
@@ -39117,6 +39132,12 @@
           },
           "level": {
             "description": "Severity alias",
+            "enum": [
+              "info",
+              "warning",
+              "error",
+              "critical"
+            ],
             "type": "string"
           },
           "limit": {
@@ -39132,7 +39153,7 @@
             "type": "string"
           },
           "project_ids": {
-            "description": "2-50 project UUIDs",
+            "description": "2-50 project IDs",
             "type": "string"
           },
           "release": {
@@ -39149,14 +39170,25 @@
           },
           "severity": {
             "description": "Severity",
+            "enum": [
+              "info",
+              "warning",
+              "error",
+              "critical"
+            ],
             "type": "string"
           },
           "since": {
-            "description": "24h, 7d, or RFC 3339",
+            "description": "24h/7d/RFC3339",
             "type": "string"
           },
           "status": {
-            "description": "active, ignored, or all",
+            "description": "Status",
+            "enum": [
+              "active",
+              "ignored",
+              "all"
+            ],
             "type": "string"
           },
           "trace_id": {
@@ -39164,7 +39196,7 @@
             "type": "string"
           },
           "until": {
-            "description": "End RFC 3339",
+            "description": "End RFC3339",
             "type": "string"
           }
         },
@@ -39461,6 +39493,11 @@
           },
           "priority": {
             "description": "high, medium, or low.",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
             "type": "string"
           },
           "project_id": {
@@ -39482,6 +39519,12 @@
           },
           "severity": {
             "description": "Issue severity.",
+            "enum": [
+              "info",
+              "warning",
+              "error",
+              "critical"
+            ],
             "type": "string"
           },
           "since": {
@@ -39490,6 +39533,11 @@
           },
           "status": {
             "description": "unresolved, resolved, or archived.",
+            "enum": [
+              "unresolved",
+              "resolved",
+              "archived"
+            ],
             "type": "string"
           },
           "until": {
@@ -40078,6 +40126,11 @@
           },
           "priority": {
             "description": "high, medium, or low.",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
             "type": "string"
           },
           "project_id": {
@@ -40099,6 +40152,12 @@
           },
           "severity": {
             "description": "Issue severity.",
+            "enum": [
+              "info",
+              "warning",
+              "error",
+              "critical"
+            ],
             "type": "string"
           },
           "since": {
@@ -40107,6 +40166,11 @@
           },
           "status": {
             "description": "unresolved, resolved, or archived.",
+            "enum": [
+              "unresolved",
+              "resolved",
+              "archived"
+            ],
             "type": "string"
           },
           "until": {
@@ -40740,6 +40804,11 @@
           },
           "priority": {
             "description": "high, medium, or low.",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
             "type": "string"
           },
           "project_id": {
@@ -40761,6 +40830,12 @@
           },
           "severity": {
             "description": "Issue severity.",
+            "enum": [
+              "info",
+              "warning",
+              "error",
+              "critical"
+            ],
             "type": "string"
           },
           "since": {
@@ -40769,6 +40844,11 @@
           },
           "status": {
             "description": "unresolved, resolved, or archived.",
+            "enum": [
+              "unresolved",
+              "resolved",
+              "archived"
+            ],
             "type": "string"
           },
           "until": {
@@ -41441,6 +41521,11 @@
           },
           "priority": {
             "description": "high, medium, or low.",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
             "type": "string"
           },
           "project_id": {
@@ -41462,6 +41547,12 @@
           },
           "severity": {
             "description": "Issue severity.",
+            "enum": [
+              "info",
+              "warning",
+              "error",
+              "critical"
+            ],
             "type": "string"
           },
           "since": {
@@ -41470,6 +41561,11 @@
           },
           "status": {
             "description": "unresolved, resolved, or archived.",
+            "enum": [
+              "unresolved",
+              "resolved",
+              "archived"
+            ],
             "type": "string"
           },
           "until": {
@@ -42199,6 +42295,11 @@
           },
           "priority": {
             "description": "high, medium, or low.",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
             "type": "string"
           },
           "project_id": {
@@ -42220,6 +42321,12 @@
           },
           "severity": {
             "description": "Issue severity.",
+            "enum": [
+              "info",
+              "warning",
+              "error",
+              "critical"
+            ],
             "type": "string"
           },
           "since": {
@@ -42228,6 +42335,11 @@
           },
           "status": {
             "description": "unresolved, resolved, or archived.",
+            "enum": [
+              "unresolved",
+              "resolved",
+              "archived"
+            ],
             "type": "string"
           },
           "until": {
@@ -43031,6 +43143,11 @@
           },
           "priority": {
             "description": "high, medium, or low.",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
             "type": "string"
           },
           "project_id": {
@@ -43052,6 +43169,12 @@
           },
           "severity": {
             "description": "Issue severity.",
+            "enum": [
+              "info",
+              "warning",
+              "error",
+              "critical"
+            ],
             "type": "string"
           },
           "since": {
@@ -43060,6 +43183,11 @@
           },
           "status": {
             "description": "unresolved, resolved, or archived.",
+            "enum": [
+              "unresolved",
+              "resolved",
+              "archived"
+            ],
             "type": "string"
           },
           "until": {
@@ -44154,7 +44282,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List grouped issues (severity, status, priority, count, last seen). Page via next_cursor; inspect via issues_investigate.",
+        "summary": "List grouped issues with triage fields. Page via next_cursor; inspect via issues_investigate.",
         "title": "List Issues"
       },
       "input_schema": {
@@ -44187,7 +44315,12 @@
             "type": "integer"
           },
           "priority": {
-            "description": "high, medium, low",
+            "description": "Priority",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
             "type": "string"
           },
           "project_id": {
@@ -44196,7 +44329,7 @@
             "type": "string"
           },
           "project_ids": {
-            "description": "2-50 project UUIDs",
+            "description": "2-50 project IDs",
             "type": "string"
           },
           "release": {
@@ -44209,18 +44342,29 @@
           },
           "severity": {
             "description": "Severity",
+            "enum": [
+              "info",
+              "warning",
+              "error",
+              "critical"
+            ],
             "type": "string"
           },
           "since": {
-            "description": "24h, 7d, or RFC 3339",
+            "description": "24h/7d/RFC3339",
             "type": "string"
           },
           "status": {
-            "description": "unresolved, resolved, archived",
+            "description": "Status",
+            "enum": [
+              "unresolved",
+              "resolved",
+              "archived"
+            ],
             "type": "string"
           },
           "until": {
-            "description": "End RFC 3339",
+            "description": "End RFC3339",
             "type": "string"
           }
         },
@@ -45478,7 +45622,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List issue status, priority, assignee, and archive history, newest first. Page via next_cursor; inspect via issues_investigate.",
+        "summary": "List issue triage and archive history, newest first. Page via next_cursor; inspect via issues_investigate.",
         "title": "Issue Activity"
       },
       "input_schema": {
@@ -45906,7 +46050,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Read project ownership rules, CODEOWNERS, unresolved owners, and auto-assign setting. For one issue, use issues_owners.",
+        "summary": "Read project ownership rules, CODEOWNERS, and auto-assign. For one issue, use issues_owners.",
         "title": "Get Ownership Rules"
       },
       "input_schema": {
@@ -46075,7 +46219,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List traces, newest first (root span, duration, services, releases, errors). Page via next_cursor; inspect via traces_investigate.",
+        "summary": "List traces, newest first (duration, services, errors). Page via next_cursor; inspect via traces_investigate.",
         "title": "List Traces"
       },
       "input_schema": {
@@ -46113,7 +46257,7 @@
             "type": "string"
           },
           "project_ids": {
-            "description": "2-50 project UUIDs",
+            "description": "2-50 project IDs",
             "type": "string"
           },
           "release": {
@@ -46125,15 +46269,19 @@
             "type": "string"
           },
           "since": {
-            "description": "24h, 7d, or RFC 3339",
+            "description": "24h/7d/RFC3339",
             "type": "string"
           },
           "status": {
-            "description": "error or ok",
+            "description": "Status",
+            "enum": [
+              "error",
+              "ok"
+            ],
             "type": "string"
           },
           "until": {
-            "description": "End RFC 3339",
+            "description": "End RFC3339",
             "type": "string"
           }
         },
@@ -46454,7 +46602,7 @@
             "type": "string"
           },
           "project_ids": {
-            "description": "2-50 project UUIDs",
+            "description": "2-50 project IDs",
             "type": "string"
           },
           "release": {
@@ -46470,11 +46618,11 @@
             "type": "string"
           },
           "since": {
-            "description": "24h, 7d, or RFC 3339",
+            "description": "24h/7d/RFC3339",
             "type": "string"
           },
           "until": {
-            "description": "End RFC 3339",
+            "description": "End RFC3339",
             "type": "string"
           }
         },
@@ -46721,7 +46869,7 @@
             "type": "string"
           },
           "project_ids": {
-            "description": "2-50 project UUIDs",
+            "description": "2-50 project IDs",
             "type": "string"
           },
           "release": {
@@ -46733,11 +46881,11 @@
             "type": "string"
           },
           "since": {
-            "description": "24h, 7d, or RFC 3339",
+            "description": "24h/7d/RFC3339",
             "type": "string"
           },
           "until": {
-            "description": "End RFC 3339",
+            "description": "End RFC3339",
             "type": "string"
           }
         },
@@ -46913,7 +47061,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "List releases by project, env, and service with counts and health. Page via next_cursor; inspect via releases_investigate.",
+        "summary": "List releases with counts and health. Page via next_cursor; inspect via releases_investigate.",
         "title": "List Releases"
       },
       "input_schema": {
@@ -46959,7 +47107,7 @@
             "type": "string"
           },
           "project_ids": {
-            "description": "2-50 project UUIDs",
+            "description": "2-50 project IDs",
             "type": "string"
           },
           "release": {
@@ -46971,11 +47119,11 @@
             "type": "string"
           },
           "since": {
-            "description": "24h, 7d, or RFC 3339",
+            "description": "24h/7d/RFC3339",
             "type": "string"
           },
           "until": {
-            "description": "End RFC 3339",
+            "description": "End RFC3339",
             "type": "string"
           }
         },
@@ -47295,11 +47443,26 @@
             "type": "string"
           },
           "group_by": {
-            "description": "none/service_name/release/environment",
+            "description": "Group by",
+            "enum": [
+              "none",
+              "service_name",
+              "release",
+              "environment"
+            ],
             "type": "string"
           },
           "interval": {
-            "description": "auto/1m/5m/15m/1h/6h/1d",
+            "description": "Bucket",
+            "enum": [
+              "auto",
+              "1m",
+              "5m",
+              "15m",
+              "1h",
+              "6h",
+              "1d"
+            ],
             "type": "string"
           },
           "name": {
@@ -47327,11 +47490,11 @@
             "type": "string"
           },
           "since": {
-            "description": "24h, 7d, or RFC 3339",
+            "description": "24h/7d/RFC3339",
             "type": "string"
           },
           "until": {
-            "description": "End RFC 3339",
+            "description": "End RFC3339",
             "type": "string"
           }
         },
@@ -47839,7 +48002,16 @@
             "type": "string"
           },
           "interval": {
-            "description": "auto/1m/5m/15m/1h/6h/1d",
+            "description": "Bucket",
+            "enum": [
+              "auto",
+              "1m",
+              "5m",
+              "15m",
+              "1h",
+              "6h",
+              "1d"
+            ],
             "type": "string"
           },
           "project_id": {
@@ -47856,11 +48028,11 @@
             "type": "string"
           },
           "since": {
-            "description": "24h, 7d, or RFC 3339",
+            "description": "24h/7d/RFC3339",
             "type": "string"
           },
           "until": {
-            "description": "End RFC 3339",
+            "description": "End RFC3339",
             "type": "string"
           }
         },
@@ -48388,6 +48560,15 @@
           },
           "interval": {
             "description": "Bucket: auto, 1m, 5m, 15m, 1h, 6h, 1d.",
+            "enum": [
+              "auto",
+              "1m",
+              "5m",
+              "15m",
+              "1h",
+              "6h",
+              "1d"
+            ],
             "type": "string"
           },
           "project_id": {
@@ -49686,7 +49867,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Show top page views, screens, actions, sessions, and trends. Use analytics_properties or analytics_paths for depth.",
+        "summary": "Show top views, actions, sessions, and trends. Use analytics_properties or analytics_paths for depth.",
         "title": "Analytics Overview"
       },
       "input_schema": {
@@ -49699,7 +49880,16 @@
             "type": "string"
           },
           "interval": {
-            "description": "auto/1m/5m/15m/1h/6h/1d",
+            "description": "Bucket",
+            "enum": [
+              "auto",
+              "1m",
+              "5m",
+              "15m",
+              "1h",
+              "6h",
+              "1d"
+            ],
             "type": "string"
           },
           "project_id": {
@@ -49716,7 +49906,7 @@
             "type": "string"
           },
           "since": {
-            "description": "24h, 7d, or RFC 3339",
+            "description": "24h/7d/RFC3339",
             "type": "string"
           },
           "top_limit": {
@@ -49727,7 +49917,7 @@
             "type": "integer"
           },
           "until": {
-            "description": "End RFC 3339",
+            "description": "End RFC3339",
             "type": "string"
           }
         },
@@ -51715,11 +51905,11 @@
             "type": "string"
           },
           "since": {
-            "description": "24h, 7d, or RFC 3339",
+            "description": "24h/7d/RFC3339",
             "type": "string"
           },
           "until": {
-            "description": "End RFC 3339",
+            "description": "End RFC3339",
             "type": "string"
           }
         },
@@ -53149,7 +53339,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Measure step conversion, optionally split by property. For segment comparison, use analytics_segments_compare.",
+        "summary": "Measure step conversion (optional split). For segments, use analytics_segments_compare.",
         "title": "Analyze Funnel"
       },
       "input_schema": {
@@ -53179,7 +53369,7 @@
             "description": "One exact classified product-event selector.",
             "properties": {
               "event_name": {
-                "description": "Route, screen, or action",
+                "description": "Event name",
                 "type": "string"
               },
               "kind": {
@@ -53227,7 +53417,7 @@
                 "type": "null"
               }
             ],
-            "description": "Unit (default session)"
+            "description": "Default session"
           },
           "breakdown_property": {
             "description": "Split property (tag.utm_source)",
@@ -53272,7 +53462,7 @@
             ]
           },
           "since": {
-            "description": "24h, 7d, or RFC 3339",
+            "description": "24h/7d/RFC3339",
             "type": "string"
           },
           "steps": {
@@ -53283,7 +53473,7 @@
             "type": "array"
           },
           "until": {
-            "description": "End RFC 3339",
+            "description": "End RFC3339",
             "type": [
               "string",
               "null"
@@ -55654,7 +55844,7 @@
         "permission": "read",
         "safety": "read_only",
         "stability": "experimental",
-        "summary": "Count new, returning, resurrected, and dormant users or browsers by period. For cohorts, use analytics_retention.",
+        "summary": "Count new, returning, resurrected, dormant units by period. For cohorts, use analytics_retention.",
         "title": "Analyze Lifecycle"
       },
       "input_schema": {
@@ -55684,7 +55874,7 @@
             "description": "One exact classified product-event selector.",
             "properties": {
               "event_name": {
-                "description": "Route, screen, or action",
+                "description": "Event name",
                 "type": "string"
               },
               "kind": {
@@ -55757,7 +55947,7 @@
                 "type": "null"
               }
             ],
-            "description": "Subject (default identified_user)"
+            "description": "Default identified_user"
           },
           "environment": {
             "description": "Environment",
@@ -55818,11 +56008,11 @@
             ]
           },
           "since": {
-            "description": "24h, 7d, or RFC 3339",
+            "description": "24h/7d/RFC3339",
             "type": "string"
           },
           "until": {
-            "description": "End RFC 3339",
+            "description": "End RFC3339",
             "type": [
               "string",
               "null"
@@ -57548,7 +57738,7 @@
             "description": "One exact classified product-event selector.",
             "properties": {
               "event_name": {
-                "description": "Route, screen, or action",
+                "description": "Event name",
                 "type": "string"
               },
               "kind": {
@@ -57670,11 +57860,11 @@
             ]
           },
           "since": {
-            "description": "24h, 7d, or RFC 3339",
+            "description": "24h/7d/RFC3339",
             "type": "string"
           },
           "until": {
-            "description": "End RFC 3339",
+            "description": "End RFC3339",
             "type": [
               "string",
               "null"
@@ -62196,7 +62386,7 @@
             "description": "One exact classified product-event selector.",
             "properties": {
               "event_name": {
-                "description": "Route, screen, or action",
+                "description": "Event name",
                 "type": "string"
               },
               "kind": {
@@ -62294,7 +62484,7 @@
                 "type": "null"
               }
             ],
-            "description": "Subject (default identified_user)"
+            "description": "Default identified_user"
           },
           "cohort_mode": {
             "anyOf": [
@@ -62377,7 +62567,7 @@
             ]
           },
           "since": {
-            "description": "24h, 7d, or RFC 3339",
+            "description": "24h/7d/RFC3339",
             "type": "string"
           },
           "start_event": {
@@ -62392,7 +62582,7 @@
             "description": "Start event"
           },
           "until": {
-            "description": "End RFC 3339",
+            "description": "End RFC3339",
             "type": [
               "string",
               "null"
@@ -63528,19 +63718,29 @@
             "description": "Counting unit (default session)."
           },
           "interval": {
-            "description": "Bucket: auto, 1m, 5m, 15m, 1h, 6h, 1d.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "1m",
+                  "5m",
+                  "15m",
+                  "1h",
+                  "6h",
+                  "1d"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bucket: auto, 1m, 5m, 15m, 1h, 6h, 1d."
           },
           "project_id": {
             "description": "Project ID (projects_list).",
             "format": "uuid",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "segments": {
             "description": "2 to 4 segments; first is baseline.",
@@ -63551,10 +63751,7 @@
           },
           "since": {
             "description": "Start: 24h, 7d, or RFC 3339.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "target": {
             "$ref": "#/$defs/SdkProductAnalyticsEventRequest",
@@ -63569,6 +63766,8 @@
           }
         },
         "required": [
+          "project_id",
+          "since",
           "target",
           "segments"
         ],
@@ -64584,7 +64783,7 @@
             "description": "One exact classified product-event selector.",
             "properties": {
               "event_name": {
-                "description": "Route, screen, or action",
+                "description": "Event name",
                 "type": "string"
               },
               "kind": {
@@ -64698,14 +64897,27 @@
                 "type": "null"
               }
             ],
-            "description": "Unit (default session)"
+            "description": "Default session"
           },
           "interval": {
-            "description": "auto/1m/5m/15m/1h/6h/1d",
-            "type": [
-              "string",
-              "null"
-            ]
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "1m",
+                  "5m",
+                  "15m",
+                  "1h",
+                  "6h",
+                  "1d"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bucket"
           },
           "project_id": {
             "description": "Project UUID",
@@ -64720,7 +64932,7 @@
             "type": "array"
           },
           "since": {
-            "description": "24h, 7d, or RFC 3339",
+            "description": "24h/7d/RFC3339",
             "type": "string"
           },
           "target": {
@@ -64728,7 +64940,7 @@
             "description": "Target event"
           },
           "until": {
-            "description": "End RFC 3339",
+            "description": "End RFC3339",
             "type": [
               "string",
               "null"
@@ -66061,7 +66273,7 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Resolve a fixed issue; new events reopen it as a regression. Needs write scope. To defer, use issues_archive.",
+        "summary": "Resolve an issue; new events reopen it. Write scope. To defer, use issues_archive.",
         "title": "Resolve Issue"
       },
       "input_schema": {
@@ -67527,7 +67739,7 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Archive an issue until a rule triggers or issues_reopen. Confirm in 5m. Needs write scope. For fixes, use issues_resolve.",
+        "summary": "Archive an issue (reopen rule optional). Confirm in 5m. Write scope. For fixes, use issues_resolve.",
         "title": "Archive Issue"
       },
       "input_schema": {
@@ -69071,7 +69283,7 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Assign an issue to a user or team. Find owners via issues_owners; clear via issues_unassign. Needs write scope.",
+        "summary": "Assign an issue to a user or team. Owners: issues_owners; clear: issues_unassign. Write scope.",
         "title": "Assign Issue"
       },
       "input_schema": {
@@ -70543,7 +70755,7 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Create a project and grant access; setup key shown once. Needs write scope. Retry with idempotency_key.",
+        "summary": "Create a project; setup key shown once. Write scope. Retry with idempotency_key.",
         "title": "Create Project"
       },
       "input_schema": {
@@ -71121,7 +71333,7 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Create an ingest or read key for an owned project; secret shown once. Needs write scope. Retry with idempotency_key.",
+        "summary": "Create a project key; secret shown once. Write scope. Retry with idempotency_key.",
         "title": "Create Project Key"
       },
       "input_schema": {
@@ -71463,8 +71675,8 @@
         "permission": "write",
         "safety": "write",
         "stability": "experimental",
-        "summary": "Send and read back a test log to verify setup or an ingest key (real event). Needs write scope.",
-        "title": "Send Test Event"
+        "summary": "Record and read back a test log to verify setup or an ingest key (real event). Write scope.",
+        "title": "Verify Project Setup"
       },
       "input_schema": {
         "additionalProperties": false,

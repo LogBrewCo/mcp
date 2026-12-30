@@ -783,51 +783,213 @@ fn metrics_investigate_and_segment_compare_require_backend_parameters() {
         assert_eq!(failure.kind, Kind::InvalidInput, "{invalid}");
     }
 
-    let segments_contract = catalog
-        .search(&json!({"operation": "analytics.segments.compare.v3"}))
-        .expect("analytics.segments.compare.v3");
-    assert_eq!(
-        required_set("analytics.segments.compare.v3"),
-        BTreeSet::from([
-            "project_id".to_owned(),
-            "segments".to_owned(),
-            "since".to_owned(),
-            "target".to_owned(),
-        ])
-    );
-    assert_eq!(
-        segments_contract.pointer("/input_schema/properties/project_id/type"),
-        Some(&json!("string"))
-    );
-    assert_eq!(
-        segments_contract.pointer("/input_schema/properties/since/type"),
-        Some(&json!("string"))
-    );
-    let target = json!({"kind": "interaction", "event_name": "checkout_completed"});
-    let segments = json!([
-        {"key": "web", "label": "Web"},
-        {"key": "ios", "label": "iOS"},
-    ]);
-    catalog
-        .input(
-            "analytics.segments.compare.v3",
-            &json!({
+    for op in [
+        "analytics.segments.compare.v2",
+        "analytics.segments.compare.v3",
+    ] {
+        let segments_contract = catalog.search(&json!({"operation": op})).expect(op);
+        assert_eq!(
+            required_set(op),
+            BTreeSet::from([
+                "project_id".to_owned(),
+                "segments".to_owned(),
+                "since".to_owned(),
+                "target".to_owned(),
+            ]),
+            "{op}"
+        );
+        assert_eq!(
+            segments_contract.pointer("/input_schema/properties/project_id/type"),
+            Some(&json!("string")),
+            "{op}"
+        );
+        assert_eq!(
+            segments_contract.pointer("/input_schema/properties/since/type"),
+            Some(&json!("string")),
+            "{op}"
+        );
+        let target = json!({"kind": "interaction", "event_name": "checkout_completed"});
+        let segments = json!([
+            {"key": "web", "label": "Web"},
+            {"key": "ios", "label": "iOS"},
+        ]);
+        for interval in [json!("auto"), json!("1h"), Value::Null] {
+            catalog
+                .input(
+                    op,
+                    &json!({
+                        "project_id": project_id,
+                        "since": "7d",
+                        "interval": interval,
+                        "target": target,
+                        "segments": segments,
+                    }),
+                )
+                .unwrap_or_else(|_| panic!("valid {op} with interval {interval}"));
+        }
+        for invalid in [
+            json!({"since": "7d", "target": target, "segments": segments}),
+            json!({"project_id": project_id, "target": target, "segments": segments}),
+            json!({"project_id": null, "since": "7d", "target": target, "segments": segments}),
+            json!({"project_id": project_id, "since": null, "target": target, "segments": segments}),
+            json!({
                 "project_id": project_id,
                 "since": "7d",
+                "interval": "2h",
                 "target": target,
                 "segments": segments,
             }),
-        )
-        .expect("valid analytics.segments.compare.v3");
-    for invalid in [
-        json!({"since": "7d", "target": target, "segments": segments}),
-        json!({"project_id": project_id, "target": target, "segments": segments}),
-        json!({"project_id": null, "since": "7d", "target": target, "segments": segments}),
-        json!({"project_id": project_id, "since": null, "target": target, "segments": segments}),
-    ] {
-        let failure = catalog
-            .input("analytics.segments.compare.v3", &invalid)
-            .expect_err("missing or null required field");
-        assert_eq!(failure.kind, Kind::InvalidInput, "{invalid}");
+        ] {
+            let failure = catalog
+                .input(op, &invalid)
+                .expect_err("missing, null, or invalid enum field");
+            assert_eq!(failure.kind, Kind::InvalidInput, "{op} {invalid}");
+        }
     }
+}
+
+#[test]
+/// # Panics
+///
+/// Panics if closed-vocabulary filter inputs omit backend `enum` constraints
+/// or if `projects.test_event.send.v1` drifts from `Verify Project Setup`
+/// metadata.
+fn shipped_closed_set_filter_enums_and_setup_verify_metadata() {
+    let catalog = shipped_catalog();
+    let project_id = "0b9f7c4e-2f2a-4a8e-9a65-2d2a7e8f1c11";
+    let intervals = json!(["auto", "1m", "5m", "15m", "1h", "6h", "1d"]);
+    let group_by = json!(["none", "service_name", "release", "environment"]);
+    let severities = json!(["info", "warning", "error", "critical"]);
+    let priorities = json!(["high", "medium", "low"]);
+    let issue_statuses = json!(["unresolved", "resolved", "archived"]);
+    let log_statuses = json!(["active", "ignored", "all"]);
+    let trace_statuses = json!(["error", "ok"]);
+
+    for (op, field, expected_enum, valid, invalid) in [
+        (
+            "analytics.overview.v3",
+            "interval",
+            &intervals,
+            json!({"project_id": project_id, "since": "24h", "interval": "15m"}),
+            json!({"project_id": project_id, "since": "24h", "interval": "2h"}),
+        ),
+        (
+            "analytics.overview.v4",
+            "interval",
+            &intervals,
+            json!({"project_id": project_id, "since": "24h", "interval": "6h"}),
+            json!({"project_id": project_id, "since": "24h", "interval": "2h"}),
+        ),
+        (
+            "summary.volume.v1",
+            "interval",
+            &intervals,
+            json!({"project_id": project_id, "since": "24h", "interval": "1d"}),
+            json!({"project_id": project_id, "since": "24h", "interval": "30m"}),
+        ),
+        (
+            "metrics.investigate.v2",
+            "interval",
+            &intervals,
+            json!({"project_id": project_id, "name": "http.server.duration", "since": "24h", "interval": "5m"}),
+            json!({"project_id": project_id, "name": "http.server.duration", "since": "24h", "interval": "2h"}),
+        ),
+        (
+            "metrics.investigate.v2",
+            "group_by",
+            &group_by,
+            json!({"project_id": project_id, "name": "http.server.duration", "since": "24h", "group_by": "service_name"}),
+            json!({"project_id": project_id, "name": "http.server.duration", "since": "24h", "group_by": "host"}),
+        ),
+        (
+            "metrics.series.v1",
+            "interval",
+            &intervals,
+            json!({"project_id": project_id, "name": "http.server.duration", "since": "24h", "interval": "1m"}),
+            json!({"project_id": project_id, "name": "http.server.duration", "since": "24h", "interval": "2m"}),
+        ),
+        (
+            "metrics.series.v1",
+            "group_by",
+            &group_by,
+            json!({"project_id": project_id, "name": "http.server.duration", "since": "24h", "group_by": "environment"}),
+            json!({"project_id": project_id, "name": "http.server.duration", "since": "24h", "group_by": "region"}),
+        ),
+        (
+            "issues.list.v8",
+            "priority",
+            &priorities,
+            json!({"priority": "medium"}),
+            json!({"priority": "urgent"}),
+        ),
+        (
+            "issues.list.v8",
+            "severity",
+            &severities,
+            json!({"severity": "critical"}),
+            json!({"severity": "severe"}),
+        ),
+        (
+            "issues.list.v8",
+            "status",
+            &issue_statuses,
+            json!({"status": "archived"}),
+            json!({"status": "closed"}),
+        ),
+        (
+            "logs.list.v1",
+            "level",
+            &severities,
+            json!({"level": "warning"}),
+            json!({"level": "verbose"}),
+        ),
+        (
+            "logs.list.v1",
+            "severity",
+            &severities,
+            json!({"severity": "error"}),
+            json!({"severity": "verbose"}),
+        ),
+        (
+            "logs.list.v1",
+            "status",
+            &log_statuses,
+            json!({"status": "all"}),
+            json!({"status": "archived"}),
+        ),
+        (
+            "traces.list.v1",
+            "status",
+            &trace_statuses,
+            json!({"status": "error"}),
+            json!({"status": "failed"}),
+        ),
+    ] {
+        let contract = catalog.search(&json!({"operation": op})).expect(op);
+        assert_eq!(
+            contract.pointer(&format!("/input_schema/properties/{field}/enum")),
+            Some(expected_enum),
+            "{op}.{field}"
+        );
+        catalog
+            .input(op, &valid)
+            .unwrap_or_else(|_| panic!("{op}.{field} valid {valid}"));
+        let failure = catalog.input(op, &invalid).expect_err("invalid enum value");
+        assert_eq!(failure.kind, Kind::InvalidInput, "{op}.{field} {invalid}");
+    }
+
+    let verify = catalog
+        .search(&json!({"operation": "projects.test_event.send.v1"}))
+        .expect("projects.test_event.send.v1");
+    let title = verify
+        .pointer("/info/title")
+        .and_then(Value::as_str)
+        .expect("title");
+    let summary = verify
+        .pointer("/info/summary")
+        .and_then(Value::as_str)
+        .expect("summary");
+    assert_eq!(title, "Verify Project Setup");
+    assert!(!title.to_ascii_lowercase().contains("send"), "{title}");
+    assert!(!summary.to_ascii_lowercase().contains("send"), "{summary}");
 }
